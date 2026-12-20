@@ -1,6 +1,6 @@
 # ConvoTracker: desktop design (read this first)
 
-Desktop only. No mobile. Three screens, one design (there are no older versions to look at).
+Desktop only. No mobile. Landing page (Day) design lives in `../landing/`; it wins over anything here. Three screens, one design (there are no older versions to look at).
 
 ## How to read it
 1. Open a screen's PNG (`01-day.png` etc.). Red numbered dots mark the elements that have a build note.
@@ -9,22 +9,20 @@ Desktop only. No mobile. Three screens, one design (there are no older versions 
 
 | Screen | Image (with numbered markers) | Source |
 |---|---|---|
-| 1 Day: entries of one day, one entry opened to show its turns | `01-day.png` | `01-day.html` |
+| 1 Day | superseded by `../landing/README.md` | `01-day.html` (CSS only, the app serves it) |
 | 2 Turn: one turn (prompt, work, result, cost) | `02-turn.png` | `02-turn.html` |
-| 3 Summary: any time window, three rankings | `03-summary.png` | `03-summary.html` |
+| 3 Summaries | superseded by `../summaries/README.md` | `03-summary.html` (CSS only, the app serves it) |
 
-Navigation: Day | Summary tabs. A turn row (Day or Summary) opens Turn. "‹ Day" goes back. Frame size 1280x800. Click behaviour and collapsed/expanded states are described in the notes, not drawn.
+Navigation: Day | Summaries | About tabs. A turn row on Day opens Turn. "‹ Day" goes back. Frame size 1280x800. Click behaviour and collapsed/expanded states are described in the notes, not drawn.
 
 ## Not designed yet
-Trace page (opened from a trace in the Summary ranking), empty and error states, how a custom window is typed in, the Claude quota logging script, settings.
+Trace page, empty and error states, the Claude quota logging script, settings.
 
 ## Decisions in force
-- Entry = one activity burst of one trace, split by an idle gap (default 15 min). Newest first.
-- Reps = faint clock-aligned 30-minute labels only.
+- Conversation = one activity burst of one trace, split by an idle gap (default 15 min). Newest first. No "entry" or "rep" labels (see `../landing/README.md`).
 - Tokens only, never money (both providers are flat subscriptions).
 - Quota = rolling 5 h window + weekly window, per provider, with time to reset. There is no daily quota.
-- Week and Month are presets of the Summary window, not tabs. Default window = all time.
-- Top 3 shown large in every ranking; the rest on "Show more", scrolling vertically.
+- Periods, defaults and custom range: see `../summaries/README.md`.
 - The app reads provider logs automatically on open. The only typed input is the optional "done" notes.
 - Look: bg `#fafaf8`, ink `#1a1a1a`, Claude `#c4572b`, Codex `#1f7a5c`; token types: input `#2f6db5`, cache write `#8d6bc8`, cache read / cached `#c9ced6`, output `#e0891e`, reasoning `#a8610a`. Turn screen blocks: prompt `#f4efe3`, work white, result terminal `#14161a`. No other colours.
 
