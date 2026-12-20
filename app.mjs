@@ -374,38 +374,19 @@ function showSummary() {
 }
 
 function showAbout() {
-  const ex = { carried: 309632, write: 0, fresh: 16116, output: 2083 }
-  const total = ex.carried + ex.write + ex.fresh + ex.output
-  const seg = (k,c) => `<i style="flex:${ex[k]} 0 0;background:var(--${c})"></i>`
-  const key = (k,c,label) => `<span><s style="background:var(--${c})"></s>${label} <b>${num(ex[k])}</b></span>`
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
-    <main class="about">
-      <p>Use Summary to find the Claude Code and Codex conversations that used the most tokens. Open a ranked turn to see the prompt, tool calls and answer.</p>
-      <p>A <b>trace</b> is one conversation. A pause of ${IDLE_GAP/60000} minutes or more starts a new <b>entry</b>. A <b>turn</b> usually groups the model calls behind one prompt.</p>
-      <section class="pan"><h3>1 · One model call, four parts</h3>
-        <p>Every call the model makes writes its token usage to the local log. Each call is split into four parts that don't overlap, so they add up to its total.</p>
-        <ul class="ab">
-          <li><s style="background:var(--rd)"></s><b>Carried</b>: earlier context re-read from cache. Claude <code>cache_read_input_tokens</code> · Codex <code>cached_input_tokens</code></li>
-          <li><s style="background:var(--wr)"></s><b>Cache write</b>: new context stored for later calls. Claude <code>cache_creation_input_tokens</code> · Codex usually 0</li>
-          <li><s style="background:var(--in)"></s><b>Fresh input</b>: input that isn't cached. Claude <code>input_tokens</code> · Codex <code>input_tokens</code> − cached − write</li>
-          <li><s style="background:var(--out)"></s><b>Output</b>: thinking or reasoning, tool calls and the answer. Both <code>output_tokens</code></li>
-        </ul>
-      </section>
-      <section class="pan"><h3>2 · Anatomy of a turn</h3>
-        <p><b>Prompt</b> → <b>work</b> (one call for each tool step) → <b>answer</b> (the last call). Every call re-sends the whole conversation so far, so carried context grows with each step and usually makes up most of the total.</p>
-      </section>
-      <section class="pan"><h3>3 · Adding up</h3>
-        <p>turn = sum of its calls · entry = sum of its turns · trace = sum of its entries. Summary adds up the turns that start inside the window. Each call counts exactly once.</p>
-      </section>
-      <section class="pan"><h3>4 · Check it yourself</h3>
-        <p>Day → 15 Dec 2026 → Codex trace <code>01a2796b</code> → turn 4 (12 calls):</p>
-        <div class="exb">${seg('carried','rd')}${seg('write','wr')}${seg('fresh','in')}${seg('output','out')}</div>
-        <div class="exk">${key('carried','rd','carried')}${key('write','wr','+ write')}${key('fresh','in','+ fresh')}${key('output','out','+ output')}<span>= <b>${num(total)}</b></span></div>
-        <p>The Turn screen shows the same four numbers. Each number is the sum of the 12 <code>last_token_usage</code> records in that rollout file.</p>
-      </section>
-      <section class="pan"><h3>What isn't counted</h3>
-        <p>Claude session usage with no matching call is left out. One trace, <code>c14eefd6</code>, shows a gap. Quota changes need two comparable readings, and other sessions on the same account can contribute to them.</p>
-      </section>
+    <main class="about-page">
+<div class="alead">ConvoTracker adds up the tokens your AI tools used. <span>It reads the logs Claude Code and Codex already keep on your computer. Nothing is sent anywhere. It shows tokens, not money.</span></div>
+<div class="arow r4">
+<section class="ac astep"><h2><span class="an">1</span>Read the logs</h2><div class="alogs"><div><s style="background:var(--claude)"></s><b>Claude Code</b> <code>~/.claude/projects</code></div><div><s style="background:var(--codex)"></s><b>Codex</b> <code>~/.codex/sessions</code></div></div><div class="asafe">Read again every time you open or reload the page. Files are only read, never changed.</div><p style="margin:10px 0 0">From each call it takes the token counts, the time and the model. It also keeps your prompts and the answers, so the turn screen can show them.</p></section>
+<section class="ac astep"><h2><span class="an">2</span>Split the tokens in four</h2><p>Each AI call's tokens fall into four parts that never overlap. Example, one turn of 12 calls:</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:0;background:var(--wr)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div>
+<div class="alg"><span><s style="background:var(--rd)"></s>Cached context</span><span>309,632</span><span><s style="background:var(--wr)"></s>Cache write</span><span>0</span><span><s style="background:var(--in)"></s>New input</span><span>16,116</span><span><s style="background:var(--out)"></s>Output</span><span>2,083</span><span class="t">Turn total</span><span class="t">327,831</span></div></section>
+<section class="ac astep"><h2><span class="an">3</span>Add the calls up</h2><div class="achain"><div><b>AI call</b> <span>one request to the model</span></div><div><b>Conversation turn</b> <span>one prompt and all the calls for it</span></div><div><b>Conversation</b> <span>turns, until a 15 minute pause</span></div><div><b>Day, week, month</b> <span>what Summaries shows</span></div></div></section>
+<section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2><p>Day → 15 Dec 2026 → Codex conversation <code>01a2796b</code> → turn 4. It has 12 AI calls.</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div><p>The turn screen shows the same four numbers. Each is the sum of those 12 calls' records in the log file. <b>Every call counts exactly once.</b></p><p style="margin:0"><code>309,632 + 0 + 16,116 + 2,083 = 327,831</code></p></section></div>
+<div class="arow r3">
+<section class="ac"><h3>Why cached context is usually the biggest part</h3><p>Every AI call sends the whole conversation so far again, so each step in a turn carries more.</p><div class="agrow"><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:6px;background:var(--wr)"></i><i style="height:40.32px;background:var(--rd)"></i></div><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:7px;background:var(--wr)"></i><i style="height:47.04px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:3px;background:var(--in)"></i><i style="height:8px;background:var(--wr)"></i><i style="height:54.6px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:9px;background:var(--wr)"></i><i style="height:63px;background:var(--rd)"></i></div><div><i style="height:4px;background:var(--out)"></i><i style="height:4px;background:var(--in)"></i><i style="height:10px;background:var(--wr)"></i><i style="height:72.24px;background:var(--rd)"></i></div><div><i style="height:5px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:12px;background:var(--wr)"></i><i style="height:83.16px;background:var(--rd)"></i></div></div><div class="agx"><span>call 1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div></section>
+<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Claude usage with no matching call.</b> It is left out. Conversation <code>c14eefd6</code> shows a gap because of this.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
+<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd></dl></section></div>
     </main>`)
 }
 
