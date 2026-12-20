@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ConvoTracker · turn</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#fafaf8;--ink:#1a1a1a;--g1:#5c5f66;--g2:#9a9da4;--line:#e6e6e1;--card:#fff;
+--claude:#c4572b;--codex:#1f7a5c;--in:#2f6db5;--wr:#8d6bc8;--rd:#c9ced6;--out:#e0891e;--rs:#a8610a;--c:var(--claude)}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+.top{height:56px;display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid var(--line);background:#fff}
+.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font-size:13px;color:var(--g1)}
+.crumb{font-size:14px;color:var(--g1)}.crumb b{color:var(--ink);font-weight:650}.crumb s{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin:0 6px 0 2px;vertical-align:0}
+.pager{margin-left:auto;display:flex;align-items:center;gap:10px}
+.nav{width:30px;height:30px;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;color:var(--g1);font-size:16px}
+.pager .t{font-size:18px;font-weight:650}.pager .w{font-size:12.5px;color:var(--g1);margin-left:4px}
+.main{display:flex;height:calc(100% - 56px)}
+.left{width:790px;padding:16px 24px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.right{width:490px;padding:16px 24px 16px 22px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.tag{font-size:11.5px;letter-spacing:.07em;font-weight:650;display:flex;gap:10px;align-items:baseline;margin-bottom:8px}
+.tag span{font-weight:400;letter-spacing:0;color:var(--g1);font-size:12.5px}
+/* three blocks, three identities */
+.pr{background:#f4efe3;border:1px solid #e7dfca;border-radius:10px;padding:12px 18px 14px}
+.pr .tag{color:#7a6a3a}.pr p{font-size:17px;line-height:1.4}
+.wk{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 18px 6px}
+.wk .tag{color:var(--g1)}
+.rs{background:#14161a;border-radius:10px;padding:12px 18px 14px;color:#e8e8e6;flex:1}
+.rs .tag{color:#8b909a}.rs .tag span{color:#6e7480}
+.rs pre{font:13.5px/1.55 ui-monospace,"DejaVu Sans Mono",Menlo,monospace;white-space:pre-wrap}
+.rs pre i{font-style:normal;color:#e0891e}
+.rs pre u{text-decoration:none;color:#8b909a}
+.step{display:grid;grid-template-columns:30px 1fr 176px 52px 40px;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);position:relative}
+.step:first-of-type{border-top:0}
+.n{width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:650;display:grid;place-items:center}
+.lab{font-size:14px}.lab b{font-weight:650}
+.lab code{font:12.5px ui-monospace,"DejaVu Sans Mono",monospace;background:#f1f1ec;border-radius:4px;padding:1px 6px;margin-left:4px}
+.lab div{font-size:12px;color:var(--g1);margin-top:1px}
+.k{display:inline-block;font-size:11px;font-weight:650;padding:1px 7px;border-radius:4px;background:#ececE6;color:var(--g1);margin-right:4px}
+.k.t{background:#efe7ff;color:#5a3fa0}.k.e{background:#fde9d0;color:#8a4b0b}.k.a{background:var(--ink);color:#fff}
+.mb{height:9px;display:flex;border-radius:2px;overflow:hidden;background:transparent}.mb i{display:block;height:100%}
+.tt{text-align:right;font-weight:650;font-size:13px}.du{text-align:right;font-size:12px;color:var(--g1)}
+.pan{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.pan h3{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--g2);font-weight:650;margin-bottom:8px}
+.big{font-size:30px;font-weight:700;line-height:1}.big span{font-size:15px;font-weight:400;color:var(--g1);margin-left:6px}
+.sub{font-size:12.5px;color:var(--g1);margin-top:5px}.sub b{color:var(--ink)}
+.st{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
+.st b{display:block;font-size:17px;font-weight:650}.st span{font-size:11.5px;color:var(--g1)}
+.cs{display:grid;grid-template-columns:1fr 54px 38px;gap:2px 8px;align-items:center;margin-top:9px}
+.cs .nm{font-size:13px}.cs .nm small{display:block;font-size:11.5px;color:var(--g1)}
+.cs .v{text-align:right;font-weight:650;font-size:13px}.cs .p{text-align:right;color:var(--g1);font-size:12.5px}
+.cs .bb{grid-column:1/4;height:8px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:3px}.cs .bb i{display:block;height:100%}
+.sum{display:flex;justify-content:space-between;border-top:1px solid var(--ink);margin-top:8px;padding-top:7px;font-weight:650;font-size:13.5px}
+.chart{display:flex;gap:10px;align-items:flex-end;height:132px;padding-top:20px}
+.chart .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative}
+.chart .c .bar{width:100%;display:flex;flex-direction:column;justify-content:flex-end;border-radius:3px;overflow:hidden}
+.chart .c .bar i{display:block}
+.chart .c.cur .bar{outline:2px solid var(--ink);outline-offset:2px}
+.chart .c em{white-space:nowrap;position:absolute;top:-17px;font-style:normal;font-size:11px;font-weight:650}
+.lbl{display:flex;gap:10px;margin-top:6px}.lbl div{flex:1;text-align:center;font-size:11.5px;color:var(--g1)}.lbl .cur{color:var(--ink);font-weight:650}
+.lbl small{display:block;font-size:10.5px;color:var(--g2)}
+.leg{display:flex;gap:14px;font-size:11.5px;color:var(--g1);margin-top:8px}
+.leg s{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.note{font-size:12.5px;color:var(--g1);margin-top:8px;line-height:1.4}.note b{color:var(--ink)}
+</style></head><body>
+<div class="top"><div class="back">‹ Day</div>
+<div class="crumb">Sun 20 Dec · <s></s><b>articles · review draft 3</b> · 10:04 – 10:28</div>
+<div class="pager"><div class="nav">‹</div><div class="t">Turn 5 of 8</div><div class="nav">›</div><div class="w">10:19:42 · 32 s</div></div></div>
+<div class="main">
+<div class="left">
+
+<section class="pr"><div class="tag">PROMPT <span>you · 10:19:42</span></div>
+<p>apply the clear fixes, comment the rest</p></section>
+
+<section class="wk"><div class="tag">WORK <span>4 model calls · 3 tool calls · 32 s</span></div>
+<div class="step"><div class="n">1</div><div class="lab"><span class="k t">Think</span><span class="k">Read</span><code>articles/draft-3.md</code><div>reads the draft and the fixes list</div></div>
+<div class="mb"><i style="width:78.1%;background:var(--rd)"></i><i style="width:13.4%;background:var(--wr)"></i><i style="width:1.8%;background:var(--in)"></i><i style="width:2.7%;background:var(--out)"></i></div><div class="tt">43.0k</div><div class="du">6 s</div></div>
+<div class="step"><div class="n">2</div><div class="lab"><span class="k">Grep</span><code>"utilize" articles/</code><div>finds both places to change</div></div>
+<div class="mb"><i style="width:80.4%;background:var(--rd)"></i><i style="width:8.9%;background:var(--wr)"></i><i style="width:.7%;background:var(--in)"></i><i style="width:2%;background:var(--out)"></i></div><div class="tt">41.2k</div><div class="du">3 s</div></div>
+<div class="step"><div class="n">3</div><div class="lab"><span class="k e">Edit</span><code>articles/draft-3.md</code><div>applies three fixes, adds one comment</div></div>
+<div class="mb"><i style="width:83.7%;background:var(--rd)"></i><i style="width:6.7%;background:var(--wr)"></i><i style="width:.7%;background:var(--in)"></i><i style="width:1.8%;background:var(--out)"></i></div><div class="tt">41.6k</div><div class="du">14 s</div></div>
+<div class="step"><div class="n">4</div><div class="lab"><span class="k a">Answer</span><div>writes the summary you see below</div></div>
+<div class="mb"><i style="width:92.6%;background:var(--rd)"></i><i style="width:2.2%;background:var(--wr)"></i><i style="width:.4%;background:var(--in)"></i><i style="width:4.7%;background:var(--out)"></i></div><div class="tt">44.8k</div><div class="du">9 s</div></div>
+</section>
+
+<section class="rs"><div class="tag">RESULT <span>as shown in the CLI</span></div>
+<pre><i>●</i> I applied three of the four fixes to articles/draft-3.md.
+
+  1. Cut the repeated intro sentence <u>(line 12)</u>
+  2. Replaced "utilize" with "use" <u>(lines 30, 71)</u>
+  3. Moved the figure caption below the chart
+
+  Fix 4 (retitle the section) needs your call, so I left
+  it as a comment at line 88.</pre></section>
+</div>
+
+<div class="right">
+<div class="pan"><h3>Cost of this turn</h3>
+<div class="big">170.6k<span>tokens</span></div>
+<div class="sub">quota <b>+1.6%</b> of the 5 h window · <b>+0.3%</b> of the week</div>
+<div class="st"><div><b>35k</b><span>context carried in</span></div><div><b>4</b><span>model calls</span></div><div><b>3</b><span>tool calls</span></div><div><b>32 s</b><span>duration</span></div></div>
+<div class="cs">
+<div class="nm">Carried context<small>turns 1–4, re-read on all 4 calls</small></div><div class="v">150.0k</div><div class="p">88%</div><div class="bb"><i style="width:88%;background:var(--rd)"></i></div>
+<div class="nm">New context<small>your prompt and tool results, written to cache</small></div><div class="v">14.0k</div><div class="p">8%</div><div class="bb"><i style="width:8%;background:var(--wr)"></i></div>
+<div class="nm">Fresh input<small>not cached</small></div><div class="v">1.6k</div><div class="p">1%</div><div class="bb"><i style="width:1%;background:var(--in)"></i></div>
+<div class="nm">Output<small>thinking, tool calls and the answer</small></div><div class="v">5.0k</div><div class="p">3%</div><div class="bb"><i style="width:3%;background:var(--out)"></i></div>
+</div>
+<div class="sum"><span>Total</span><span>170.6k</span></div></div>
+
+<div class="pan"><h3>Every turn of this entry</h3>
+<div class="chart">
+<div class="c"><div class="bar" style="height:24.9px"><i style="height:21px;background:var(--wr)"></i><i style="height:3.9px;background:var(--rd)"></i></div></div>
+<div class="c"><div class="bar" style="height:40.9px"><i style="height:6.8px;background:var(--wr)"></i><i style="height:34.1px;background:var(--rd)"></i></div></div>
+<div class="c"><div class="bar" style="height:65.9px"><i style="height:8.4px;background:var(--wr)"></i><i style="height:57.5px;background:var(--rd)"></i></div></div>
+<div class="c"><div class="bar" style="height:75.9px"><i style="height:7.7px;background:var(--wr)"></i><i style="height:68.2px;background:var(--rd)"></i></div></div>
+<div class="c cur"><em>this turn</em><div class="bar" style="height:83.1px"><i style="height:10.1px;background:var(--wr)"></i><i style="height:73px;background:var(--rd)"></i></div></div>
+<div class="c"><div class="bar" style="height:90.6px"><i style="height:5.3px;background:var(--wr)"></i><i style="height:85.3px;background:var(--rd)"></i></div></div>
+<div class="c"><div class="bar" style="height:98.2px"><i style="height:5.7px;background:var(--wr)"></i><i style="height:92.5px;background:var(--rd)"></i></div></div>
+<div class="c"><div class="bar" style="height:110px"><i style="height:5.7px;background:var(--wr)"></i><i style="height:104.3px;background:var(--rd)"></i></div></div>
+</div>
+<div class="lbl"><div>T1<small>51k</small></div><div>T2<small>84k</small></div><div>T3<small>135k</small></div><div>T4<small>156k</small></div><div class="cur">T5<small>171k</small></div><div>T6<small>186k</small></div><div>T7<small>202k</small></div><div>T8<small>226k</small></div></div>
+<div class="leg"><span><s style="background:var(--rd)"></s>carried context</span><span><s style="background:var(--wr)"></s>new in this turn</span></div>
+<div class="note"><b>Turn 1</b> carries nothing, so its cost is all new context. By <b>turn 5</b> the model re-reads everything before it on every call: 88% of this turn.</div></div>
+</div></div>
+</body></html>

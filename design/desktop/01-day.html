@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ConvoTracker · day</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#fafaf8;--ink:#1a1a1a;--g1:#5c5f66;--g2:#9a9da4;--line:#e6e6e1;--card:#fff;
+--claude:#c4572b;--codex:#1f7a5c;--in:#2f6db5;--wr:#8d6bc8;--rd:#c9ced6;--out:#e0891e;--rs:#a8610a}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+.top{height:56px;display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid var(--line);background:#fff}
+.nav{width:30px;height:30px;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;color:var(--g1);font-size:16px}
+.date{font-size:18px;font-weight:650}
+.pill{font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:99px;color:var(--g1)}
+.now{font-size:12px;color:var(--g1);margin-left:4px}
+.tabs{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.tabs span{padding:6px 16px;font-size:13px;color:var(--g1)}.tabs .on{background:var(--ink);color:#fff}
+.main{display:flex;height:calc(100% - 56px)}
+.col{width:850px;padding:14px 0 14px 24px;overflow-y:auto}
+.side{width:430px;padding:14px 24px 14px 22px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.row{display:flex}
+.gut{width:74px;flex:none;text-align:right;padding:14px 14px 0 0}
+.gut b{display:block;font-size:14px;font-weight:650}
+.gut i{font-style:normal;font-size:11px;color:var(--g2)}
+.card{width:730px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px 0;border-left:4px solid var(--c)}
+.cl{--c:var(--claude)}.cx{--c:var(--codex)}
+.l1{display:flex;align-items:baseline;gap:8px}
+.name{font-size:15px;font-weight:650}
+.res{font-size:12px;color:var(--g1)}
+.live{font-size:11px;font-weight:650;color:#fff;background:var(--c);padding:1px 7px;border-radius:99px}
+.span{margin-left:auto;font-size:13px;color:var(--g1)}
+.meta{font-size:12.5px;color:var(--g1);margin-top:2px}
+.meta b{font-weight:600;color:var(--ink)}
+.body{display:flex;gap:26px;margin-top:10px}
+.tok{flex:1}
+.bar{display:flex;height:11px;border-radius:3px;overflow:hidden;background:var(--line)}
+.bar>*{height:100%}
+.leg{display:flex;gap:12px;margin-top:5px;font-size:11.5px;color:var(--g1);flex-wrap:wrap}
+.leg s{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
+.tot{font-size:13px;margin-bottom:5px;color:var(--g1)}.tot b{color:var(--ink);font-size:15px}
+.q{width:218px;flex:none}
+.qr{display:grid;grid-template-columns:26px 1fr 78px;align-items:center;gap:7px;font-size:12px;color:var(--g1);height:20px}
+.qb{height:9px;background:var(--line);border-radius:3px;display:flex;overflow:hidden}
+.qb .a{background:#8a8d94}.qb .d{background:var(--c)}
+.qr em{font-style:normal;text-align:right;color:var(--ink)}.qr em u{text-decoration:none;color:var(--c);font-weight:650}
+.done{margin:11px -16px 0;padding:8px 16px 9px;border-top:1px solid var(--line);font-size:13px;min-height:34px}
+.done.e{color:var(--g2)}
+.gap{display:flex;height:26px}
+.gap .gut{padding:0;display:flex;justify-content:flex-end;align-items:center;padding-right:14px;color:var(--g2);font-size:11.5px}
+.gap .ln{border-left:1px dashed #cfcfc8;margin-left:0;height:100%}
+.pan{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.pan h3{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--g2);font-weight:650;margin-bottom:8px}
+.prov{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13.5px;margin:4px 0 2px}
+.prov s{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.wq{display:grid;grid-template-columns:54px 1fr 38px 112px;align-items:center;gap:8px;height:24px;font-size:12.5px;color:var(--g1)}
+.wq .qb{height:11px}.wq .qb .a{background:var(--c)}
+.wq em{font-style:normal;color:var(--ink);font-weight:650;text-align:right}.wq span:last-child{text-align:right;font-size:12px}
+.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.nums div b{display:block;font-size:20px;font-weight:650}.nums div span{font-size:11.5px;color:var(--g1)}
+.sub{font-size:12px;color:var(--g1);margin:10px 0 4px}
+.dn{border:1px dashed #cfcfc8;border-radius:8px;padding:10px 12px;font-size:13px;color:var(--g2);height:60px}
+
+.tg{font-style:normal;font-size:11px;color:var(--g1)}
+.turns{margin:11px -16px 0;border-top:1px solid var(--line)}
+.tr{display:grid;grid-template-columns:30px 1fr 150px 130px 58px 10px;align-items:center;gap:10px;height:30px;padding:0 16px;border-top:1px solid #f0f0ec;font-size:12.5px}
+.tr:first-child{border-top:0}
+.tr.h{background:#f6f5f0}
+.tr .t{font-weight:650;color:var(--g1)}
+.tr .p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .k{color:var(--g1);font-size:12px}
+.tr .b{display:flex;align-items:center;gap:8px}.tr .b .m{display:flex;height:8px;width:96px;background:transparent}.tr .b .m i{display:block;height:100%}.tr .b span{font-weight:650;width:42px;text-align:right}
+.tr .d{white-space:nowrap;text-align:right;color:var(--g1);font-size:12px}.tr .c{color:var(--g2);font-size:14px}
+.tr.th{height:24px;background:transparent;border-top:0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--g2);font-weight:650}.tr.th .b{justify-content:flex-start}.tr.th .d{text-align:right}</style></head><body>
+<div class="top"><div class="nav">‹</div><div class="nav">›</div><div class="date">Sun 20 Dec 2026</div><div class="pill">Today</div><div class="now">now · rep 4</div>
+<div class="tabs"><span class="on">Day</span><span>Summary</span></div></div>
+<div class="main">
+<div class="col">
+
+<!-- D: live -->
+<div class="row"><div class="gut"><b>11:40</b><i>rep 4</i></div>
+<div class="card cl"><div class="l1"><span class="name">ConvoTracker · design</span><span class="live">live</span><span class="span">11:40 – now · 12 min</span></div>
+<div class="meta"><b>Claude Code</b> · claude-sonnet-5-5 · effort <b>high</b> · <b>9</b> tool calls · <b>4</b> turns <i class="tg">▸</i></div>
+<div class="body"><div class="tok"><div class="tot"><b>340k</b> tokens</div>
+<div class="bar"><i style="width:1%;background:var(--in)"></i><i style="width:8%;background:var(--wr)"></i><i style="width:87%;background:var(--rd)"></i><i style="width:4%;background:var(--out)"></i></div>
+<div class="leg"><span><s style="background:var(--in)"></s>input 1%</span><span><s style="background:var(--wr)"></s>cache write 8%</span><span><s style="background:var(--rd)"></s>cache read 87%</span><span><s style="background:var(--out)"></s>output 4%</span></div></div>
+<div class="q"><div class="qr"><span>5 h</span><div class="qb"><i class="a" style="width:19%"></i><i class="d" style="width:4%"></i></div><em><u>+4</u> → 23%</em></div>
+<div class="qr"><span>week</span><div class="qb"><i class="a" style="width:14%"></i><i class="d" style="width:1%"></i></div><em><u>+1</u> → 15%</em></div></div></div>
+<div class="done e">+ done</div></div></div>
+
+<div class="gap"><div class="gut">19 min idle</div><div class="ln"></div></div>
+
+<!-- C: resumed articles -->
+<div class="row"><div class="gut"><b>11:03</b><i>rep 3</i></div>
+<div class="card cl"><div class="l1"><span class="name">articles · review draft 3</span><span class="res">resumed after 35 min</span><span class="span">11:03 – 11:21 · 18 min</span></div>
+<div class="meta"><b>Claude Code</b> · claude-opus-5-5 · effort <b>high</b> · <b>15</b> tool calls · <b>5</b> turns <i class="tg">▸</i></div>
+<div class="body"><div class="tok"><div class="tot"><b>620k</b> tokens</div>
+<div class="bar"><i style="width:1%;background:var(--in)"></i><i style="width:9%;background:var(--wr)"></i><i style="width:87%;background:var(--rd)"></i><i style="width:3%;background:var(--out)"></i></div>
+<div class="leg"><span><s style="background:var(--in)"></s>input 1%</span><span><s style="background:var(--wr)"></s>cache write 9%</span><span><s style="background:var(--rd)"></s>cache read 87%</span><span><s style="background:var(--out)"></s>output 3%</span></div></div>
+<div class="q"><div class="qr"><span>5 h</span><div class="qb"><i class="a" style="width:11%"></i><i class="d" style="width:8%"></i></div><em><u>+8</u> → 19%</em></div>
+<div class="qr"><span>week</span><div class="qb"><i class="a" style="width:12%"></i><i class="d" style="width:2%"></i></div><em><u>+2</u> → 14%</em></div></div></div>
+<div class="done e">+ done</div></div></div>
+
+<div class="gap"><div class="gut">5 min idle</div><div class="ln"></div></div>
+
+<!-- B: codex -->
+<div class="row"><div class="gut"><b>10:34</b><i>rep 2</i></div>
+<div class="card cx"><div class="l1"><span class="name">portfolio · header fix</span><span class="span">10:34 – 10:58 · 24 min</span></div>
+<div class="meta"><b>Codex</b> · gpt-6.3-astra · effort <b>high</b> · <b>31</b> tool calls · <b>6</b> turns <i class="tg">▸</i></div>
+<div class="body"><div class="tok"><div class="tot"><b>1.03M</b> tokens</div>
+<div class="bar"><i style="width:5%;background:var(--in)"></i><i style="width:93%;background:var(--rd)"></i><i style="width:1%;background:var(--out)"></i><i style="width:1%;background:var(--rs)"></i></div>
+<div class="leg"><span><s style="background:var(--in)"></s>input 5%</span><span><s style="background:var(--rd)"></s>cached input 93%</span><span><s style="background:var(--out)"></s>output 1%</span><span><s style="background:var(--rs)"></s>reasoning 1%</span></div></div>
+<div class="q"><div class="qr"><span>5 h</span><div class="qb"><i class="a" style="width:28%"></i><i class="d" style="width:9%"></i></div><em><u>+9</u> → 37%</em></div>
+<div class="qr"><span>week</span><div class="qb"><i class="a" style="width:4%"></i><i class="d" style="width:2%"></i></div><em><u>+2</u> → 6%</em></div></div></div>
+<div class="done">Header spacing fixed, PR open</div></div></div>
+
+<div class="gap"><div class="gut">6 min idle</div><div class="ln"></div></div>
+
+<!-- A -->
+<div class="row"><div class="gut"><b>10:04</b><i>rep 1</i></div>
+<div class="card cl"><div class="l1"><span class="name">articles · review draft 3</span><span class="span">10:04 – 10:28 · 24 min</span></div>
+<div class="meta"><b>Claude Code</b> · claude-opus-5-5 · effort <b>high</b> · <b>22</b> tool calls · <b>8</b> turns <i class="tg">▾</i></div>
+<div class="body"><div class="tok"><div class="tot"><b>1.21M</b> tokens</div>
+<div class="bar"><i style="width:1%;background:var(--in)"></i><i style="width:8%;background:var(--wr)"></i><i style="width:88%;background:var(--rd)"></i><i style="width:3%;background:var(--out)"></i></div>
+<div class="leg"><span><s style="background:var(--in)"></s>input 1%</span><span><s style="background:var(--wr)"></s>cache write 8%</span><span><s style="background:var(--rd)"></s>cache read 88%</span><span><s style="background:var(--out)"></s>output 3%</span></div></div>
+<div class="q"><div class="qr"><span>5 h</span><div class="qb"><i class="a" style="width:0%"></i><i class="d" style="width:11%"></i></div><em><u>+11</u> → 11%</em></div>
+<div class="qr"><span>week</span><div class="qb"><i class="a" style="width:10%"></i><i class="d" style="width:2%"></i></div><em><u>+2</u> → 12%</em></div></div></div>
+<div class="turns"><div class="tr th"><span>Turn</span><span>Prompt</span><span>Tools</span><span>Tokens</span><span class="d">Time</span><span></span></div><div class="tr"><span class="t">T1</span><span class="p">review draft 3 against the fixes list</span><span class="k">4 tools · Read×3, Grep</span><span class="b"><span class="m"><i style="width:3.4px;background:var(--rd)"></i><i style="width:16.2px;background:var(--wr)"></i><i style="width:1.3px;background:var(--in)"></i><i style="width:0.9px;background:var(--out)"></i></span><span>51k</span></span><span class="d">41 s</span><span class="c">›</span></div><div class="tr"><span class="t">T2</span><span class="p">show me the four fixes with line numbers</span><span class="k">3 tools · Grep, Read×2</span><span class="b"><span class="m"><i style="width:29.8px;background:var(--rd)"></i><i style="width:3.8px;background:var(--wr)"></i><i style="width:0.4px;background:var(--in)"></i><i style="width:1.7px;background:var(--out)"></i></span><span>84k</span></span><span class="d">22 s</span><span class="c">›</span></div><div class="tr"><span class="t">T3</span><span class="p">which of these are clearly right?</span><span class="k">2 tools · Read×2</span><span class="b"><span class="m"><i style="width:50.2px;background:var(--rd)"></i><i style="width:4.7px;background:var(--wr)"></i><i style="width:0.5px;background:var(--in)"></i><i style="width:2.1px;background:var(--out)"></i></span><span>135k</span></span><span class="d">18 s</span><span class="c">›</span></div><div class="tr"><span class="t">T4</span><span class="p">check the intro paragraph for repeats</span><span class="k">3 tools · Grep, Read×2</span><span class="b"><span class="m"><i style="width:59.5px;background:var(--rd)"></i><i style="width:4.3px;background:var(--wr)"></i><i style="width:0.6px;background:var(--in)"></i><i style="width:1.9px;background:var(--out)"></i></span><span>156k</span></span><span class="d">27 s</span><span class="c">›</span></div><div class="tr h"><span class="t">T5</span><span class="p">apply the clear fixes, comment the rest</span><span class="k">3 tools · Read, Grep, Edit</span><span class="b"><span class="m"><i style="width:63.8px;background:var(--rd)"></i><i style="width:6.0px;background:var(--wr)"></i><i style="width:0.7px;background:var(--in)"></i><i style="width:2.1px;background:var(--out)"></i></span><span>171k</span></span><span class="d">32 s</span><span class="c">›</span></div><div class="tr"><span class="t">T6</span><span class="p">reread the caption placement now</span><span class="k">3 tools · Read×2, Edit</span><span class="b"><span class="m"><i style="width:74.4px;background:var(--rd)"></i><i style="width:2.1px;background:var(--wr)"></i><i style="width:0.6px;background:var(--in)"></i><i style="width:1.9px;background:var(--out)"></i></span><span>186k</span></span><span class="d">29 s</span><span class="c">›</span></div><div class="tr"><span class="t">T7</span><span class="p">run the link check</span><span class="k">2 tools · Bash×2</span><span class="b"><span class="m"><i style="width:80.8px;background:var(--rd)"></i><i style="width:2.1px;background:var(--wr)"></i><i style="width:0.5px;background:var(--in)"></i><i style="width:2.3px;background:var(--out)"></i></span><span>202k</span></span><span class="d">1 m 04 s</span><span class="c">›</span></div><div class="tr"><span class="t">T8</span><span class="p">summarise what changed</span><span class="k">2 tools · Read×2</span><span class="b"><span class="m"><i style="width:91.0px;background:var(--rd)"></i><i style="width:2.1px;background:var(--wr)"></i><i style="width:0.6px;background:var(--in)"></i><i style="width:2.3px;background:var(--out)"></i></span><span>226k</span></span><span class="d">21 s</span><span class="c">›</span></div></div><div class="done">Draft 3 reviewed, 4 fixes listed</div></div></div>
+
+</div>
+<div class="side">
+<div class="pan"><h3>Quota now</h3>
+<div style="--c:var(--claude)"><div class="prov"><s></s>Claude Code</div>
+<div class="wq"><span>5 h</span><div class="qb"><i class="a" style="width:23%"></i></div><em>23%</em><span>resets in 3 h 12 m</span></div>
+<div class="wq"><span>week</span><div class="qb"><i class="a" style="width:15%"></i></div><em>15%</em><span>resets in 4 d</span></div></div>
+<div style="--c:var(--codex);margin-top:8px"><div class="prov"><s></s>Codex</div>
+<div class="wq"><span>5 h</span><div class="qb"><i class="a" style="width:37%"></i></div><em>37%</em><span>resets in 1 h 56 m</span></div>
+<div class="wq"><span>week</span><div class="qb"><i class="a" style="width:6%"></i></div><em>6%</em><span>resets in 6 d</span></div></div></div>
+
+<div class="pan"><h3>Today</h3>
+<div class="nums"><div><b>4</b><span>entries</span></div><div><b>1 h 18</b><span>active</span></div><div><b>3.20M</b><span>tokens</span></div><div><b>77</b><span>tool calls</span></div><div><b>23</b><span>turns</span></div></div>
+<div class="sub">By provider</div>
+<div class="bar"><i style="width:68%;background:var(--claude)"></i><i style="width:32%;background:var(--codex)"></i></div>
+<div class="leg"><span><s style="background:var(--claude)"></s>Claude 2.17M · 68%</span><span><s style="background:var(--codex)"></s>Codex 1.03M · 32%</span></div>
+<div class="sub">By token type</div>
+<div class="bar"><i style="width:2%;background:var(--in)"></i><i style="width:6%;background:var(--wr)"></i><i style="width:89%;background:var(--rd)"></i><i style="width:2%;background:var(--out)"></i><i style="width:1%;background:var(--rs)"></i></div>
+<div class="leg"><span><s style="background:var(--in)"></s>input 2%</span><span><s style="background:var(--wr)"></s>cache write 6%</span><span><s style="background:var(--rd)"></s>cached / read 89%</span><span><s style="background:var(--out)"></s>output 2%</span><span><s style="background:var(--rs)"></s>reasoning &lt;1%</span></div></div>
+
+<div class="pan"><h3>Done today</h3><div class="dn">+ write what the day got done</div></div>
+</div></div>
+<!-- mock only, not app behaviour: scrolls the list so the opened entry is in view -->
+<script>var r=document.querySelectorAll(".row");document.querySelector(".col").scrollTop=r[3].offsetTop-44;</script></body></html>

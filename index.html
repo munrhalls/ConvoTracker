@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>ConvoTracker</title>
+<link rel="stylesheet" href="/01-day.css" id="day">
+<link rel="stylesheet" href="/02-turn.css" id="turn" media="not all">
+<style>
+[data-action] { cursor:pointer }
+.name,.crumb,.tr .k,.lab code { overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
+.name,.crumb { min-width:0 }
+.l1 .span,.res,.pager { white-space:nowrap;flex:none }
+.tr,.step { min-width:0 }
+.tr .p,.lab { min-width:0 }
+.lab code { display:inline-block;max-width:96%;vertical-align:middle }
+.left,.side,.right { overflow-y:auto }
+.back,.time { white-space:nowrap;flex:none }
+.nums div { min-width:0 }
+.cs { grid-template-columns:1fr max-content 38px }
+.tr .b span:last-child { white-space:nowrap }
+.step .tt,.step .du { white-space:nowrap }
+.chart .c { min-height:2px }
+.left>* { flex:none }
+.pr p { white-space:pre-wrap }
+.pr p,.rs pre,.lab { overflow-wrap:anywhere }
+.fold { display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden }
+.pr .fold { -webkit-line-clamp:6 }
+.rs .fold { -webkit-line-clamp:24 }
+.scroll { overflow-x:auto;padding:3px }
+.chart,.lbl { gap:8px }
+.chart .c,.lbl div { min-width:38px }
+.bar i,.mb i,.m i,.bb i { display:block }
+.top .date { white-space:nowrap }
+</style>
+<script type="module" src="/app.mjs"></script>
+</head><body></body></html>

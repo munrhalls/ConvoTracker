@@ -1,0 +1,219 @@
+import { sum } from './usage.mjs'
+
+const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+const num = n => n.toLocaleString('en-US')
+const short = n => n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1000 ? +(n / 1000).toFixed(1) + 'k' : String(n)
+const ratio = (a,b) => b ? 100 * a / b : 0
+const pct = n => n > 0 && n < 1 ? '&lt;1%' : Math.round(n) + '%'
+const day = time => new Date(time).toDateString()
+const date = (time, year = true) => new Date(time).toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year: year ? 'numeric' : undefined }).replace(',', '')
+const clock = (time, seconds = false) => new Date(time).toTimeString().slice(0, seconds ? 8 : 5)
+function duration(ms) {
+  const s = Math.round(ms / 1000)
+  if (s >= 3600) return Math.floor(s/3600) + ' h ' + Math.floor(s/60) % 60 + ' min'
+  return s >= 60 ? Math.floor(s/60) + ' m ' + s%60 + ' s' : s + ' s'
+}
+const tools = t => t.calls.flatMap(c => c.tools)
+const compactions = t => t.calls.filter(c => c.compaction).length
+const label = t => t.prompt || (compactions(t) ? 'Context compaction' : '—')
+const title = e => html([e.project,e.title].filter(Boolean).join(' · '))
+const span = e => clock(e.start) + ' – ' + clock(e.end)
+const swatch = (color,width) => `<i style="background:var(--${color});width:${width}%"></i>`
+const parts = u => [['in','input',u.fresh],['rd','cached input',u.carried],['out','output',u.output-u.reasoning],['rs','reasoning',u.reasoning]]
+const bar = (u, max = u.total) => parts(u).map(([color,,n]) => swatch(color,ratio(n,max))).join('')
+function split(u) {
+  return `<div class="bar">${bar(u)}</div><div class="leg">${parts(u).map(([color,name,n]) =>
+    `<span><s style="background:var(--${color})"></s>${name} ${pct(ratio(n,u.total))}</span>`).join('')}</div>`
+}
+
+const windows = [['primary','5 h'],['secondary','week']]
+function quota(readings, inline = false) {
+  return windows.map(([key,name]) => {
+    const samples = readings.map(r => r[key]).filter(Boolean)
+    const a = samples[0], b = samples.at(-1)
+    // Reset times in one window can drift by a second between readings.
+    if (samples.length < 2 || !a.reset || samples.some((v,i) =>
+        !v.reset || Math.abs(v.reset-a.reset) > 1000 || (i && v.used < samples[i-1].used))) return ''
+    const gain = +(b.used - a.used).toFixed(2)
+    if (inline) return `<b>+${gain}%</b> of the ${name}`
+    return `<div class="qr" title="Observed change during activity"><span>${name}</span><div class="qb"><i class="a" style="width:${a.used}%"></i><i class="d" style="width:${gain}%"></i></div><em><u>+${gain}</u> → ${b.used}%</em></div>`
+  }).filter(Boolean).join(inline ? ' · ' : '')
+}
+function currentQuota() {
+  const readings = entries.flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => b.time-a.time)
+  const rows = windows.map(([key,name]) => {
+    const v = readings.find(r => r[key])?.[key]
+    if (!v || !(v.reset > Date.now())) return ''
+    const m = Math.ceil((v.reset - Date.now()) / 60000)
+    const reset = m >= 1440 ? Math.ceil(m/1440)+' d' : Math.floor(m/60)+' h '+m%60+' m'
+    return `<div class="wq"><span>${name}</span><div class="qb"><i class="a" style="width:${v.used}%"></i></div><em>${v.used}%</em><span>resets in ${reset}</span></div>`
+  }).join('')
+  return rows ? `<div class="pan cx"><h3>Quota now</h3><div class="prov"><s></s>Codex</div>${rows}</div>` : ''
+}
+
+let entries, selected = new Date(), open = -1, index = 0, scroll = 0
+const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
+function render(view, content) {
+  for (const id of ['day','turn']) document.getElementById(id).media = id === view ? 'all' : 'not all'
+  document.title = 'ConvoTracker · ' + view
+  document.body.innerHTML = content
+}
+
+function turnList(e) {
+  const max = Math.max(...e.turns.map(t => t.usage.total))
+  return `<div class="turns"><div class="tr th"><span>Turn</span><span>Prompt</span><span>Tools</span><span>Tokens</span><span class="d">Time</span><span></span></div>${e.turns.map((t,i) => {
+    const groups = Object.groupBy(tools(t), tool => tool.name)
+    const text = Object.entries(groups).map(([name,v]) => name + (v.length>1 ? '×'+v.length : '')).join(', ')
+    const summary = compactions(t) && t.prompt ? 'Context compaction · ' + label(t) : label(t)
+    return `<div class="tr${index===i?' h':''}" ${action('turn',i)}><span class="t">T${i+1}</span><span class="p">${html(summary)}</span>
+      <span class="k" title="${html(text)}">${tools(t).length} tools${text ? ' · '+html(text) : ''}</span>
+      <span class="b" title="${num(t.usage.total)}"><span class="m">${bar(t.usage,max)}</span><span>${short(t.usage.total)}</span></span><span class="d">${duration(t.end-t.start)}</span><span class="c">›</span></div>`
+  }).join('')}</div>`
+}
+function card(e, rep) {
+  const id = entries.indexOf(e)
+  const last = e.turns.at(-1)
+  const q = quota(e.turns.flatMap(t => t.readings))
+  return `<div class="row"><div class="gut"><b>${clock(e.start)}</b><i>rep ${rep}</i></div>
+    <div class="card cx" data-trace="${html(e.id)}">
+    <div class="l1"><span class="name" title="${title(e)}">${title(e)}</span>
+      ${e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
+      <span class="span">${span(e)} · ${duration(e.end-e.start)}</span></div>
+    <div class="meta" ${action('expand',id)}><b>Codex</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> tool calls · <b>${e.turns.length}</b> turns <i class="tg">${open===id?'▾':'▸'}</i></div>
+    <div class="body"><div class="tok"><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens</div>${split(e.usage)}</div>
+      ${q ? `<div class="q">${q}</div>` : ''}</div>
+    ${open===id ? turnList(e) : ''}<div class="done e">+ done</div></div></div>`
+}
+
+function showDay() {
+  const list = entries.filter(e => day(e.start) === day(selected))
+  const today = day(selected) === day(Date.now())
+  const slot = t => Math.floor(t/1800000)
+  const rep = t => slot(t) - slot(list.at(-1).start) + 1
+  const cost = sum(list)
+  const turns = list.flatMap(e => e.turns)
+  const active = list.reduce((ms,e) => ms+e.end-e.start,0)
+  const activeTime = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
+  const stats = [[list.length,'entries'],[activeTime,'active'],[short(cost.total),'tokens'],[turns.flatMap(tools).length,'tool calls'],[turns.length,'turns']]
+  const rows = list.map((e,i) => {
+    const idle = i ? Math.floor((list[i-1].start-e.end)/60000) : 0
+    return (i ? `<div class="gap"><div class="gut">${idle>0?idle+' min idle':''}</div><div class="ln"></div></div>` : '') + card(e,rep(e.start))
+  }).join('')
+  render('day', `<div class="top"><div class="nav" ${action('date',-1)}>‹</div><div class="nav" ${action('date',1)}>›</div>
+    <div class="date">${date(selected)}</div><div class="pill" ${action('today')}>Today</div>
+    <div class="now">${today && list.length ? 'now · rep '+rep(Date.now()) : ''}</div>
+    <div class="tabs"><span class="on">Day</span><span>Summary</span></div></div>
+    <div class="main"><div class="col">${rows || 'No entries'}</div><div class="side">${currentQuota()}
+    <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
+    <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    <div class="sub">By provider</div><div class="bar">${swatch('codex',cost.total?100:0)}</div>
+    <div class="leg"><span><s style="background:var(--codex)"></s>Codex ${short(cost.total)} · ${cost.total?100:0}%</span></div>
+    <div class="sub">By token type</div>${split(cost)}</div>
+    <div class="pan"><h3>Done today</h3><div class="dn">+ write what the day got done</div></div></div></div>`)
+  document.querySelector('.col').scrollTop = scroll
+}
+
+function costs(u) {
+  const values = [u.carried, u.write, u.fresh, u.output]
+  const labels = [['Carried context','cached input','rd'],['New context','written to cache','wr'],['Fresh input','not cached','in'],['Output','reasoning, tool calls and the answer','out']]
+  const shares = values.map(v => ratio(v,u.total))
+  const rounded = shares.map(Math.floor)
+  const order = [0,1,2,3].sort((a,b) => (shares[b]-rounded[b]) - (shares[a]-rounded[a]))
+  if (u.total) for (let i=rounded.reduce((a,b) => a+b); i<100; i++) rounded[order.shift()]++
+  return labels.map(([name,detail,color],i) =>
+    `<div class="cs"><div class="nm">${name}<small>${detail}</small></div>
+      <div class="v">${num(values[i])}</div><div class="p">${rounded[i]}%</div><div class="bb">${swatch(color,shares[i])}</div></div>`
+  ).join('')
+}
+
+function work(t) {
+  const max = Math.max(...t.calls.map(c=>c.usage.total))
+  return t.calls.map((c,i) => {
+    const badges = []
+    if (c.compaction) badges.push('<span class="k">Context compaction</span>')
+    if (c.thinking) badges.push('<span class="k t">Think</span>')
+    for (const tool of c.tools) badges.push(`<span class="k" title="${html(tool.argument)}">${html(tool.name)}</span>${tool.argument ? `<code>${html(tool.argument)}</code>` : ''}`)
+    if (!c.compaction && !c.tools.length && i===t.calls.length-1 && t.result) badges.push('<span class="k a">Answer</span>')
+    const time = (t.calls[i+1]?.time ?? t.end)-c.time
+    return `<div class="step"><div class="n">${i+1}</div><div class="lab">${badges.join('') || '—'}</div>
+      <div class="mb">${bar(c.usage,max)}</div><div class="tt" title="${num(c.usage.total)}">${short(c.usage.total)}</div><div class="du">${duration(time)}</div></div>`
+  }).join('')
+}
+
+function chart(turns) {
+  const max = Math.max(...turns.map(t=>t.usage.total))
+  return `<div class="scroll"><div class="chart">${turns.map(({usage:u},i) =>
+    `<div class="c ${i===index?'cur':''}" ${action('turn',i)} title="${num(u.total)}">
+    ${i===index?'<em>this turn</em>':''}<div class="bar" style="height:${ratio(u.total,max)*1.1}px">
+    <i style="height:${ratio(u.total-u.carried,u.total)}%;background:var(--wr)"></i>
+    <i style="height:${ratio(u.carried,u.total)}%;background:var(--rd)"></i></div></div>`).join('')}</div>
+    <div class="lbl">${turns.map((t,i) => `<div class="${i===index?'cur':''}" ${action('turn',i)}>T${i+1}<small>${short(t.usage.total)}</small></div>`).join('')}</div></div>
+    <div class="leg"><span><s style="background:var(--rd)"></s>carried context</span><span><s style="background:var(--wr)"></s>new in this turn</span></div>`
+}
+
+function showTurn() {
+  const e = entries[open], t = e.turns[index]
+  const q = quota(t.readings,true)
+  const stats = [[short(t.calls[0]?.usage.carried ?? 0),'context carried in'],[t.calls.length,'model calls'],[tools(t).length,'tool calls'],[duration(t.end-t.start),'duration']]
+  render('turn', `<div class="top" style="--c:var(--codex)"><div class="back" ${action('back')}>‹ Day</div>
+    <div class="crumb">${date(e.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
+    <div class="pager"><div class="nav" ${action('turn',index-1)}>‹</div><div class="t">Turn ${index+1} of ${e.turns.length}</div>
+    <div class="nav" ${action('turn',index+1)}>›</div><div class="w">${clock(t.start,true)} · ${duration(t.end-t.start)}</div></div></div>
+    <div class="main"><div class="left">
+    <section class="pr"><div class="tag">PROMPT <span>${t.prompt?'you · ':''}${clock(t.promptTime ?? t.start,true)}</span></div>
+    <p class="fold">${html(t.prompt || '—')}</p></section>
+    <section class="wk"><div class="tag">WORK <span>${t.calls.length} model calls · ${tools(t).length} tool calls · ${duration(t.end-t.start)}</span></div>${work(t)}</section>
+    <section class="rs"><div class="tag">RESULT <span>as shown in the CLI</span></div><pre class="fold">${t.result?'<i>●</i> '+html(t.result):'—'}</pre></section></div>
+    <div class="right"><div class="pan"><h3>Cost of this turn</h3><div class="big">${num(t.usage.total)}<span>tokens</span></div>
+    ${q ? `<div class="sub" title="Observed change during activity">quota ${q}</div>` : ''}
+    <div class="st">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    ${costs(t.usage)}<div class="sum"><span>Total</span><span>${num(t.usage.total)}</span></div></div>
+    <div class="pan"><h3>Every turn of this entry</h3>${chart(e.turns)}</div></div></div>`)
+  for (const el of document.querySelectorAll('.fold')) {
+    if (el.scrollHeight>el.clientHeight+1) el.insertAdjacentHTML('afterend','<span data-action="more">show all</span>')
+  }
+  document.querySelector('.chart .cur').scrollIntoView({block:'nearest',inline:'nearest'})
+}
+
+document.addEventListener('click', event => {
+  const el = event.target.closest('[data-action]')
+  if (!el) return
+  const n = Number(el.dataset.value)
+  switch (el.dataset.action) {
+    case 'more':
+      el.previousElementSibling.classList.remove('fold')
+      el.remove()
+      break
+    case 'today':
+    case 'date':
+      selected = n ? new Date(selected.getFullYear(),selected.getMonth(),selected.getDate()+n) : new Date()
+      open = -1
+      scroll = 0
+      showDay()
+      break
+    case 'expand':
+      scroll = document.querySelector('.col').scrollTop
+      open = open === n ? -1 : n
+      index = -1
+      showDay()
+      break
+    case 'turn':
+      if (n<0 || n>=entries[open].turns.length) return
+      scroll = document.querySelector('.col')?.scrollTop ?? scroll
+      index = n
+      showTurn()
+      break
+    case 'back':
+      showDay()
+      document.querySelector('.tr.h').scrollIntoView({block:'nearest'})
+  }
+})
+
+try {
+  const response = await fetch('/entries')
+  if (!response.ok) throw new Error('Unable to read Codex sessions')
+  entries = await response.json()
+  showDay()
+} catch (error) {
+  document.body.textContent = error.message
+}
