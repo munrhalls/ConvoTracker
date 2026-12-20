@@ -1,4 +1,4 @@
-import { sum, attachClaudeQuota } from './usage.mjs'
+import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
 import { presets, resolveWindow, summarize } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -106,9 +106,18 @@ document.addEventListener('blur', event => {
 document.defaultView.addEventListener('pagehide', () => document.activeElement?.blur())
 
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
+function tabs(current) {
+  const buttons = ['Day','Summary','About'].map(label => {
+    const active = label === current ? 'class="on" aria-current="page"' : ''
+    return `<button type="button" ${action(label.toLowerCase())} ${active}>${label}</button>`
+  })
+  return `<nav class="tabs">${buttons.join('')}</nav>`
+}
+
 function render(view, content) {
   document.defaultView.clearTimeout(summaryTimer)
-  for (const id of ['day','turn','summary']) document.getElementById(id).media = id === view ? 'all' : 'not all'
+  const style = view === 'about' ? 'day' : view
+  for (const id of ['day','turn','summary']) document.getElementById(id).media = id === style ? 'all' : 'not all'
   document.title = 'ConvoTracker · ' + view
   document.body.innerHTML = content
 }
@@ -156,7 +165,7 @@ function showDay() {
   render('day', `<div class="top"><div class="nav" ${action('date',-1)}>‹</div><div class="nav" ${action('date',1)}>›</div>
     <div class="date">${date(selected)}</div><div class="pill" ${action('today')}>Today</div>
     <div class="now">${today && list.length ? 'now · rep '+rep(Date.now()) : ''}</div>
-    <div class="tabs"><span class="on">Day</span><span ${action('summary')}>Summary</span></div></div>
+    ${tabs('Day')}</div>
     <div class="main"><div class="col">${rows || 'No entries'}</div><div class="side">${currentQuota()}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
@@ -323,7 +332,7 @@ function showSummary() {
   const days = ordinal(to-1)-ordinal(from)+1
   const heading = days===1 ? calendar(from,true) : `${calendar(from)} – ${calendar(to-1,true)} · ${days} days`
   render('summary',`<div class="top"><div class="date">Summary</div><div class="sub">${bucket?'':preset+' · '}${heading}</div>
-    <div class="tabs"><span ${action('day')}>Day</span><span class="on">Summary</span></div></div>
+    ${tabs('Summary')}</div>
     ${windowStrip(range)}
     <div class="body"><div class="band">${windowTotals(summary)}${timeline(summary)}
     <div class="pan"><h3>By token type</h3>${split(summary.usage)}</div></div>
@@ -336,14 +345,30 @@ function showSummary() {
   if (!bucket) summaryTimer = document.defaultView.setTimeout(showSummary,60000-Date.now()%60000)
 }
 
+function showAbout() {
+  render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
+    <main class="about">
+      <p>Use Summary to find the Claude Code and Codex conversations that used the most tokens. Open a ranked turn to see the prompt, tool calls and answer.</p>
+      <p>A <b>trace</b> is one conversation. A pause of ${IDLE_GAP/60000} minutes or more starts a new <b>entry</b>. A <b>turn</b> usually groups the model calls behind one prompt.</p>
+      <section class="pan"><h3>How to read the numbers</h3>
+        <p>Summary counts tokens when a turn starts and active time when an entry starts. Overlapping entries each add their full duration.</p>
+        <p>Each recorded call counts once, including Codex compaction. Codex input includes cached tokens and output includes reasoning.</p>
+        <p>Claude usage without a matching call is excluded. Incomplete responses with no thinking breakdown count as work.</p>
+        <p>Quota changes need two comparable readings. Other sessions on the same account can contribute.</p>
+      </section>
+    </main>`)
+}
+
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]')
-  if (!el) return
+  if (!el || el.hasAttribute('aria-current')) return
   const n = Number(el.dataset.value)
   switch (el.dataset.action) {
     case 'summary':
-      scroll = document.querySelector('.col').scrollTop
-      showSummary()
+    case 'about':
+      scroll = document.querySelector('.col')?.scrollTop ?? scroll
+      if (el.dataset.action === 'about') showAbout()
+      else showSummary()
       break
     case 'day':
       showDay()

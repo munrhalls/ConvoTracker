@@ -7,6 +7,11 @@
 <link rel="stylesheet" href="/03-summary.css" id="summary" media="not all">
 <style>
 [data-action] { cursor:pointer }
+.tabs button { font:inherit;font-size:13px;color:var(--g1);padding:6px 16px;border:0;background:transparent }
+.tabs button:focus-visible { outline-offset:-3px }
+.about { max-width:660px;padding:16px 24px;line-height:1.5;overflow:auto;max-height:calc(100% - 56px) }
+.about>p:first-child { font-size:17px }
+.about p+p,.about .pan { margin-top:12px }
 .name,.crumb,.tr .k,.lab code { overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
 .name,.crumb { min-width:0 }
 .l1 .span,.res,.pager { white-space:nowrap;flex:none }

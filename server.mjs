@@ -5,14 +5,13 @@ import { readClaude } from './claude.mjs'
 import { readClaudeQuota } from './claude-quota.mjs'
 import { readNotes, saveNote } from './notes.mjs'
 
-const file = path => readFile(new URL(path, import.meta.url), 'utf8')
-const routes = new Map()
+// Read the UI on request so a refresh picks up local edits. Only these files
+// are public, never the transcripts or the app's data directory.
+const routes = new Map([['/', ['text/html','index.html']]])
 for (const name of ['01-day', '02-turn', '03-summary']) {
-  const spec = await file('design/desktop/' + name + '.html')
-  routes.set('/' + name + '.css', ['text/css', spec.match(/<style>([\s\S]*?)<\/style>/)[1]])
+  routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
 }
-for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs']) routes.set('/' + path, ['text/javascript', await file(path)])
-routes.set('/', ['text/html', await file('index.html')])
+for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 const host = '127.0.0.1'
 const port = 4317
@@ -48,7 +47,10 @@ export const server = createServer(async (req, res) => {
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()
-    res.writeHead(200, { 'Content-Type': route[0] + '; charset=utf-8' }).end(route[1])
+    const [type, path] = route
+    const source = await readFile(new URL(path, import.meta.url), 'utf8')
+    const body = type === 'text/css' ? source.match(/<style>([\s\S]*?)<\/style>/)[1] : source
+    res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(body)
   } catch (error) {
     console.error(error.message)
     res.writeHead(500).end()

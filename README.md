@@ -6,9 +6,13 @@ ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show 
 
 From this directory with Node 22.23 or later, run `node server.mjs` and open [ConvoTracker](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. Stop the server with Ctrl+C.
 
+**If Summary does nothing or About is missing**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
+
 Choose a day, click the entry's metadata line to expand it, then click a turn. Use the arrows or chart to change turns. **‹ Day** returns to the expanded entry.
 
 Open **Summary** for All time. Choose a preset or click a chart bar to narrow the window. Each ranking shows three rows initially. **Show more** expands that column. Click a ranked turn to inspect it. Trace rows and the date fields are read-only.
+
+Open **About** from Day or Summary for definitions of traces, entries and turns, plus a short guide to token totals, active time and quota changes.
 
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 
@@ -36,7 +40,9 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - [x] Add Claude Code to Day and Turn. Check the combined provider totals and navigation with real logs.
 - [x] Add the Claude status-line logger and display comparable changes. Live capture awaits setup.
 - [x] Save Done notes for entries and dates. Verify edits and deletion across restarts.
-- [x] Complete Summary with All time selected. Verify all eight presets, bucket totals, rankings and turn navigation using real logs. Summary navigation was tested in memory. Visual review of Summary remains open.
+- [x] Complete Summary with All time selected. Verify all eight presets, bucket totals, rankings and turn navigation using real logs.
+- [x] Add About and shared navigation buttons. Check navigation between Day, Summary and About in memory with real logs. Verify that one server process serves changed HTML, JavaScript and CSS on refresh.
+- [ ] After restarting the old server, check Day → Summary → About → Day in a desktop browser.
 
 **First browser check** — On 15 Dec 2026, Codex trace `01a2796b` has 36 calls in 7 turns totaling 1,015,461 tokens. Turn 4 has 12 calls and 309,632 carried + 0 cache write + 16,116 fresh + 2,083 output = 327,831 tokens. These are check values only.
 
