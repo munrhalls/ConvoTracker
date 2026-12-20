@@ -1,18 +1,28 @@
 import { sum } from './usage.mjs'
 
 const hour = 3600000
-export const presets = ['1 h','3 h','6 h','12 h','Today','This week','This month','All time']
+export const presets = ['Today','Last 2 days','Last 7 days','This week','Last month','Last 6 months']
 
 // All ranges include their first millisecond and exclude their upper boundary.
 export function resolveWindow(preset, entries, now = Date.now()) {
   const d = new Date(now)
   d.setHours(0,0,0,0)
-  let from = +d
-  if (preset.endsWith(' h')) from = now - parseInt(preset,10)*hour
-  if (preset === 'This week') from = d.setDate(d.getDate() - (d.getDay()+6)%7)
-  if (preset === 'This month') from = d.setDate(1)
-  if (preset === 'All time') from = entries.reduce((min,e) => Math.min(min,e.start),now)
-  return { from, to: now+1 }
+  const daysBefore = n => new Date(d).setDate(d.getDate()-n)
+  let from = +d, to = now+1
+  if (preset === 'Last 2 days') from = daysBefore(1)
+  if (preset === 'Last 7 days') from = daysBefore(6)
+  if (preset === 'This week') from = daysBefore((d.getDay()+6)%7)
+  if (preset === 'This month') from = new Date(d).setDate(1)
+  if (preset === 'Last month') {
+    from = new Date(d.getFullYear(), d.getMonth()-1, 1).getTime()
+    to = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
+  }
+  if (preset === 'Last 6 months') {
+    const m = new Date(d)
+    m.setMonth(m.getMonth()-6)
+    from = +m
+  }
+  return { from, to }
 }
 
 function timeline({from,to}, turns) {
@@ -93,4 +103,57 @@ export function summarize(entries, range, readings) {
   const byCost = (a,b) => b.usage.total-a.usage.total
   return { count, active, tools, usage, providers, parts, ...timeline(range,turns),
     traces:[...traces.values()].sort(byCost), turns:turns.sort(byCost) }
+}
+
+export function periodStats(entries, range, readings) {
+  const all = summarize(entries, range, readings)
+  const pk = c => all.providers.find(x => x.color === c)?.peaks.secondary ?? null
+  return {
+    total: all.usage.total,
+    count: all.count,
+    active: all.active,
+    tools: all.tools,
+    turns: all.turns.length,
+    quota: { 'Claude Code': pk('claude'), Codex: pk('codex') },
+    prov: ['Claude Code','Codex']
+      .map(p => ({ p, u: summarize(entries.filter(e => e.provider === p), range, readings).usage }))
+      .filter(x => x.u.total > 0),
+  }
+}
+
+export function trend(entries, preset, range, readings) {
+  const DAY = 86400000
+  const total = summarize(entries, range, readings).usage.total
+  const span = range.to - range.from
+  let base, divisor = 1, unit, note
+  if (preset === 'Today') {
+    base = [range.from-7*DAY, range.from]
+    divisor = 7
+    unit = 'a usual day'
+    note = 'avg per day, previous 7 days:'
+  } else if (preset === 'This week') {
+    base = [range.from-28*DAY, range.from]
+    divisor = 4
+    unit = 'a usual week'
+    note = 'avg per week, previous 4 weeks:'
+  } else if (preset === 'This month') {
+    const f = new Date(range.from)
+    const p = new Date(f.getFullYear(), f.getMonth()-1, 1).getTime()
+    base = [p, p+span]
+    unit = 'last month, same days'
+    note = 'last month:'
+  } else {
+    const units = {
+      'Last 2 days': 'the 2 days before',
+      'Last 7 days': 'the 7 days before',
+      'Last month': 'the month before',
+      'Last 6 months': 'the 6 months before',
+    }
+    base = [range.from-span, range.from]
+    unit = units[preset] ?? 'the span before'
+    note = 'previous span:'
+  }
+  const avg = summarize(entries, {from:base[0], to:base[1]}, readings).usage.total / divisor
+  if (avg === 0) return null
+  return { ratio: total/avg, avg, unit, note }
 }

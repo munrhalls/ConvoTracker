@@ -1,5 +1,5 @@
 import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
-import { presets, resolveWindow, summarize } from './summary.mjs'
+import { periodStats, presets, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -265,147 +265,89 @@ function showTurn() {
   document.querySelector('.chart .cur').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
-let preset = 'All time', bucket, summary, summaryTimer
-const expanded = new Set()
-const calendar = (time,year = false) => new Date(time).toLocaleDateString('en-GB',{
-  day:'numeric', month:'short', year: year ? 'numeric' : undefined
-})
-const stamp = time => calendar(time,true)+' '+clock(time)
-function activeLabel(ms) {
-  const minutes = Math.floor(ms/60000)
-  if (minutes<1) return Math.floor(ms/1000)+' s'
-  if (minutes<60) return minutes+' min'
-  return Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')
+let preset = 'Overview', customRange = null, rangeOpen = false, summaryTimer
+const DAY = 86400000
+const pad2 = n => String(n).padStart(2,'0')
+const inputDate = time => { const d = new Date(time); return [d.getFullYear(), pad2(d.getMonth()+1), pad2(d.getDate())].join('-') }
+function lengthText(ms) {
+  const minutes = Math.floor(ms/60000), days = Math.floor(minutes/1440), hours = Math.floor(minutes/60)%24
+  return (days ? days + (days === 1 ? ' day ' : ' days ') : '') + (days || hours ? hours + ' h ' : '') + minutes%60 + ' m'
 }
 
-function windowStrip(range) {
-  const groups = [[0,1,2,3],[4,5,6],[7]]
-  const buttons = groups.map(group => `<div class="grp">${group.map(i =>
-    `<span ${action('preset',i)} class="${!bucket && presets[i]===preset?'on':''}">${presets[i]}</span>`
-  ).join('')}</div>`).join('')
-  return `<div class="win"><span class="lb">Window</span>${buttons}
-    <div class="fld">from <b>${stamp(range.from)}</b> to <b>${bucket?stamp(range.to):'now'}</b></div></div>`
+function smDates(name, {from,to}) {
+  if (name === 'Custom range') return `${date(from,false)} ${clock(from)} – ${date(to-1,false)} ${clock(to-1)}`
+  if (name === 'Today') return date(from,false)
+  if (name === 'This month') return `${new Date(from).getDate()} – ${new Date(to-1).toLocaleDateString('en-GB',{day:'numeric', month:'short', year:'numeric'})} · so far`
+  return `${date(from,false)} – ${date(to-1,false)}`
 }
 
-function windowTotals(s) {
-  const stats = [[num(s.count),'conversations'],[activeLabel(s.active),'active AI work'],[short(s.usage.total),'tokens used'],[num(s.tools),'AI tool calls'],[num(s.turns.length),'conversation turns']]
-  const legend = s.providers.map(({color,total,peaks}) => {
-    const quota = windows.map(([k,label]) => peaks[k]==null?'':` · ${label} ${peaks[k]}%`).join('')
-    return `<span title="${num(total)}"><s style="background:var(--${color})"></s>${color==='claude'?'Claude':'Codex'} ${short(total)}${quota}</span>`
-  }).join('')
-  return `<div class="pan"><h3>In this window</h3>
-    <div class="nums">${stats.map(([v,k]) => `<div><b title="${k==='tokens'?num(s.usage.total):v}">${v}</b><span>${k}</span></div>`).join('')}</div>
-    <div class="cap">By provider · peak quota seen</div>
-    <div class="bar">${s.providers.map(p=>swatch(p.color,ratio(p.total,s.usage.total))).join('')}</div>
-    <div class="leg">${legend}</div></div>`
-}
-
-function timeline(s) {
-  const peak = s.buckets.reduce((a,b) => a.total>=b.total?a:b)
-  const axis = b => s.unit==='day' ? calendar(b.from) : clock(b.from)
-  const bars = s.buckets.map((b,i) => {
-    const stack = ['codex','claude'].map(color =>
-      `<i style="height:${ratio(b[color],peak.total)}%;background:var(--${color})"></i>`).join('')
-    return `<div class="db" ${action('bucket',i)} title="${stamp(b.from)} · ${num(b.total)} tokens">${stack}</div>`
-  }).join('')
-  return `<div class="pan"><h3>Tokens per ${s.unit}</h3><div class="chart">${bars}</div>
-    <div class="ax"><span>${axis(s.buckets[0])}</span><span>peak ${short(peak.total)} · ${axis(peak)}</span><span>${axis(s.buckets.at(-1))}</span></div></div>`
-}
-
-function ranking(key, name, subtitle) {
-  const items = summary[key]
-  const full = expanded.has(key)
-  const rows = items.slice(0,full?items.length:3).map((item,i) => {
-    let name, detail, tokens, split, click = '', excerpt = ''
-    if (key==='parts') {
-      const [part,description,color,value] = item
-      name = part
-      detail = description
-      tokens = value
-      split = swatch(color,ratio(tokens,items[0][3]))
-    } else {
-      const {entry,usage,turn} = item
-      name = `<s style="background:var(--${providerColor(entry)})"></s>${title(entry)}`
-      tokens = usage.total
-      if (turn) {
-        click = action('rankedTurn',i)
-        detail = `Turn ${item.index+1} of ${entry.turns.length} · ${calendar(turn.start)} ${clock(turn.start)}`
-        excerpt = `<div class="q">“${html(label(turn).slice(0,160))}”</div>`
-        split = swatch('rd',ratio(usage.carried,tokens)) + swatch('wr',ratio(tokens-usage.carried,tokens))
-      } else {
-        detail = `${item.count} entries · ${item.turns.length} turns · ${activeLabel(item.active)}`
-        split = bar(usage)
-      }
+function smCard(name, dates, s, change, single) {
+  const active = s.active >= 3600000 ? Math.floor(s.active/3600000)+' h '+Math.floor(s.active/60000)%60+' m' : duration(s.active)
+  const arrow = !change ? '' : change.ratio > 1.25 ? '↑' : change.ratio < 0.8 ? '↓' : '≈'
+  const trendLine = change
+    ? `<div class="sm-dl${change.ratio > 1.5 ? ' sm-up' : ''}">${arrow} <b>${change.ratio.toFixed(1)}×</b> ${change.unit}<i>${change.note} ${short(Math.round(change.avg))}</i></div>`
+    : '<div class="sm-dl"><i style="margin:0">no earlier data to compare with</i></div>'
+  const quota = Object.entries(s.quota).map(([p,v]) => `<b>${p}</b> ${v == null ? '<i>no reading</i>' : Math.round(v)+'%'}`).join('<em>·</em>')
+  const row = (level, label, color, value, of, dot) => `<div class="sm-r sm-${level}"><span class="sm-n">${dot ? `<s style="background:var(--${color})"></s>` : ''}${label}</span><span class="sm-b"><i style="width:${ratio(value,of)}%;background:var(--${color})"></i></span><span class="sm-v">${short(value)}</span><span class="sm-p">${pct(ratio(value,of))}</span></div>`
+  const lines = [row('l0', 'All AI tools', 'ink', s.total, s.total, false)]
+  for (const {p,u} of s.prov) {
+    lines.push(row('l1', p, p === 'Claude Code' ? 'claude' : 'codex', u.total, s.total, false))
+    for (const [label,value,color] of [['Cached context',u.carried,'rd'],['Cache write',u.write,'wr'],['New input',u.fresh,'in'],['Output',u.output,'out']]) {
+      if (value > 0) lines.push(row('l2', label, color, value, u.total, true))
     }
-    const share = ratio(tokens,summary.usage.total)
-    const percent = share>0 && share<0.1 ? '&lt;0.1%' : +share.toFixed(1)+'%'
-    return `<div class="it" ${click}><div class="rk">${i+1}</div><div class="ib">
-      <div class="l1"><span class="nm">${name}</span><span class="tk" title="${num(tokens)}">${short(tokens)}</span></div>
-      <div class="l2"><span>${detail}</span><span>${percent} of window</span></div>${excerpt}
-      <div class="sb">${split}</div></div></div>`
-  }).join('')
-  const more = items.length>3 ? `<div class="more" ${action('expandRank',key)}>${full?'Show fewer ▴':'Show '+(items.length-3)+' more ▾'}</div>` : ''
-  return `<div class="rc" data-ranking="${key}"><h2>${name}</h2><div class="hs">${subtitle}</div><div class="items">${rows}</div>${more}</div>`
+  }
+  return `<section class="sm-sc${single ? ' sm-one' : ''}"><div class="sm-sh"><h2>${name}</h2><span>${dates}</span></div>
+    <div class="sm-big"><b>${short(s.total)}</b><span>tokens used</span></div>${trendLine}
+    <div class="sm-st"><div><b>${s.count}</b><span>conversations</span></div><div><b>${active}</b><span>active AI work</span></div><div><b>${s.tools}</b><span>AI tool calls</span></div><div><b>${s.turns}</b><span>conversation turns</span></div></div>
+    <div class="sm-qt"><span>Peak weekly quota used</span>${quota}</div>
+    <div class="sm-cap">Where the tokens go <i>each % is the share of the line above it</i></div>${lines.join('')}</section>`
 }
 
 function showSummary() {
-  const positions = [...document.querySelectorAll('.items')].map(el=>el.scrollTop)
-  const range = bucket ?? resolveWindow(preset,entries)
-  const {from,to} = range
-  summary = summarize(entries,range,{claude:claudeReadings,codex:codexReadings})
-  const ordinal = time => {
-    const d = new Date(time)
-    return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000
-  }
-  const days = ordinal(to-1)-ordinal(from)+1
-  const heading = days===1 ? calendar(from,true) : `${calendar(from)} – ${calendar(to-1,true)} · ${days} days`
-  render('summary',`<div class="top"><div class="date">Summary</div><div class="sub">${bucket?'':preset+' · '}${heading}</div>
-    ${tabs('Summary')}</div>
-    ${windowStrip(range)}
-    <div class="body"><div class="band">${windowTotals(summary)}${timeline(summary)}
-    <div class="pan"><h3>By token type</h3>${split(summary.usage)}</div></div>
-    <div class="rank">${ranking('traces','Most expensive traces','all entries of a trace added together')}
-    ${ranking('turns','Most expensive turns','single turns, from any trace')}
-    ${ranking('parts','Most expensive parts of a turn','where tokens go inside turns')}</div></div>`)
-  document.querySelectorAll('.items').forEach((el,i) => {
-    if (expanded.has(el.parentElement.dataset.ranking)) el.scrollTop = positions[i] ?? 0
-  })
-  if (!bucket) summaryTimer = document.defaultView.setTimeout(showSummary,60000-Date.now()%60000)
+  const readings = {claude:claudeReadings,codex:codexReadings}
+  const periods = customRange ? [['Custom range', customRange]]
+    : preset === 'Overview' ? ['Today','This week','This month'].map(name => [name, resolveWindow(name, entries)])
+    : [[preset, resolveWindow(preset, entries)]]
+  const cards = periods.map(([name, range]) => {
+    const s = periodStats(entries, range, readings)
+    const change = trend(entries, name, range, readings)
+    return smCard(name, smDates(name, range), s, change, periods.length === 1)
+  }).join('')
+  const chips = ['Overview', ...presets].map(name =>
+    `<span class="sm-chip${!customRange && name === preset ? ' sm-on' : ''}" ${action('sumpreset', name)}>${name}</span>`).join('')
+  const custom = `<span class="sm-chip sm-cu${rangeOpen ? ' sm-open' : ''}${customRange && !rangeOpen ? ' sm-on' : ''}" ${action('sumcustom')}>
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>Custom range ${rangeOpen ? '▴' : '▾'}</span>`
+  const shown = customRange ? { from: customRange.from, to: customRange.to - 1 } : { from: Date.now() - 7*DAY, to: Date.now() }
+  const field = (id, value, type) => `<input type="${type}" id="${id}" value="${value}">`
+  const calIcon = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>'
+  const strip = !rangeOpen ? '' : `<div class="sm-rng">
+      <div><label>From</label><div class="sm-f"><div>${calIcon}${field('sm-fd', inputDate(shown.from), 'date')}</div><div>${field('sm-ft', clock(shown.from), 'time')}</div></div></div>
+      <span class="sm-arr">→</span>
+      <div><label>To</label><div class="sm-f"><div>${calIcon}${field('sm-td', inputDate(shown.to), 'date')}</div><div>${field('sm-tt', clock(shown.to), 'time')}</div></div></div>
+      <div class="sm-quick">Quick: <span ${action('sumquick', 1)}>Last hour</span><span ${action('sumquick', 6)}>Last 6 hours</span><span ${action('sumquick', 24)}>Last 24 hours</span></div>
+      <div class="sm-len">Length${customRange ? ` <b>${lengthText(customRange.to - customRange.from)}</b>` : ''}</div>
+      <div class="sm-act"><span ${action('sumcancel')}>Cancel</span><span class="sm-go" ${action('sumapply')}>Apply</span></div>
+    </div>`
+  render('summary', `<div class="top"><div class="date">Summaries</div>${tabs('Summary')}</div><main class="sm-page">
+    <div class="sm-bar">${chips}${custom}</div>${strip}
+    <div class="sm-cards">${cards}</div></main>`)
+  if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
 }
 
 function showAbout() {
-  const ex = { carried: 309632, write: 0, fresh: 16116, output: 2083 }
-  const total = ex.carried + ex.write + ex.fresh + ex.output
-  const seg = (k,c) => `<i style="flex:${ex[k]} 0 0;background:var(--${c})"></i>`
-  const key = (k,c,label) => `<span><s style="background:var(--${c})"></s>${label} <b>${num(ex[k])}</b></span>`
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
-    <main class="about">
-      <p>Use Summary to find the Claude Code and Codex conversations that used the most tokens. Open a ranked turn to see the prompt, tool calls and answer.</p>
-      <p>A <b>trace</b> is one conversation. A pause of ${IDLE_GAP/60000} minutes or more starts a new <b>entry</b>. A <b>turn</b> usually groups the model calls behind one prompt.</p>
-      <section class="pan"><h3>1 · One model call, four parts</h3>
-        <p>Every call the model makes writes its token usage to the local log. Each call is split into four parts that don't overlap, so they add up to its total.</p>
-        <ul class="ab">
-          <li><s style="background:var(--rd)"></s><b>Carried</b>: earlier context re-read from cache. Claude <code>cache_read_input_tokens</code> · Codex <code>cached_input_tokens</code></li>
-          <li><s style="background:var(--wr)"></s><b>Cache write</b>: new context stored for later calls. Claude <code>cache_creation_input_tokens</code> · Codex usually 0</li>
-          <li><s style="background:var(--in)"></s><b>Fresh input</b>: input that isn't cached. Claude <code>input_tokens</code> · Codex <code>input_tokens</code> − cached − write</li>
-          <li><s style="background:var(--out)"></s><b>Output</b>: thinking or reasoning, tool calls and the answer. Both <code>output_tokens</code></li>
-        </ul>
-      </section>
-      <section class="pan"><h3>2 · Anatomy of a turn</h3>
-        <p><b>Prompt</b> → <b>work</b> (one call for each tool step) → <b>answer</b> (the last call). Every call re-sends the whole conversation so far, so carried context grows with each step and usually makes up most of the total.</p>
-      </section>
-      <section class="pan"><h3>3 · Adding up</h3>
-        <p>turn = sum of its calls · entry = sum of its turns · trace = sum of its entries. Summary adds up the turns that start inside the window. Each call counts exactly once.</p>
-      </section>
-      <section class="pan"><h3>4 · Check it yourself</h3>
-        <p>Day → 15 Dec 2026 → Codex trace <code>01a2796b</code> → turn 4 (12 calls):</p>
-        <div class="exb">${seg('carried','rd')}${seg('write','wr')}${seg('fresh','in')}${seg('output','out')}</div>
-        <div class="exk">${key('carried','rd','carried')}${key('write','wr','+ write')}${key('fresh','in','+ fresh')}${key('output','out','+ output')}<span>= <b>${num(total)}</b></span></div>
-        <p>The Turn screen shows the same four numbers. Each number is the sum of the 12 <code>last_token_usage</code> records in that rollout file.</p>
-      </section>
-      <section class="pan"><h3>What isn't counted</h3>
-        <p>Claude session usage with no matching call is left out. One trace, <code>c14eefd6</code>, shows a gap. Quota changes need two comparable readings, and other sessions on the same account can contribute to them.</p>
-      </section>
+    <main class="about-page">
+<div class="alead">ConvoTracker adds up the tokens your AI tools used. <span>It reads the logs Claude Code and Codex already keep on your computer. Nothing is sent anywhere. It shows tokens, not money.</span></div>
+<div class="arow r4">
+<section class="ac astep"><h2><span class="an">1</span>Read the logs</h2><div class="alogs"><div><s style="background:var(--claude)"></s><b>Claude Code</b> <code>~/.claude/projects</code></div><div><s style="background:var(--codex)"></s><b>Codex</b> <code>~/.codex/sessions</code></div></div><div class="asafe">Read again every time you open or reload the page. Files are only read, never changed.</div><p style="margin:10px 0 0">From each call it takes the token counts, the time and the model. It also keeps your prompts and the answers, so the turn screen can show them.</p></section>
+<section class="ac astep"><h2><span class="an">2</span>Split the tokens in four</h2><p>Each AI call's tokens fall into four parts that never overlap. Example, one turn of 12 calls:</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:0;background:var(--wr)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div>
+<div class="alg"><span><s style="background:var(--rd)"></s>Cached context</span><span>309,632</span><span><s style="background:var(--wr)"></s>Cache write</span><span>0</span><span><s style="background:var(--in)"></s>New input</span><span>16,116</span><span><s style="background:var(--out)"></s>Output</span><span>2,083</span><span class="t">Turn total</span><span class="t">327,831</span></div></section>
+<section class="ac astep"><h2><span class="an">3</span>Add the calls up</h2><div class="achain"><div><b>AI call</b> <span>one request to the model</span></div><div><b>Conversation turn</b> <span>one prompt and all the calls for it</span></div><div><b>Conversation</b> <span>turns, until a 15 minute pause</span></div><div><b>Day, week, month</b> <span>what Summaries shows</span></div></div></section>
+<section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2><p>Day → 15 Dec 2026 → Codex conversation <code>01a2796b</code> → turn 4. It has 12 AI calls.</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div><p>The turn screen shows the same four numbers. Each is the sum of those 12 calls' records in the log file. <b>Every call counts exactly once.</b></p><p style="margin:0"><code>309,632 + 0 + 16,116 + 2,083 = 327,831</code></p></section></div>
+<div class="arow r3">
+<section class="ac"><h3>Why cached context is usually the biggest part</h3><p>Every AI call sends the whole conversation so far again, so each step in a turn carries more.</p><div class="agrow"><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:6px;background:var(--wr)"></i><i style="height:40.32px;background:var(--rd)"></i></div><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:7px;background:var(--wr)"></i><i style="height:47.04px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:3px;background:var(--in)"></i><i style="height:8px;background:var(--wr)"></i><i style="height:54.6px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:9px;background:var(--wr)"></i><i style="height:63px;background:var(--rd)"></i></div><div><i style="height:4px;background:var(--out)"></i><i style="height:4px;background:var(--in)"></i><i style="height:10px;background:var(--wr)"></i><i style="height:72.24px;background:var(--rd)"></i></div><div><i style="height:5px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:12px;background:var(--wr)"></i><i style="height:83.16px;background:var(--rd)"></i></div></div><div class="agx"><span>call 1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div></section>
+<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Claude usage with no matching call.</b> It is left out. Conversation <code>c14eefd6</code> shows a gap because of this.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
+<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd></dl></section></div>
     </main>`)
 }
 
@@ -428,31 +370,32 @@ document.addEventListener('click', event => {
     case 'day':
       showDay()
       break
-    case 'preset':
-      preset = presets[n]
-      bucket = null
-      expanded.clear()
+    case 'sumpreset':
+      preset = el.dataset.value
+      customRange = null
+      rangeOpen = false
       showSummary()
       break
-    case 'bucket':
-      bucket = summary.buckets[n]
-      expanded.clear()
+    case 'sumcustom':
+      rangeOpen = !rangeOpen
       showSummary()
       break
-    case 'expandRank': {
-      const key = el.dataset.value
-      if (expanded.has(key)) expanded.delete(key)
-      else expanded.add(key)
+    case 'sumcancel':
+      rangeOpen = false
       showSummary()
       break
-    }
-    case 'rankedTurn': {
-      const row = summary.turns[n]
-      open = row.entryIndex
-      index = row.index
-      selected = new Date(row.entry.start)
-      scroll = 0
-      showTurn()
+    case 'sumquick':
+      customRange = { from: Date.now() - n*3600000, to: Date.now() + 1 }
+      rangeOpen = false
+      showSummary()
+      break
+    case 'sumapply': {
+      const from = new Date(`${document.getElementById('sm-fd').value}T${document.getElementById('sm-ft').value}`).getTime()
+      const to = new Date(`${document.getElementById('sm-td').value}T${document.getElementById('sm-tt').value}`).getTime()
+      if (Number.isNaN(from) || Number.isNaN(to) || to <= from) break
+      customRange = { from, to: to + 1 }
+      rangeOpen = false
+      showSummary()
       break
     }
     case 'more':
