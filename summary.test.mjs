@@ -3,23 +3,27 @@ import assert from 'node:assert/strict'
 import { readClaude } from './claude.mjs'
 import { readClaudeQuota } from './claude-quota.mjs'
 import { readCodex } from './codex.mjs'
-import { presets, resolveWindow, summarize } from './summary.mjs'
+import { presets, resolveWindow, summarize, trend } from './summary.mjs'
 
 const total = (list, get) => list.reduce((n,row) => n+get(row),0)
 const hour = 3600000
+const now = new Date(2026,11,20,15,30).getTime()
 
-test('Summary totals, rankings and chart selections match local calls', async t => {
+test('Summary totals, rankings and chart selections match local calls', async () => {
   const [claude,codex,samples] = await Promise.all([readClaude(),readCodex(),readClaudeQuota()])
   const entries = [...claude,...codex]
   const turns = entries.flatMap(e => e.turns)
   const readings = {claude:samples,codex:codex.flatMap(e => e.turns.flatMap(t => t.readings))}
-  const now = Date.now()
-  const date = new Date(now)
-  const midnight = new Date(date.getFullYear(),date.getMonth(),date.getDate())
-  const monday = new Date(midnight)
-  while (monday.getDay() !== 1) monday.setDate(monday.getDate()-1)
-  const starts = [now-hour,now-3*hour,now-6*hour,now-12*hour,+midnight,+monday,
-    +new Date(date.getFullYear(),date.getMonth(),1), Math.min(...entries.map(e=>e.start))]
+  // Starts for Today, Last 2 days, Last 7 days, This week, Last month, Last 6 months at now = 2026-12-20 15:30 local.
+  const starts = [
+    +new Date(2026,11,20),
+    +new Date(2026,11,19),
+    +new Date(2026,11,14),
+    +new Date(2026,11,14),
+    +new Date(2026,10,1),
+    +new Date(2026,5,20),
+  ]
+  const units = ['hour','hour','day','day','day','day']
   assert.equal(presets.length,starts.length)
   for (const [i,preset] of presets.entries()) {
     const range = resolveWindow(preset,entries,now)
@@ -64,16 +68,7 @@ test('Summary totals, rankings and chart selections match local calls', async t 
       assert.equal(b.claude+b.codex,b.total)
       assert.equal(summarize(entries,b,readings).usage.total,b.total)
     }
-    if (i<4) assert.equal(s.unit,i===0?'10 minutes':'hour')
-    if (preset==='All time') {
-      assert.equal(expected,total(included,e=>e.usage.total))
-      for (const row of s.traces) {
-        const group = included.filter(e=>e.provider===row.entry.provider && e.id===row.entry.id)
-        assert.equal(row.count,group.length)
-        assert.equal(row.usage.total,total(group,e=>e.usage.total))
-      }
-      t.diagnostic(JSON.stringify({entries:s.count,turns:s.turns.length,tokens:expected}))
-    }
+    assert.equal(s.unit,units[i])
   }
 
   // Put the lower boundary exactly on an observed turn inside a longer entry.
@@ -85,4 +80,15 @@ test('Summary totals, rankings and chart selections match local calls', async t 
     assert.ok(s.turns.some(r=>r.turn===entry.turns[1]))
     assert.ok(!s.turns.some(r=>r.turn===entry.turns[0]))
   }
+})
+
+test('Last month resolves to the previous calendar month', () => {
+  const range = resolveWindow('Last month',[],now)
+  assert.equal(range.from,new Date(2026,10,1).getTime())
+  assert.equal(range.to,new Date(2026,11,1).getTime())
+})
+
+test('trend returns null when there is no earlier data', () => {
+  const range = resolveWindow('Today',[],now)
+  assert.equal(trend([],'Today',range,{claude:[],codex:[]}),null)
 })
