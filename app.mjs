@@ -19,7 +19,7 @@ const compactions = t => t.calls.filter(c => c.compaction).length
 const label = t => t.prompt || (compactions(t) ? 'Context compaction' : '—')
 const title = e => html([e.project,e.title].filter(Boolean).join(' · '))
 const span = e => clock(e.start) + ' – ' + clock(e.end)
-const swatch = (color,width) => `<i style="background:var(--${color});width:${width}%"></i>`
+const swatch = (color,width) => width>0 ? `<i style="background:var(--${color});width:${width}%"></i>` : ''
 const providerColor = e => e.provider === 'Claude Code' ? 'claude' : 'codex'
 function parts(u, provider) {
   const rows = [['in','input',u.fresh]]
@@ -30,8 +30,8 @@ function parts(u, provider) {
   return rows
 }
 const bar = (u, max = u.total) => parts(u).map(([color,,n]) => swatch(color,ratio(n,max))).join('')
-function split(u, provider) {
-  return `<div class="bar">${bar(u)}</div><div class="leg">${parts(u,provider).map(([color,name,n]) =>
+function split(u, provider, max = u.total) {
+  return `<div class="bar">${bar(u,max)}</div><div class="leg">${parts(u,provider).map(([color,name,n]) =>
     `<span><s style="background:var(--${color})"></s>${name} ${pct(ratio(n,u.total))}</span>`).join('')}</div>`
 }
 
@@ -70,11 +70,13 @@ function providerQuota(provider, readings) {
 }
 
 function currentQuota() {
-  const rows = providerQuota('Claude Code', claudeReadings) + providerQuota('Codex', codexReadings)
-  return rows ? `<div class="pan"><h3>Quota now</h3>${rows}</div>` : ''
+  const present = new Set(entries.filter(e => day(e.start) === day(selected)).map(e => e.provider))
+  const rows = [['Claude Code',claudeReadings],['Codex',codexReadings]].map(([p,r]) => providerQuota(p,r) ||
+    (present.has(p) ? `<div class="${p==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${p}</div><div class="nolim">no limit reading yet</div></div>` : '')).join('')
+  return rows ? `<div class="pan"><h3>Usage limits · all AI tools</h3>${rows}</div>` : ''
 }
 
-let entries, claudeReadings, codexReadings, selected = new Date(), open = -1, index = 0, scroll = 0
+let entries, claudeReadings, codexReadings, selected = new Date(), calOpen = false, calMonth, open = -1, index = 0, scroll = 0
 let notes, saving = Promise.resolve()
 const unsaved = new Set()
 function noteField(entry) {
@@ -109,12 +111,13 @@ const action = (name, value = '') => `data-action="${name}" data-value="${value}
 function tabs(current) {
   const buttons = ['Day','Summary','About'].map(label => {
     const active = label === current ? 'class="on" aria-current="page"' : ''
-    return `<button type="button" ${action(label.toLowerCase())} ${active}>${label}</button>`
+    return `<button type="button" ${action(label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
   })
   return `<nav class="tabs">${buttons.join('')}</nav>`
 }
 
 function render(view, content) {
+  if (view !== 'day') calOpen = false
   document.defaultView.clearTimeout(summaryTimer)
   const style = view === 'about' ? 'day' : view
   for (const id of ['day','turn','summary']) document.getElementById(id).media = id === style ? 'all' : 'not all'
@@ -122,51 +125,76 @@ function render(view, content) {
   document.body.innerHTML = content
 }
 
+const TURN_LIMIT = 15
+const moreTurns = new Set()
 function turnList(e) {
+  const id = entries.indexOf(e)
   const max = Math.max(...e.turns.map(t => t.usage.total))
-  return `<div class="turns"><div class="tr th"><span>Turn</span><span>Prompt</span><span>Tools</span><span>Tokens</span><span class="d">Time</span><span></span></div>${e.turns.map((t,i) => {
+  const cut = e.turns.length > TURN_LIMIT && !moreTurns.has(id)
+  const rows = e.turns.map((t,i) => {
     const groups = Object.groupBy(tools(t), tool => tool.name)
     const text = Object.entries(groups).map(([name,v]) => name + (v.length>1 ? '×'+v.length : '')).join(', ')
     const summary = compactions(t) && t.prompt ? 'Context compaction · ' + label(t) : label(t)
-    return `<div class="tr${index===i?' h':''}" ${action('turn',i)}><span class="t">T${i+1}</span><span class="p">${html(summary)}</span>
-      <span class="k" title="${html(text)}">${tools(t).length} tools${text ? ' · '+html(text) : ''}</span>
-      <span class="b" title="${num(t.usage.total)}"><span class="m">${bar(t.usage,max)}</span><span>${short(t.usage.total)}</span></span><span class="d">${duration(t.end-t.start)}</span><span class="c">›</span></div>`
-  }).join('')}</div>`
+    const u = t.usage, prev = e.turns[i-1]?.usage.total
+    const cue = compactions(t) ? 'compaction' : u.write/u.total >= .25 ? 'cache write' : u.output/u.total >= .25 ? 'long output' : u.fresh/u.total >= .25 ? 'new input' : 'cached context'
+    const change = prev == null ? '<b>first turn</b>' : `<b>${u.total>=prev?'+':'−'}${short(Math.abs(u.total-prev))}</b> ${cue}`
+    return `<div class="tr${index===i?' h':''}" ${action('turn',i)}><span class="t">T${i+1}</span><span class="p" title="${html(summary)}">${html(summary)}</span>
+      <span class="k" title="${html(text)}">${tools(t).length} tool call${tools(t).length===1?'':'s'}${text ? ' · '+html(text) : ''}</span>
+      <span class="b" title="${num(u.total)}"><span class="m">${bar(u,max)}</span><span>${short(u.total)}</span></span><span class="dl">${change}</span><span class="d">${duration(t.end-t.start)}</span><span class="c">›</span></div>`
+  })
+  return `<div class="turns"><div class="tr th"><span>#</span><span>Your prompt</span><span>AI tool calls</span><span>Tokens used</span><span>Change vs previous</span><span class="d">Duration</span><span></span></div>
+    <div class="rows">${(cut ? rows.slice(0,TURN_LIMIT) : rows).join('')}</div>
+    ${cut ? `<div class="mt"><button type="button" ${action('moreTurns',id)}>Show ${e.turns.length-TURN_LIMIT} more turns</button></div>` : ''}</div>`
 }
-function card(e, rep) {
+function card(e, max) {
   const id = entries.indexOf(e)
   const last = e.turns.at(-1)
   const q = quota(e.turns.flatMap(t => t.readings))
-  return `<div class="row"><div class="gut"><b>${clock(e.start)}</b><i>rep ${rep}</i></div>
+  const peak = Math.max(...e.turns.map(t => t.usage.total))
+  const n = e.turns.length
+  return `<div class="row"><div class="gut"><b>${clock(e.start)}</b></div>
     <div class="card ${e.provider==='Claude Code'?'cl':'cx'}" data-trace="${html(e.id)}">
     <div class="l1"><span class="name" title="${title(e)}">${title(e)}</span>
       ${e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
       <span class="span">${span(e)} · ${duration(e.end-e.start)}</span></div>
-    <div class="meta" ${action('expand',id)}><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> tool calls · <b>${e.turns.length}</b> turns <i class="tg">${open===id?'▾':'▸'}</i></div>
-    <div class="body"><div class="tok"><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens</div>${split(e.usage,e.provider)}</div>
+    <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> AI tool calls</div>
+    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens billed${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(e.usage,e.provider,Math.sqrt(e.usage.total*max))}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
+    <div class="cta-row"><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button></div>
     ${open===id ? turnList(e) : ''}<div class="done">${noteField(e)}</div></div></div>`
+}
+
+const CAL = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>'
+function calPopup() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth()
+  const has = new Set(entries.map(e => day(e.start)))
+  const cells = Array((new Date(y,m,1).getDay()+6)%7).fill('<i></i>')
+  for (let d = 1; d <= new Date(y,m+1,0).getDate(); d++) {
+    const t = new Date(y,m,d)
+    cells.push(has.has(day(t))
+      ? `<button type="button" class="${day(t)===day(selected)?'sel':''}" ${action('pick',t.getTime())}>${d}</button>`
+      : `<span class="off">${d}</span>`)
+  }
+  return `<div class="calpop"><div class="cm"><button type="button" ${action('calmonth',-1)} aria-label="Previous month">‹</button><b>${calMonth.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b><button type="button" ${action('calmonth',1)} aria-label="Next month">›</button></div>
+    <div class="cg">${['Mo','Tu','We','Th','Fr','Sa','Su'].map(d => `<small>${d}</small>`).join('')}${cells.join('')}</div></div>`
 }
 
 function showDay() {
   const list = entries.filter(e => day(e.start) === day(selected))
   const today = day(selected) === day(Date.now())
-  const slot = t => Math.floor(t/1800000)
-  const rep = t => slot(t) - slot(list.at(-1).start) + 1
   const cost = sum(list)
   const turns = list.flatMap(e => e.turns)
   const active = list.reduce((ms,e) => ms+e.end-e.start,0)
   const activeTime = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
-  const stats = [[list.length,'entries'],[activeTime,'active'],[short(cost.total),'tokens'],[turns.flatMap(tools).length,'tool calls'],[turns.length,'turns']]
+  const stats = [[list.length,'conversations'],[activeTime,'active AI work'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.length,'conversation turns']]
+  const dayMax = Math.max(...list.map(e => e.usage.total))
   const rows = list.map((e,i) => {
     const idle = i ? Math.floor((list[i-1].start-e.end)/60000) : 0
-    return (i ? `<div class="gap"><div class="gut">${idle>0?idle+' min idle':''}</div><div class="ln"></div></div>` : '') + card(e,rep(e.start))
+    return (i ? `<div class="gap"><div class="gut">${idle>0?idle+' min idle':list[i-1].start<e.end?'overlaps':''}</div><div class="ln"></div></div>` : '') + card(e,dayMax)
   }).join('')
-  render('day', `<div class="top"><div class="nav" ${action('date',-1)}>‹</div><div class="nav" ${action('date',1)}>›</div>
-    <div class="date">${date(selected)}</div><div class="pill" ${action('today')}>Today</div>
-    <div class="now">${today && list.length ? 'now · rep '+rep(Date.now()) : ''}</div>
-    ${tabs('Day')}</div>
-    <div class="main"><div class="col">${rows || 'No entries'}</div><div class="side">${currentQuota()}
+  render('day', `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><div class="pill" ${action('today')}>Today</div>
+    ${calOpen ? calPopup() : ''}${tabs('Day')}</div>
+    <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || 'No conversations'}</div><div class="side">${currentQuota()}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <div class="sub">By provider</div>${providerSplit(list,cost.total)}
@@ -260,7 +288,7 @@ function windowStrip(range) {
 }
 
 function windowTotals(s) {
-  const stats = [[num(s.count),'entries'],[activeLabel(s.active),'active'],[short(s.usage.total),'tokens'],[num(s.tools),'tool calls'],[num(s.turns.length),'turns']]
+  const stats = [[num(s.count),'conversations'],[activeLabel(s.active),'active AI work'],[short(s.usage.total),'tokens used'],[num(s.tools),'AI tool calls'],[num(s.turns.length),'conversation turns']]
   const legend = s.providers.map(({color,total,peaks}) => {
     const quota = windows.map(([k,label]) => peaks[k]==null?'':` · ${label} ${peaks[k]}%`).join('')
     return `<span title="${num(total)}"><s style="background:var(--${color})"></s>${color==='claude'?'Claude':'Codex'} ${short(total)}${quota}</span>`
@@ -346,21 +374,48 @@ function showSummary() {
 }
 
 function showAbout() {
+  const ex = { carried: 309632, write: 0, fresh: 16116, output: 2083 }
+  const total = ex.carried + ex.write + ex.fresh + ex.output
+  const seg = (k,c) => `<i style="flex:${ex[k]} 0 0;background:var(--${c})"></i>`
+  const key = (k,c,label) => `<span><s style="background:var(--${c})"></s>${label} <b>${num(ex[k])}</b></span>`
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about">
       <p>Use Summary to find the Claude Code and Codex conversations that used the most tokens. Open a ranked turn to see the prompt, tool calls and answer.</p>
       <p>A <b>trace</b> is one conversation. A pause of ${IDLE_GAP/60000} minutes or more starts a new <b>entry</b>. A <b>turn</b> usually groups the model calls behind one prompt.</p>
-      <section class="pan"><h3>How to read the numbers</h3>
-        <p>Summary counts tokens when a turn starts and active time when an entry starts. Overlapping entries each add their full duration.</p>
-        <p>Each recorded call counts once, including Codex compaction. Codex input includes cached tokens and output includes reasoning.</p>
-        <p>Claude usage without a matching call is excluded. Incomplete responses with no thinking breakdown count as work.</p>
-        <p>Quota changes need two comparable readings. Other sessions on the same account can contribute.</p>
+      <section class="pan"><h3>1 · One model call, four parts</h3>
+        <p>Every call the model makes writes its token usage to the local log. Each call is split into four parts that don't overlap, so they add up to its total.</p>
+        <ul class="ab">
+          <li><s style="background:var(--rd)"></s><b>Carried</b>: earlier context re-read from cache. Claude <code>cache_read_input_tokens</code> · Codex <code>cached_input_tokens</code></li>
+          <li><s style="background:var(--wr)"></s><b>Cache write</b>: new context stored for later calls. Claude <code>cache_creation_input_tokens</code> · Codex usually 0</li>
+          <li><s style="background:var(--in)"></s><b>Fresh input</b>: input that isn't cached. Claude <code>input_tokens</code> · Codex <code>input_tokens</code> − cached − write</li>
+          <li><s style="background:var(--out)"></s><b>Output</b>: thinking or reasoning, tool calls and the answer. Both <code>output_tokens</code></li>
+        </ul>
+      </section>
+      <section class="pan"><h3>2 · Anatomy of a turn</h3>
+        <p><b>Prompt</b> → <b>work</b> (one call for each tool step) → <b>answer</b> (the last call). Every call re-sends the whole conversation so far, so carried context grows with each step and usually makes up most of the total.</p>
+      </section>
+      <section class="pan"><h3>3 · Adding up</h3>
+        <p>turn = sum of its calls · entry = sum of its turns · trace = sum of its entries. Summary adds up the turns that start inside the window. Each call counts exactly once.</p>
+      </section>
+      <section class="pan"><h3>4 · Check it yourself</h3>
+        <p>Day → 15 Dec 2026 → Codex trace <code>01a2796b</code> → turn 4 (12 calls):</p>
+        <div class="exb">${seg('carried','rd')}${seg('write','wr')}${seg('fresh','in')}${seg('output','out')}</div>
+        <div class="exk">${key('carried','rd','carried')}${key('write','wr','+ write')}${key('fresh','in','+ fresh')}${key('output','out','+ output')}<span>= <b>${num(total)}</b></span></div>
+        <p>The Turn screen shows the same four numbers. Each number is the sum of the 12 <code>last_token_usage</code> records in that rollout file.</p>
+      </section>
+      <section class="pan"><h3>What isn't counted</h3>
+        <p>Claude session usage with no matching call is left out. One trace, <code>c14eefd6</code>, shows a gap. Quota changes need two comparable readings, and other sessions on the same account can contribute to them.</p>
       </section>
     </main>`)
 }
 
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]')
+  if (!el && calOpen && !event.target.closest('.calpop')) {
+    calOpen = false
+    scroll = document.querySelector('.col').scrollTop
+    return showDay()
+  }
   if (!el || el.hasAttribute('aria-current')) return
   const n = Number(el.dataset.value)
   switch (el.dataset.action) {
@@ -404,8 +459,28 @@ document.addEventListener('click', event => {
       el.previousElementSibling.classList.remove('fold')
       el.remove()
       break
+    case 'moreTurns':
+      moreTurns.add(n)
+      scroll = document.querySelector('.col').scrollTop
+      showDay()
+      break
+    case 'cal':
+    case 'calmonth':
+      scroll = document.querySelector('.col').scrollTop
+      if (el.dataset.action === 'cal') { calOpen = !calOpen; calMonth = new Date(selected.getFullYear(),selected.getMonth(),1) }
+      else calMonth = new Date(calMonth.getFullYear(),calMonth.getMonth()+n,1)
+      showDay()
+      break
+    case 'pick':
+      selected = new Date(n)
+      calOpen = false
+      open = -1
+      scroll = 0
+      showDay()
+      break
     case 'today':
     case 'date':
+      calOpen = false
       selected = n ? new Date(selected.getFullYear(),selected.getMonth(),selected.getDate()+n) : new Date()
       open = -1
       scroll = 0
