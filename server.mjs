@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { readCodex } from './codex.mjs'
 import { readClaude } from './claude.mjs'
 import { readClaudeQuota } from './claude-quota.mjs'
+import { readNotes, saveNote } from './notes.mjs'
 
 const file = path => readFile(new URL(path, import.meta.url), 'utf8')
 const routes = new Map()
@@ -21,15 +22,29 @@ export const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
   res.setHeader('X-Content-Type-Options', 'nosniff')
-  if (req.method !== 'GET' || req.headers.host !== local ||
+  const saving = req.method === 'POST' && req.url === '/notes'
+  if ((!saving && req.method !== 'GET') || req.headers.host !== local ||
       (req.headers.origin && req.headers.origin !== 'http://' + local)) {
     return res.writeHead(403).end()
   }
   try {
+    if (saving) {
+      if (req.headers.origin !== 'http://' + local ||
+          req.headers['content-type']?.split(';')[0] !== 'application/json') {
+        return res.writeHead(403).end()
+      }
+      let body = ''
+      req.setEncoding('utf8')
+      for await (const chunk of req) body += chunk
+      let note
+      try { note = JSON.parse(body) } catch { return res.writeHead(400).end() }
+      return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
+    }
     if (req.url === '/entries') {
       const [codex, claude, claudeReadings] = await Promise.all([readCodex(), readClaude(), readClaudeQuota()])
       const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ entries, claudeReadings }))
+      const snapshot = { entries, claudeReadings, notes: readNotes() }
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()

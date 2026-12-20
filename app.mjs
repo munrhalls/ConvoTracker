@@ -74,6 +74,36 @@ function currentQuota() {
 }
 
 let entries, claudeReadings, codexReadings, selected = new Date(), open = -1, index = 0, scroll = 0
+let notes, saving = Promise.resolve()
+const unsaved = new Set()
+function noteField(entry) {
+  const key = entry ? [entry.provider, entry.id, entry.start].join(':') :
+    [selected.getFullYear(), selected.getMonth()+1, selected.getDate()].map(n => String(n).padStart(2,'0')).join('-')
+  const placeholder = entry ? '+ done' : '+ write what the day got done'
+  return `<textarea data-note="${html(key)}" aria-label="${entry?'Done':'Done today'}" rows="1" placeholder="${placeholder}">\n${html(notes[key])}</textarea>`
+}
+
+document.addEventListener('blur', event => {
+  const key = event.target.dataset?.note
+  if (!key) return
+  const text = event.target.value.trim() ? event.target.value : ''
+  if ((notes[key] ?? '') === text && !unsaved.has(key)) return
+  notes[key] = text
+  const body = JSON.stringify({ key, text })
+  saving = saving.then(async () => {
+    const response = await fetch('/notes', {
+      method:'POST', headers:{ 'Content-Type':'application/json' }, body,
+      keepalive: new Blob([body]).size <= 65536
+    })
+    if (!response.ok) throw new Error('Save failed')
+    unsaved.delete(key)
+  }).catch(() => {
+    unsaved.add(key)
+    alert('Could not save your Done note. Click the note and leave it again to retry.')
+  })
+}, true)
+document.defaultView.addEventListener('pagehide', () => document.activeElement?.blur())
+
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
 function render(view, content) {
   for (const id of ['day','turn']) document.getElementById(id).media = id === view ? 'all' : 'not all'
@@ -104,7 +134,7 @@ function card(e, rep) {
     <div class="meta" ${action('expand',id)}><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> tool calls · <b>${e.turns.length}</b> turns <i class="tg">${open===id?'▾':'▸'}</i></div>
     <div class="body"><div class="tok"><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens</div>${split(e.usage,e.provider)}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
-    ${open===id ? turnList(e) : ''}<div class="done e">+ done</div></div></div>`
+    ${open===id ? turnList(e) : ''}<div class="done">${noteField(e)}</div></div></div>`
 }
 
 function showDay() {
@@ -130,7 +160,7 @@ function showDay() {
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <div class="sub">By provider</div>${providerSplit(list,cost.total)}
     <div class="sub">By token type</div>${split(cost)}</div>
-    <div class="pan"><h3>Done today</h3><div class="dn">+ write what the day got done</div></div></div></div>`)
+    <div class="pan"><h3>Done today</h3><div class="dn">${noteField()}</div></div></div></div>`)
   document.querySelector('.col').scrollTop = scroll
 }
 
@@ -234,6 +264,7 @@ try {
   const response = await fetch('/entries')
   if (!response.ok) throw new Error('Unable to read local sessions')
   const snapshot = await response.json()
+  notes = snapshot.notes
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings
   attachClaudeQuota(entries, claudeReadings)

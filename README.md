@@ -1,6 +1,6 @@
 # ConvoTracker
 
-ConvoTracker reads local Claude Code and Codex conversations and shows token usage and observed quota changes in Day and Turn. Summary and saving Done notes are pending.
+ConvoTracker reads local Claude Code and Codex conversations and shows token usage and observed quota changes in Day and Turn. You can save Done notes for entries and days. Summary is pending.
 
 ## Run locally
 
@@ -8,7 +8,9 @@ From this directory with Node 22.23 or later, run `node server.mjs` and open [Co
 
 Choose a day, click the entry's metadata line to expand it, then click a turn. Use the arrows or chart to change turns. **‹ Day** returns to the expanded entry.
 
-Run `node --test claude.test.mjs codex.test.mjs` to check the accounting against local logs.
+Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
+
+Run `node --test` to check accounting against local logs and note persistence across restarts. The restart test uses a temporary directory.
 
 ## Enable Claude quota
 
@@ -31,8 +33,8 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - [x] Owner verified the Codex views on localhost. UX adjustments deferred.
 - [x] Add Claude Code to Day and Turn. Check the combined provider totals and navigation with real logs.
 - [x] Add the Claude status-line logger and display comparable changes. Live capture awaits setup.
-- [ ] **Next** — Save Done notes and check persistence across restarts.
-- [ ] Complete Summary with All time selected. Verify presets, navigation, totals and restart persistence on real logs. Document setup and commit locally.
+- [x] Save Done notes for entries and dates. Verify edits and deletion across restarts.
+- [ ] **Next** — Complete Summary with All time selected. Verify presets, navigation and totals on real logs. Document setup and commit locally.
 
 **First browser check** — On 15 Dec 2026, Codex trace `01a2796b` has 36 calls in 7 turns totaling 1,015,461 tokens. Turn 4 has 12 calls and 309,632 carried + 0 cache write + 16,116 fresh + 2,083 output = 327,831 tokens. These are check values only.
 

@@ -31,6 +31,10 @@
 .bar i,.mb i,.m i,.bb i { display:block }
 .top .date { white-space:nowrap }
 .pan .cl + .cx { margin-top:8px }
+textarea[data-note] { display:block;width:100%;border:0;resize:none;font:inherit;color:var(--ink);background:transparent }
+textarea[data-note]::placeholder { color:var(--g2);opacity:1 }
+.done textarea { field-sizing:content }
+.dn textarea { height:100% }
 </style>
 <script type="module" src="/app.mjs"></script>
 </head><body></body></html>
