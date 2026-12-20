@@ -1,5 +1,5 @@
 import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
-import { presets, resolveWindow, summarize } from './summary.mjs'
+import { periodStats, presets, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -265,112 +265,73 @@ function showTurn() {
   document.querySelector('.chart .cur').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
-let preset = 'All time', bucket, summary, summaryTimer
-const expanded = new Set()
-const calendar = (time,year = false) => new Date(time).toLocaleDateString('en-GB',{
-  day:'numeric', month:'short', year: year ? 'numeric' : undefined
-})
-const stamp = time => calendar(time,true)+' '+clock(time)
-function activeLabel(ms) {
-  const minutes = Math.floor(ms/60000)
-  if (minutes<1) return Math.floor(ms/1000)+' s'
-  if (minutes<60) return minutes+' min'
-  return Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')
+let preset = 'Overview', customRange = null, rangeOpen = false, summaryTimer
+const DAY = 86400000
+const pad2 = n => String(n).padStart(2,'0')
+const inputDate = time => { const d = new Date(time); return [d.getFullYear(), pad2(d.getMonth()+1), pad2(d.getDate())].join('-') }
+function lengthText(ms) {
+  const minutes = Math.floor(ms/60000), days = Math.floor(minutes/1440), hours = Math.floor(minutes/60)%24
+  return (days ? days + (days === 1 ? ' day ' : ' days ') : '') + (days || hours ? hours + ' h ' : '') + minutes%60 + ' m'
 }
 
-function windowStrip(range) {
-  const groups = [[0,1,2,3],[4,5,6],[7]]
-  const buttons = groups.map(group => `<div class="grp">${group.map(i =>
-    `<span ${action('preset',i)} class="${!bucket && presets[i]===preset?'on':''}">${presets[i]}</span>`
-  ).join('')}</div>`).join('')
-  return `<div class="win"><span class="lb">Window</span>${buttons}
-    <div class="fld">from <b>${stamp(range.from)}</b> to <b>${bucket?stamp(range.to):'now'}</b></div></div>`
+function smDates(name, {from,to}) {
+  if (name === 'Custom range') return `${date(from,false)} ${clock(from)} – ${date(to-1,false)} ${clock(to-1)}`
+  if (name === 'Today') return date(from,false)
+  if (name === 'This month') return `${new Date(from).getDate()} – ${new Date(to-1).toLocaleDateString('en-GB',{day:'numeric', month:'short', year:'numeric'})} · so far`
+  return `${date(from,false)} – ${date(to-1,false)}`
 }
 
-function windowTotals(s) {
-  const stats = [[num(s.count),'conversations'],[activeLabel(s.active),'active AI work'],[short(s.usage.total),'tokens used'],[num(s.tools),'AI tool calls'],[num(s.turns.length),'conversation turns']]
-  const legend = s.providers.map(({color,total,peaks}) => {
-    const quota = windows.map(([k,label]) => peaks[k]==null?'':` · ${label} ${peaks[k]}%`).join('')
-    return `<span title="${num(total)}"><s style="background:var(--${color})"></s>${color==='claude'?'Claude':'Codex'} ${short(total)}${quota}</span>`
-  }).join('')
-  return `<div class="pan"><h3>In this window</h3>
-    <div class="nums">${stats.map(([v,k]) => `<div><b title="${k==='tokens'?num(s.usage.total):v}">${v}</b><span>${k}</span></div>`).join('')}</div>
-    <div class="cap">By provider · peak quota seen</div>
-    <div class="bar">${s.providers.map(p=>swatch(p.color,ratio(p.total,s.usage.total))).join('')}</div>
-    <div class="leg">${legend}</div></div>`
-}
-
-function timeline(s) {
-  const peak = s.buckets.reduce((a,b) => a.total>=b.total?a:b)
-  const axis = b => s.unit==='day' ? calendar(b.from) : clock(b.from)
-  const bars = s.buckets.map((b,i) => {
-    const stack = ['codex','claude'].map(color =>
-      `<i style="height:${ratio(b[color],peak.total)}%;background:var(--${color})"></i>`).join('')
-    return `<div class="db" ${action('bucket',i)} title="${stamp(b.from)} · ${num(b.total)} tokens">${stack}</div>`
-  }).join('')
-  return `<div class="pan"><h3>Tokens per ${s.unit}</h3><div class="chart">${bars}</div>
-    <div class="ax"><span>${axis(s.buckets[0])}</span><span>peak ${short(peak.total)} · ${axis(peak)}</span><span>${axis(s.buckets.at(-1))}</span></div></div>`
-}
-
-function ranking(key, name, subtitle) {
-  const items = summary[key]
-  const full = expanded.has(key)
-  const rows = items.slice(0,full?items.length:3).map((item,i) => {
-    let name, detail, tokens, split, click = '', excerpt = ''
-    if (key==='parts') {
-      const [part,description,color,value] = item
-      name = part
-      detail = description
-      tokens = value
-      split = swatch(color,ratio(tokens,items[0][3]))
-    } else {
-      const {entry,usage,turn} = item
-      name = `<s style="background:var(--${providerColor(entry)})"></s>${title(entry)}`
-      tokens = usage.total
-      if (turn) {
-        click = action('rankedTurn',i)
-        detail = `Turn ${item.index+1} of ${entry.turns.length} · ${calendar(turn.start)} ${clock(turn.start)}`
-        excerpt = `<div class="q">“${html(label(turn).slice(0,160))}”</div>`
-        split = swatch('rd',ratio(usage.carried,tokens)) + swatch('wr',ratio(tokens-usage.carried,tokens))
-      } else {
-        detail = `${item.count} entries · ${item.turns.length} turns · ${activeLabel(item.active)}`
-        split = bar(usage)
-      }
+function smCard(name, dates, s, change, single) {
+  const active = s.active >= 3600000 ? Math.floor(s.active/3600000)+' h '+Math.floor(s.active/60000)%60+' m' : duration(s.active)
+  const arrow = !change ? '' : change.ratio > 1.25 ? '↑' : change.ratio < 0.8 ? '↓' : '≈'
+  const trendLine = change
+    ? `<div class="sm-dl${change.ratio > 1.5 ? ' sm-up' : ''}">${arrow} <b>${change.ratio.toFixed(1)}×</b> ${change.unit}<i>${change.note} ${short(Math.round(change.avg))}</i></div>`
+    : '<div class="sm-dl"><i style="margin:0">no earlier data to compare with</i></div>'
+  const quota = Object.entries(s.quota).map(([p,v]) => `<b>${p}</b> ${v == null ? '<i>no reading</i>' : Math.round(v)+'%'}`).join('<em>·</em>')
+  const row = (level, label, color, value, of, dot) => `<div class="sm-r sm-${level}"><span class="sm-n">${dot ? `<s style="background:var(--${color})"></s>` : ''}${label}</span><span class="sm-b"><i style="width:${ratio(value,of)}%;background:var(--${color})"></i></span><span class="sm-v">${short(value)}</span><span class="sm-p">${pct(ratio(value,of))}</span></div>`
+  const lines = [row('l0', 'All AI tools', 'ink', s.total, s.total, false)]
+  for (const {p,u} of s.prov) {
+    lines.push(row('l1', p, p === 'Claude Code' ? 'claude' : 'codex', u.total, s.total, false))
+    for (const [label,value,color] of [['Cached context',u.carried,'rd'],['Cache write',u.write,'wr'],['New input',u.fresh,'in'],['Output',u.output,'out']]) {
+      if (value > 0) lines.push(row('l2', label, color, value, u.total, true))
     }
-    const share = ratio(tokens,summary.usage.total)
-    const percent = share>0 && share<0.1 ? '&lt;0.1%' : +share.toFixed(1)+'%'
-    return `<div class="it" ${click}><div class="rk">${i+1}</div><div class="ib">
-      <div class="l1"><span class="nm">${name}</span><span class="tk" title="${num(tokens)}">${short(tokens)}</span></div>
-      <div class="l2"><span>${detail}</span><span>${percent} of window</span></div>${excerpt}
-      <div class="sb">${split}</div></div></div>`
-  }).join('')
-  const more = items.length>3 ? `<div class="more" ${action('expandRank',key)}>${full?'Show fewer ▴':'Show '+(items.length-3)+' more ▾'}</div>` : ''
-  return `<div class="rc" data-ranking="${key}"><h2>${name}</h2><div class="hs">${subtitle}</div><div class="items">${rows}</div>${more}</div>`
+  }
+  return `<section class="sm-sc${single ? ' sm-one' : ''}"><div class="sm-sh"><h2>${name}</h2><span>${dates}</span></div>
+    <div class="sm-big"><b>${short(s.total)}</b><span>tokens used</span></div>${trendLine}
+    <div class="sm-st"><div><b>${s.count}</b><span>conversations</span></div><div><b>${active}</b><span>active AI work</span></div><div><b>${s.tools}</b><span>AI tool calls</span></div><div><b>${s.turns}</b><span>conversation turns</span></div></div>
+    <div class="sm-qt"><span>Peak weekly quota used</span>${quota}</div>
+    <div class="sm-cap">Where the tokens go <i>each % is the share of the line above it</i></div>${lines.join('')}</section>`
 }
 
 function showSummary() {
-  const positions = [...document.querySelectorAll('.items')].map(el=>el.scrollTop)
-  const range = bucket ?? resolveWindow(preset,entries)
-  const {from,to} = range
-  summary = summarize(entries,range,{claude:claudeReadings,codex:codexReadings})
-  const ordinal = time => {
-    const d = new Date(time)
-    return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000
-  }
-  const days = ordinal(to-1)-ordinal(from)+1
-  const heading = days===1 ? calendar(from,true) : `${calendar(from)} – ${calendar(to-1,true)} · ${days} days`
-  render('summary',`<div class="top"><div class="date">Summary</div><div class="sub">${bucket?'':preset+' · '}${heading}</div>
-    ${tabs('Summary')}</div>
-    ${windowStrip(range)}
-    <div class="body"><div class="band">${windowTotals(summary)}${timeline(summary)}
-    <div class="pan"><h3>By token type</h3>${split(summary.usage)}</div></div>
-    <div class="rank">${ranking('traces','Most expensive traces','all entries of a trace added together')}
-    ${ranking('turns','Most expensive turns','single turns, from any trace')}
-    ${ranking('parts','Most expensive parts of a turn','where tokens go inside turns')}</div></div>`)
-  document.querySelectorAll('.items').forEach((el,i) => {
-    if (expanded.has(el.parentElement.dataset.ranking)) el.scrollTop = positions[i] ?? 0
-  })
-  if (!bucket) summaryTimer = document.defaultView.setTimeout(showSummary,60000-Date.now()%60000)
+  const readings = {claude:claudeReadings,codex:codexReadings}
+  const periods = customRange ? [['Custom range', customRange]]
+    : preset === 'Overview' ? ['Today','This week','This month'].map(name => [name, resolveWindow(name, entries)])
+    : [[preset, resolveWindow(preset, entries)]]
+  const cards = periods.map(([name, range]) => {
+    const s = periodStats(entries, range, readings)
+    const change = trend(entries, name, range, readings)
+    return smCard(name, smDates(name, range), s, change, periods.length === 1)
+  }).join('')
+  const chips = ['Overview', ...presets].map(name =>
+    `<span class="sm-chip${!customRange && name === preset ? ' sm-on' : ''}" ${action('sumpreset', name)}>${name}</span>`).join('')
+  const custom = `<span class="sm-chip sm-cu${rangeOpen ? ' sm-open' : ''}${customRange && !rangeOpen ? ' sm-on' : ''}" ${action('sumcustom')}>
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>Custom range ${rangeOpen ? '▴' : '▾'}</span>`
+  const shown = customRange ? { from: customRange.from, to: customRange.to - 1 } : { from: Date.now() - 7*DAY, to: Date.now() }
+  const field = (id, value, type) => `<input type="${type}" id="${id}" value="${value}">`
+  const calIcon = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>'
+  const strip = !rangeOpen ? '' : `<div class="sm-rng">
+      <div><label>From</label><div class="sm-f"><div>${calIcon}${field('sm-fd', inputDate(shown.from), 'date')}</div><div>${field('sm-ft', clock(shown.from), 'time')}</div></div></div>
+      <span class="sm-arr">→</span>
+      <div><label>To</label><div class="sm-f"><div>${calIcon}${field('sm-td', inputDate(shown.to), 'date')}</div><div>${field('sm-tt', clock(shown.to), 'time')}</div></div></div>
+      <div class="sm-quick">Quick: <span ${action('sumquick', 1)}>Last hour</span><span ${action('sumquick', 6)}>Last 6 hours</span><span ${action('sumquick', 24)}>Last 24 hours</span></div>
+      <div class="sm-len">Length${customRange ? ` <b>${lengthText(customRange.to - customRange.from)}</b>` : ''}</div>
+      <div class="sm-act"><span ${action('sumcancel')}>Cancel</span><span class="sm-go" ${action('sumapply')}>Apply</span></div>
+    </div>`
+  render('summary', `<div class="top"><div class="date">Summaries</div>${tabs('Summary')}</div><main class="sm-page">
+    <div class="sm-bar">${chips}${custom}</div>${strip}
+    <div class="sm-cards">${cards}</div></main>`)
+  if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
 }
 
 function showAbout() {
@@ -409,31 +370,32 @@ document.addEventListener('click', event => {
     case 'day':
       showDay()
       break
-    case 'preset':
-      preset = presets[n]
-      bucket = null
-      expanded.clear()
+    case 'sumpreset':
+      preset = el.dataset.value
+      customRange = null
+      rangeOpen = false
       showSummary()
       break
-    case 'bucket':
-      bucket = summary.buckets[n]
-      expanded.clear()
+    case 'sumcustom':
+      rangeOpen = !rangeOpen
       showSummary()
       break
-    case 'expandRank': {
-      const key = el.dataset.value
-      if (expanded.has(key)) expanded.delete(key)
-      else expanded.add(key)
+    case 'sumcancel':
+      rangeOpen = false
       showSummary()
       break
-    }
-    case 'rankedTurn': {
-      const row = summary.turns[n]
-      open = row.entryIndex
-      index = row.index
-      selected = new Date(row.entry.start)
-      scroll = 0
-      showTurn()
+    case 'sumquick':
+      customRange = { from: Date.now() - n*3600000, to: Date.now() + 1 }
+      rangeOpen = false
+      showSummary()
+      break
+    case 'sumapply': {
+      const from = new Date(`${document.getElementById('sm-fd').value}T${document.getElementById('sm-ft').value}`).getTime()
+      const to = new Date(`${document.getElementById('sm-td').value}T${document.getElementById('sm-tt').value}`).getTime()
+      if (Number.isNaN(from) || Number.isNaN(to) || to <= from) break
+      customRange = { from, to: to + 1 }
+      rangeOpen = false
+      showSummary()
       break
     }
     case 'more':
