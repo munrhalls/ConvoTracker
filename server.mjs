@@ -7,11 +7,11 @@ import { readNotes, saveNote } from './notes.mjs'
 
 const file = path => readFile(new URL(path, import.meta.url), 'utf8')
 const routes = new Map()
-for (const name of ['01-day', '02-turn']) {
+for (const name of ['01-day', '02-turn', '03-summary']) {
   const spec = await file('design/desktop/' + name + '.html')
   routes.set('/' + name + '.css', ['text/css', spec.match(/<style>([\s\S]*?)<\/style>/)[1]])
 }
-for (const path of ['app.mjs', 'usage.mjs']) routes.set('/' + path, ['text/javascript', await file(path)])
+for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs']) routes.set('/' + path, ['text/javascript', await file(path)])
 routes.set('/', ['text/html', await file('index.html')])
 
 const host = '127.0.0.1'

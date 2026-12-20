@@ -1,6 +1,6 @@
 # ConvoTracker
 
-ConvoTracker reads local Claude Code and Codex conversations and shows token usage and observed quota changes in Day and Turn. You can save Done notes for entries and days. Summary is pending.
+ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed quota changes. Summary ranks traces, turns and the six parts of token usage across both providers.
 
 ## Run locally
 
@@ -8,9 +8,11 @@ From this directory with Node 22.23 or later, run `node server.mjs` and open [Co
 
 Choose a day, click the entry's metadata line to expand it, then click a turn. Use the arrows or chart to change turns. **‹ Day** returns to the expanded entry.
 
+Open **Summary** for All time. Choose a preset or click a chart bar to narrow the window. Each ranking shows three rows initially. **Show more** expands that column. Click a ranked turn to inspect it. Trace rows and the date fields are read-only.
+
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 
-Run `node --test` to check accounting against local logs and note persistence across restarts. The restart test uses a temporary directory.
+Run `node --test` to check accounting, Summary presets, rankings, chart totals and note persistence against local data. The restart test uses a temporary directory.
 
 ## Enable Claude quota
 
@@ -34,7 +36,7 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - [x] Add Claude Code to Day and Turn. Check the combined provider totals and navigation with real logs.
 - [x] Add the Claude status-line logger and display comparable changes. Live capture awaits setup.
 - [x] Save Done notes for entries and dates. Verify edits and deletion across restarts.
-- [ ] **Next** — Complete Summary with All time selected. Verify presets, navigation and totals on real logs. Document setup and commit locally.
+- [x] Complete Summary with All time selected. Verify all eight presets, bucket totals, rankings and turn navigation using real logs. Summary navigation was tested in memory. Visual review of Summary remains open.
 
 **First browser check** — On 15 Dec 2026, Codex trace `01a2796b` has 36 calls in 7 turns totaling 1,015,461 tokens. Turn 4 has 12 calls and 309,632 carried + 0 cache write + 16,116 fresh + 2,083 output = 327,831 tokens. These are check values only.
 
@@ -45,4 +47,6 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - An automatic task or a missing user message can have recorded usage without a typed prompt. Keep those calls and show a dash for the unavailable prompt. The server reports unreadable records by trace ID and line number.
 - Count Codex compactions once using `token_usage_record`. Its `thread_token_usage` includes them even when the `token_count` total stays flat. A standalone compaction occupies its own turn row. Within a prompted turn it appears as a Work step, preserving the prompt.
 - Show observed quota changes only when readings are comparable. Concurrent traces can share a quota window.
+- Summary uses local calendar dates and Monday as the start of the week. Relative presets move each minute over the snapshot taken on page load. Reload for new log records. Entry counts and active time follow entry starts. Tokens, tools and turns follow turn starts. A turn can therefore count when its entry began before the window. Chart bars use the same turn rule.
+- In the parts ranking, the answer is the final response's output after removing recorded thinking or reasoning. Other output counts as work, with Codex reasoning listed separately. Five incomplete Claude responses in the checked logs lacked a thinking breakdown. Their 25 output tokens count as work.
 - **Open discrepancy** — Claude trace `c14eefd6` has 735,568 tokens in distinct assistant calls and 1,386,906 in session usage. Use attributable calls for D5 and D6. Keep the difference unassigned unless the logs establish where it belongs.

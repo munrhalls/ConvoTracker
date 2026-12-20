@@ -1,8 +1,9 @@
 import { sum, attachClaudeQuota } from './usage.mjs'
+import { presets, resolveWindow, summarize } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
-const short = n => n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1000 ? +(n / 1000).toFixed(1) + 'k' : String(n)
+const short = n => n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1000 ? +(n / 1000).toFixed(1) + 'k' : String(n)
 const ratio = (a,b) => b ? 100 * a / b : 0
 const pct = n => n > 0 && n < 1 ? '&lt;1%' : Math.round(n) + '%'
 const day = time => new Date(time).toDateString()
@@ -106,7 +107,8 @@ document.defaultView.addEventListener('pagehide', () => document.activeElement?.
 
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
 function render(view, content) {
-  for (const id of ['day','turn']) document.getElementById(id).media = id === view ? 'all' : 'not all'
+  document.defaultView.clearTimeout(summaryTimer)
+  for (const id of ['day','turn','summary']) document.getElementById(id).media = id === view ? 'all' : 'not all'
   document.title = 'ConvoTracker · ' + view
   document.body.innerHTML = content
 }
@@ -154,7 +156,7 @@ function showDay() {
   render('day', `<div class="top"><div class="nav" ${action('date',-1)}>‹</div><div class="nav" ${action('date',1)}>›</div>
     <div class="date">${date(selected)}</div><div class="pill" ${action('today')}>Today</div>
     <div class="now">${today && list.length ? 'now · rep '+rep(Date.now()) : ''}</div>
-    <div class="tabs"><span class="on">Day</span><span>Summary</span></div></div>
+    <div class="tabs"><span class="on">Day</span><span ${action('summary')}>Summary</span></div></div>
     <div class="main"><div class="col">${rows || 'No entries'}</div><div class="side">${currentQuota()}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
@@ -226,11 +228,153 @@ function showTurn() {
   document.querySelector('.chart .cur').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
+let preset = 'All time', bucket, summary, summaryTimer
+const expanded = new Set()
+const calendar = (time,year = false) => new Date(time).toLocaleDateString('en-GB',{
+  day:'numeric', month:'short', year: year ? 'numeric' : undefined
+})
+const stamp = time => calendar(time,true)+' '+clock(time)
+function activeLabel(ms) {
+  const minutes = Math.floor(ms/60000)
+  if (minutes<1) return Math.floor(ms/1000)+' s'
+  if (minutes<60) return minutes+' min'
+  return Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')
+}
+
+function windowStrip(range) {
+  const groups = [[0,1,2,3],[4,5,6],[7]]
+  const buttons = groups.map(group => `<div class="grp">${group.map(i =>
+    `<span ${action('preset',i)} class="${!bucket && presets[i]===preset?'on':''}">${presets[i]}</span>`
+  ).join('')}</div>`).join('')
+  return `<div class="win"><span class="lb">Window</span>${buttons}
+    <div class="fld">from <b>${stamp(range.from)}</b> to <b>${bucket?stamp(range.to):'now'}</b></div></div>`
+}
+
+function windowTotals(s) {
+  const stats = [[num(s.count),'entries'],[activeLabel(s.active),'active'],[short(s.usage.total),'tokens'],[num(s.tools),'tool calls'],[num(s.turns.length),'turns']]
+  const legend = s.providers.map(({color,total,peaks}) => {
+    const quota = windows.map(([k,label]) => peaks[k]==null?'':` · ${label} ${peaks[k]}%`).join('')
+    return `<span title="${num(total)}"><s style="background:var(--${color})"></s>${color==='claude'?'Claude':'Codex'} ${short(total)}${quota}</span>`
+  }).join('')
+  return `<div class="pan"><h3>In this window</h3>
+    <div class="nums">${stats.map(([v,k]) => `<div><b title="${k==='tokens'?num(s.usage.total):v}">${v}</b><span>${k}</span></div>`).join('')}</div>
+    <div class="cap">By provider · peak quota seen</div>
+    <div class="bar">${s.providers.map(p=>swatch(p.color,ratio(p.total,s.usage.total))).join('')}</div>
+    <div class="leg">${legend}</div></div>`
+}
+
+function timeline(s) {
+  const peak = s.buckets.reduce((a,b) => a.total>=b.total?a:b)
+  const axis = b => s.unit==='day' ? calendar(b.from) : clock(b.from)
+  const bars = s.buckets.map((b,i) => {
+    const stack = ['codex','claude'].map(color =>
+      `<i style="height:${ratio(b[color],peak.total)}%;background:var(--${color})"></i>`).join('')
+    return `<div class="db" ${action('bucket',i)} title="${stamp(b.from)} · ${num(b.total)} tokens">${stack}</div>`
+  }).join('')
+  return `<div class="pan"><h3>Tokens per ${s.unit}</h3><div class="chart">${bars}</div>
+    <div class="ax"><span>${axis(s.buckets[0])}</span><span>peak ${short(peak.total)} · ${axis(peak)}</span><span>${axis(s.buckets.at(-1))}</span></div></div>`
+}
+
+function ranking(key, name, subtitle) {
+  const items = summary[key]
+  const full = expanded.has(key)
+  const rows = items.slice(0,full?items.length:3).map((item,i) => {
+    let name, detail, tokens, split, click = '', excerpt = ''
+    if (key==='parts') {
+      const [part,description,color,value] = item
+      name = part
+      detail = description
+      tokens = value
+      split = swatch(color,ratio(tokens,items[0][3]))
+    } else {
+      const {entry,usage,turn} = item
+      name = `<s style="background:var(--${providerColor(entry)})"></s>${title(entry)}`
+      tokens = usage.total
+      if (turn) {
+        click = action('rankedTurn',i)
+        detail = `Turn ${item.index+1} of ${entry.turns.length} · ${calendar(turn.start)} ${clock(turn.start)}`
+        excerpt = `<div class="q">“${html(label(turn).slice(0,160))}”</div>`
+        split = swatch('rd',ratio(usage.carried,tokens)) + swatch('wr',ratio(tokens-usage.carried,tokens))
+      } else {
+        detail = `${item.count} entries · ${item.turns.length} turns · ${activeLabel(item.active)}`
+        split = bar(usage)
+      }
+    }
+    const share = ratio(tokens,summary.usage.total)
+    const percent = share>0 && share<0.1 ? '&lt;0.1%' : +share.toFixed(1)+'%'
+    return `<div class="it" ${click}><div class="rk">${i+1}</div><div class="ib">
+      <div class="l1"><span class="nm">${name}</span><span class="tk" title="${num(tokens)}">${short(tokens)}</span></div>
+      <div class="l2"><span>${detail}</span><span>${percent} of window</span></div>${excerpt}
+      <div class="sb">${split}</div></div></div>`
+  }).join('')
+  const more = items.length>3 ? `<div class="more" ${action('expandRank',key)}>${full?'Show fewer ▴':'Show '+(items.length-3)+' more ▾'}</div>` : ''
+  return `<div class="rc" data-ranking="${key}"><h2>${name}</h2><div class="hs">${subtitle}</div><div class="items">${rows}</div>${more}</div>`
+}
+
+function showSummary() {
+  const positions = [...document.querySelectorAll('.items')].map(el=>el.scrollTop)
+  const range = bucket ?? resolveWindow(preset,entries)
+  const {from,to} = range
+  summary = summarize(entries,range,{claude:claudeReadings,codex:codexReadings})
+  const ordinal = time => {
+    const d = new Date(time)
+    return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000
+  }
+  const days = ordinal(to-1)-ordinal(from)+1
+  const heading = days===1 ? calendar(from,true) : `${calendar(from)} – ${calendar(to-1,true)} · ${days} days`
+  render('summary',`<div class="top"><div class="date">Summary</div><div class="sub">${bucket?'':preset+' · '}${heading}</div>
+    <div class="tabs"><span ${action('day')}>Day</span><span class="on">Summary</span></div></div>
+    ${windowStrip(range)}
+    <div class="body"><div class="band">${windowTotals(summary)}${timeline(summary)}
+    <div class="pan"><h3>By token type</h3>${split(summary.usage)}</div></div>
+    <div class="rank">${ranking('traces','Most expensive traces','all entries of a trace added together')}
+    ${ranking('turns','Most expensive turns','single turns, from any trace')}
+    ${ranking('parts','Most expensive parts of a turn','where tokens go inside turns')}</div></div>`)
+  document.querySelectorAll('.items').forEach((el,i) => {
+    if (expanded.has(el.parentElement.dataset.ranking)) el.scrollTop = positions[i] ?? 0
+  })
+  if (!bucket) summaryTimer = document.defaultView.setTimeout(showSummary,60000-Date.now()%60000)
+}
+
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]')
   if (!el) return
   const n = Number(el.dataset.value)
   switch (el.dataset.action) {
+    case 'summary':
+      scroll = document.querySelector('.col').scrollTop
+      showSummary()
+      break
+    case 'day':
+      showDay()
+      break
+    case 'preset':
+      preset = presets[n]
+      bucket = null
+      expanded.clear()
+      showSummary()
+      break
+    case 'bucket':
+      bucket = summary.buckets[n]
+      expanded.clear()
+      showSummary()
+      break
+    case 'expandRank': {
+      const key = el.dataset.value
+      if (expanded.has(key)) expanded.delete(key)
+      else expanded.add(key)
+      showSummary()
+      break
+    }
+    case 'rankedTurn': {
+      const row = summary.turns[n]
+      open = row.entryIndex
+      index = row.index
+      selected = new Date(row.entry.start)
+      scroll = 0
+      showTurn()
+      break
+    }
     case 'more':
       el.previousElementSibling.classList.remove('fold')
       el.remove()

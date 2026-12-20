@@ -4,6 +4,7 @@
 <title>ConvoTracker</title>
 <link rel="stylesheet" href="/01-day.css" id="day">
 <link rel="stylesheet" href="/02-turn.css" id="turn" media="not all">
+<link rel="stylesheet" href="/03-summary.css" id="summary" media="not all">
 <style>
 [data-action] { cursor:pointer }
 .name,.crumb,.tr .k,.lab code { overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
@@ -26,7 +27,7 @@
 .pr .fold { -webkit-line-clamp:6 }
 .rs .fold { -webkit-line-clamp:24 }
 .scroll { overflow-x:auto;padding:3px }
-.chart,.lbl { gap:8px }
+.scroll .chart,.lbl { gap:8px }
 .chart .c,.lbl div { min-width:38px }
 .bar i,.mb i,.m i,.bb i { display:block }
 .top .date { white-space:nowrap }
@@ -35,6 +36,14 @@ textarea[data-note] { display:block;width:100%;border:0;resize:none;font:inherit
 textarea[data-note]::placeholder { color:var(--g2);opacity:1 }
 .done textarea { field-sizing:content }
 .dn textarea { height:100% }
+.band { flex:none }
+.rank,.rc,.items { min-height:0;min-width:0 }
+.items { overflow-y:auto }
+.rc .rk { flex:none;width:auto;min-width:22px }
+.band .nums b,.rc .tk { white-space:nowrap }
+.band .leg { row-gap:2px }
+.band .db { height:100% }
+.band .db i { flex:none }
 </style>
 <script type="module" src="/app.mjs"></script>
 </head><body></body></html>
