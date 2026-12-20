@@ -4,6 +4,8 @@ import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readClaude } from './claude.mjs'
+import { readClaudeQuota } from './claude-quota.mjs'
+import { attachClaudeQuota } from './usage.mjs'
 
 test('Claude calls match distinct usage records across local transcripts', async t => {
   const root = join(homedir(), '.claude', 'projects')
@@ -41,4 +43,29 @@ test('Claude calls match distinct usage records across local transcripts', async
     }
   }
   assert.equal(expected.size,0,'Missing Claude calls')
+  await t.test('Claude quota stays within the recorded session and turn', async check => {
+    const samples = await readClaudeQuota()
+    attachClaudeQuota(entries, samples)
+    if (!samples.length) {
+      assert.ok(turns.every(turn => !turn.readings.length))
+      return check.skip('No Claude status-line samples captured yet')
+    }
+    const matched = new Set()
+    for (const entry of entries) {
+      for (const turn of entry.turns) {
+        for (const sample of turn.readings) {
+          assert.equal(sample.session,entry.id)
+          assert.ok(sample.time >= turn.start && sample.time <= turn.end + 1000)
+          assert.ok(!matched.has(sample))
+          matched.add(sample)
+        }
+      }
+    }
+    check.diagnostic(`${matched.size} of ${samples.length} readings matched turns`)
+    for (const sample of samples) {
+      if (matched.has(sample)) continue
+      assert.ok(!entries.some(e => e.id === sample.session &&
+        e.turns.some(t => t.start <= sample.time && sample.time <= t.end)))
+    }
+  })
 })

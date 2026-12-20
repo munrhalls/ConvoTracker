@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { readCodex } from './codex.mjs'
 import { readClaude } from './claude.mjs'
+import { readClaudeQuota } from './claude-quota.mjs'
 
 const file = path => readFile(new URL(path, import.meta.url), 'utf8')
 const routes = new Map()
@@ -26,9 +27,9 @@ export const server = createServer(async (req, res) => {
   }
   try {
     if (req.url === '/entries') {
-      const [codex, claude] = await Promise.all([readCodex(), readClaude()])
+      const [codex, claude, claudeReadings] = await Promise.all([readCodex(), readClaude(), readClaudeQuota()])
       const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(entries))
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ entries, claudeReadings }))
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()

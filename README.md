@@ -1,6 +1,6 @@
 # ConvoTracker
 
-ConvoTracker reads local Claude Code and Codex conversations and shows token usage in Day and Turn. Codex also shows observed quota changes. Claude quota logging, Summary and saving Done notes are pending.
+ConvoTracker reads local Claude Code and Codex conversations and shows token usage and observed quota changes in Day and Turn. Summary and saving Done notes are pending.
 
 ## Run locally
 
@@ -10,6 +10,18 @@ Choose a day, click the entry's metadata line to expand it, then click a turn. U
 
 Run `node --test claude.test.mjs codex.test.mjs` to check the accounting against local logs.
 
+## Enable Claude quota
+
+Add this top-level property to `~/.claude/settings.json`, with a comma between adjacent properties.
+
+```json
+"statusLine": {"type":"command","command":"node /home/jan/work/projects/ConvoTracker/claude-quota.mjs"}
+```
+
+Start a Claude Code session, get a response and reload ConvoTracker. The [Claude Code status line](https://code.claude.com/docs/en/statusline) can supply either or both quota windows. The script runs silently and saves only the session ID, timestamp, percentages and reset times in `data/claude-quota.jsonl`. It works while the app is closed.
+
+Quota now shows the latest unexpired reading for each window. Entries and turns need two comparable readings from the same session. A one-second allowance after a turn accommodates delayed updates. Older activity has no Claude bars. Run `node claude.test.mjs` to see how many readings match recorded turns.
+
 Start with the [desktop design](design/desktop/README.md) and [build notes](design/desktop/build-notes.md).
 
 ## MVP progress
@@ -18,8 +30,8 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - [x] Read Codex logs automatically, expand a Day entry, open a Turn and return. HTTP and navigation checked in memory with real logs.
 - [x] Owner verified the Codex views on localhost. UX adjustments deferred.
 - [x] Add Claude Code to Day and Turn. Check the combined provider totals and navigation with real logs.
-- [ ] **Next** — Collect Claude quota readings with the status-line script and display comparable changes.
-- [ ] Save Done notes and check persistence across restarts.
+- [x] Add the Claude status-line logger and display comparable changes. Live capture awaits setup.
+- [ ] **Next** — Save Done notes and check persistence across restarts.
 - [ ] Complete Summary with All time selected. Verify presets, navigation, totals and restart persistence on real logs. Document setup and commit locally.
 
 **First browser check** — On 15 Dec 2026, Codex trace `01a2796b` has 36 calls in 7 turns totaling 1,015,461 tokens. Turn 4 has 12 calls and 309,632 carried + 0 cache write + 16,116 fresh + 2,083 output = 327,831 tokens. These are check values only.

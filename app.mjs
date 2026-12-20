@@ -1,4 +1,4 @@
-import { sum } from './usage.mjs'
+import { sum, attachClaudeQuota } from './usage.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -57,19 +57,23 @@ function quota(readings, inline = false) {
     return `<div class="qr" title="Observed change during activity"><span>${name}</span><div class="qb"><i class="a" style="width:${a.used}%"></i><i class="d" style="width:${gain}%"></i></div><em><u>+${gain}</u> → ${b.used}%</em></div>`
   }).filter(Boolean).join(inline ? ' · ' : '')
 }
-function currentQuota() {
-  const readings = entries.filter(e => e.provider === 'Codex').flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => b.time-a.time)
+function providerQuota(provider, readings) {
   const rows = windows.map(([key,name]) => {
-    const v = readings.find(r => r[key])?.[key]
+    const v = readings.findLast(r => r[key])?.[key]
     if (!v || !(v.reset > Date.now())) return ''
     const m = Math.ceil((v.reset - Date.now()) / 60000)
     const reset = m >= 1440 ? Math.ceil(m/1440)+' d' : Math.floor(m/60)+' h '+m%60+' m'
     return `<div class="wq"><span>${name}</span><div class="qb"><i class="a" style="width:${v.used}%"></i></div><em>${v.used}%</em><span>resets in ${reset}</span></div>`
   }).join('')
-  return rows ? `<div class="pan cx"><h3>Quota now</h3><div class="prov"><s></s>Codex</div>${rows}</div>` : ''
+  return rows ? `<div class="${provider==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${provider}</div>${rows}</div>` : ''
 }
 
-let entries, selected = new Date(), open = -1, index = 0, scroll = 0
+function currentQuota() {
+  const rows = providerQuota('Claude Code', claudeReadings) + providerQuota('Codex', codexReadings)
+  return rows ? `<div class="pan"><h3>Quota now</h3>${rows}</div>` : ''
+}
+
+let entries, claudeReadings, codexReadings, selected = new Date(), open = -1, index = 0, scroll = 0
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
 function render(view, content) {
   for (const id of ['day','turn']) document.getElementById(id).media = id === view ? 'all' : 'not all'
@@ -229,7 +233,12 @@ document.addEventListener('click', event => {
 try {
   const response = await fetch('/entries')
   if (!response.ok) throw new Error('Unable to read local sessions')
-  entries = await response.json()
+  const snapshot = await response.json()
+  entries = snapshot.entries
+  claudeReadings = snapshot.claudeReadings
+  attachClaudeQuota(entries, claudeReadings)
+  codexReadings = entries.filter(e => e.provider === 'Codex')
+    .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)
   showDay()
 } catch (error) {
   document.body.textContent = error.message
