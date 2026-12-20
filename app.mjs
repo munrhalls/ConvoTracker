@@ -19,11 +19,29 @@ const label = t => t.prompt || (compactions(t) ? 'Context compaction' : '—')
 const title = e => html([e.project,e.title].filter(Boolean).join(' · '))
 const span = e => clock(e.start) + ' – ' + clock(e.end)
 const swatch = (color,width) => `<i style="background:var(--${color});width:${width}%"></i>`
-const parts = u => [['in','input',u.fresh],['rd','cached input',u.carried],['out','output',u.output-u.reasoning],['rs','reasoning',u.reasoning]]
+const providerColor = e => e.provider === 'Claude Code' ? 'claude' : 'codex'
+function parts(u, provider) {
+  const rows = [['in','input',u.fresh]]
+  if (provider !== 'Codex' || u.write) rows.push(['wr','cache write',u.write])
+  const cached = provider === 'Claude Code' ? 'cache read' : provider === 'Codex' ? 'cached input' : 'cached / read'
+  rows.push(['rd',cached,u.carried],['out','output',u.output-u.reasoning])
+  if (provider !== 'Claude Code') rows.push(['rs','reasoning',u.reasoning])
+  return rows
+}
 const bar = (u, max = u.total) => parts(u).map(([color,,n]) => swatch(color,ratio(n,max))).join('')
-function split(u) {
-  return `<div class="bar">${bar(u)}</div><div class="leg">${parts(u).map(([color,name,n]) =>
+function split(u, provider) {
+  return `<div class="bar">${bar(u)}</div><div class="leg">${parts(u,provider).map(([color,name,n]) =>
     `<span><s style="background:var(--${color})"></s>${name} ${pct(ratio(n,u.total))}</span>`).join('')}</div>`
+}
+
+function providerSplit(list,total) {
+  const groups = Object.entries(Object.groupBy(list,providerColor)).sort(([a],[b]) => a.localeCompare(b))
+  const shares = groups.map(([color,items]) => {
+    const tokens = sum(items).total
+    return { color, tokens, share: ratio(tokens,total) }
+  })
+  return `<div class="bar">${shares.map(p => swatch(p.color,p.share)).join('')}</div>
+    <div class="leg">${shares.map(p => `<span><s style="background:var(--${p.color})"></s>${p.color==='claude'?'Claude':'Codex'} ${short(p.tokens)} · ${pct(p.share)}</span>`).join('')}</div>`
 }
 
 const windows = [['primary','5 h'],['secondary','week']]
@@ -40,7 +58,7 @@ function quota(readings, inline = false) {
   }).filter(Boolean).join(inline ? ' · ' : '')
 }
 function currentQuota() {
-  const readings = entries.flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => b.time-a.time)
+  const readings = entries.filter(e => e.provider === 'Codex').flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => b.time-a.time)
   const rows = windows.map(([key,name]) => {
     const v = readings.find(r => r[key])?.[key]
     if (!v || !(v.reset > Date.now())) return ''
@@ -75,12 +93,12 @@ function card(e, rep) {
   const last = e.turns.at(-1)
   const q = quota(e.turns.flatMap(t => t.readings))
   return `<div class="row"><div class="gut"><b>${clock(e.start)}</b><i>rep ${rep}</i></div>
-    <div class="card cx" data-trace="${html(e.id)}">
+    <div class="card ${e.provider==='Claude Code'?'cl':'cx'}" data-trace="${html(e.id)}">
     <div class="l1"><span class="name" title="${title(e)}">${title(e)}</span>
       ${e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
       <span class="span">${span(e)} · ${duration(e.end-e.start)}</span></div>
-    <div class="meta" ${action('expand',id)}><b>Codex</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> tool calls · <b>${e.turns.length}</b> turns <i class="tg">${open===id?'▾':'▸'}</i></div>
-    <div class="body"><div class="tok"><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens</div>${split(e.usage)}</div>
+    <div class="meta" ${action('expand',id)}><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> tool calls · <b>${e.turns.length}</b> turns <i class="tg">${open===id?'▾':'▸'}</i></div>
+    <div class="body"><div class="tok"><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens</div>${split(e.usage,e.provider)}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
     ${open===id ? turnList(e) : ''}<div class="done e">+ done</div></div></div>`
 }
@@ -106,8 +124,7 @@ function showDay() {
     <div class="main"><div class="col">${rows || 'No entries'}</div><div class="side">${currentQuota()}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
-    <div class="sub">By provider</div><div class="bar">${swatch('codex',cost.total?100:0)}</div>
-    <div class="leg"><span><s style="background:var(--codex)"></s>Codex ${short(cost.total)} · ${cost.total?100:0}%</span></div>
+    <div class="sub">By provider</div>${providerSplit(list,cost.total)}
     <div class="sub">By token type</div>${split(cost)}</div>
     <div class="pan"><h3>Done today</h3><div class="dn">+ write what the day got done</div></div></div></div>`)
   document.querySelector('.col').scrollTop = scroll
@@ -155,7 +172,7 @@ function showTurn() {
   const e = entries[open], t = e.turns[index]
   const q = quota(t.readings,true)
   const stats = [[short(t.calls[0]?.usage.carried ?? 0),'context carried in'],[t.calls.length,'model calls'],[tools(t).length,'tool calls'],[duration(t.end-t.start),'duration']]
-  render('turn', `<div class="top" style="--c:var(--codex)"><div class="back" ${action('back')}>‹ Day</div>
+  render('turn', `<div class="top" style="--c:var(--${providerColor(e)})"><div class="back" ${action('back')}>‹ Day</div>
     <div class="crumb">${date(e.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
     <div class="pager"><div class="nav" ${action('turn',index-1)}>‹</div><div class="t">Turn ${index+1} of ${e.turns.length}</div>
     <div class="nav" ${action('turn',index+1)}>›</div><div class="w">${clock(t.start,true)} · ${duration(t.end-t.start)}</div></div></div>
@@ -211,7 +228,7 @@ document.addEventListener('click', event => {
 
 try {
   const response = await fetch('/entries')
-  if (!response.ok) throw new Error('Unable to read Codex sessions')
+  if (!response.ok) throw new Error('Unable to read local sessions')
   entries = await response.json()
   showDay()
 } catch (error) {
