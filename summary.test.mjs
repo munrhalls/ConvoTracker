@@ -44,13 +44,16 @@ test('Summary totals, rankings and chart selections match local calls', async ()
     assert.equal(total(s.providers,p=>p.total),expected)
     assert.equal(total(s.parts,p=>p[3]),expected)
     assert.ok(s.parts.every((p,j)=>p[3]>=0 && (!j || p[3]<=s.parts[j-1][3])))
-    const answers = selected.filter(t=>t.result).map(t=>t.calls.at(-1)).filter(Boolean)
+    const answers = selected.filter(t=>t.result && !t.aborted).map(t=>t.calls.at(-1)).filter(Boolean)
+    const detail = c=>c.id ? c.thinkingTokens : c.evidence.usage.reasoning_output_tokens
     const answerTotal = total(answers,c=>{
-      if (c.compaction || c.tools.length || (c.id && c.thinking && c.thinkingTokens==null)) return 0
-      return c.usage.output - c.usage.reasoning - (c.thinkingTokens ?? 0)
+      if (c.compaction || c.tools.length || detail(c)==null) return 0
+      return c.usage.output-detail(c)
     })
-    assert.equal(s.parts.find(p=>p[0]==='Output as answer')[3],answerTotal)
-    assert.equal(s.parts.find(p=>p[0]==='Reasoning')[3],total(calls,c=>c.usage.reasoning))
+    assert.equal(s.output.answer,answerTotal)
+    assert.equal(s.output.measured??0,total(calls,c=>detail(c)??0))
+    assert.equal(s.output.work+s.output.answer,s.output.unallocated)
+    assert.equal(s.output.unallocated+(s.output.measured??0),s.usage.output)
     assert.equal(total(s.traces,r=>r.usage.total),expected)
     assert.equal(total(s.buckets,b=>b.total),expected)
     assert.equal(total(s.traces,r=>r.count),included.length)

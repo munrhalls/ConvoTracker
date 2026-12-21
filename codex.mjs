@@ -195,6 +195,7 @@ export function parseCodex(source, findings = [], file) {
         }
       }
       if (p.type === 'task_complete' || p.type === 'turn_aborted') {
+        if (p.type === 'turn_aborted') turn.aborted = true
         if (p.last_agent_message) turn.result = p.last_agent_message
         turn = null
       }

@@ -1,5 +1,5 @@
 import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
-import { dayStats, periodStats, presets, resolveWindow, trend } from './summary.mjs'
+import { callOutput, dayStats, periodStats, presets, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -25,8 +25,7 @@ function parts(u, provider) {
   const rows = [['in','input',u.fresh]]
   if (provider !== 'Codex' || u.write) rows.push(['wr','cache write',u.write])
   const cached = provider === 'Claude Code' ? 'cache read' : provider === 'Codex' ? 'cached input' : 'cached / read'
-  rows.push(['rd',cached,u.carried],['out','output',u.output-u.reasoning])
-  if (provider !== 'Claude Code') rows.push(['rs','reasoning',u.reasoning])
+  rows.push(['rd',cached,u.carried],['out','output',u.output])
   return rows
 }
 const bar = (u, max = u.total) => parts(u).map(([color,,n]) => swatch(color,ratio(n,max))).join('')
@@ -170,7 +169,7 @@ function card(view, max) {
       ${view.start !== e.start ? '<span class="res">continued</span>' : e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
       <span class="span">${span(view)} · ${duration(view.end-view.start)}</span></div>
     <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
-    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens billed${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}</div>
+    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
     <div class="cta-row"><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
       ${trace<0 ? '' : `<button class="test-link" ${action('inspect',trace)}>Calculation Accuracy Test</button>`}</div>
@@ -234,7 +233,7 @@ function work(t) {
     if (c.compaction) badges.push('<span class="k">Context compaction</span>')
     if (c.thinking) badges.push('<span class="k t">Think</span>')
     for (const tool of c.tools) badges.push(`<span class="k" title="${html(tool.argument)}">${html(tool.name)}</span>${tool.argument ? `<code>${html(tool.argument)}</code>` : ''}`)
-    if (!c.compaction && !c.tools.length && i===t.calls.length-1 && t.result) badges.push('<span class="k a">Answer</span>')
+    if (!t.aborted && !c.compaction && !c.tools.length && i===t.calls.length-1 && t.result) badges.push('<span class="k a">Possible answer</span>')
     const time = (t.calls[i+1]?.time ?? t.end)-c.time
     return `<div class="step"><div class="n">${i+1}</div><div class="lab">${badges.join('') || '—'}</div>
       <div class="mb">${bar(c.usage,max)}</div><div class="tt" title="${num(c.usage.total)}">${short(c.usage.total)}</div><div class="du">${duration(time)}</div></div>`
@@ -292,6 +291,17 @@ function smDates(name, {from,to}) {
   return `${date(from,false)} – ${date(to-1,false)}`
 }
 
+const assumptions = 'The logs don’t say how much unallocated output was answer text. For turns with a result, we assign the last call’s remainder to the answer if it reports detail and has no tools, compaction or known abort. This may include commentary. We estimate the rest as work.'
+
+function allocation(provider,split,estimates=true) {
+  if (split.unallocated==null) return '<p>Restart the local server to see output details.</p>'
+  const name = provider==='Codex' ? 'reasoning' : 'thinking'
+  const value = split.measured==null ? 'unknown' : num(split.measured)
+  const missing = split.unknown ? ' · '+num(split.unknown)+(split.unknown===1?' call':' calls')+' without usable detail' : ''
+  const estimate = estimates ? `<br>Estimated work ${num(split.work)} · Estimated answer ${num(split.answer)}` : ''
+  return `<div class="allocation">Reported ${name} ${value} · Unallocated ${num(split.unallocated)}${missing}${split.invalid ? '<br>Conflicting output counts' : estimate}</div>`
+}
+
 function smCard(name, dates, s, change, single) {
   const active = s.active >= 3600000 ? Math.floor(s.active/3600000)+' h '+Math.floor(s.active/60000)%60+' m' : duration(s.active)
   const arrow = !change ? '' : change.ratio > 1.25 ? '↑' : change.ratio < 0.8 ? '↓' : '≈'
@@ -301,11 +311,12 @@ function smCard(name, dates, s, change, single) {
   const quota = Object.entries(s.quota).map(([p,v]) => `<b>${p}</b> ${v == null ? '<i>no reading</i>' : Math.round(v)+'%'}`).join('<em>·</em>')
   const row = (level, label, color, value, of, dot) => `<div class="sm-r sm-${level}"><span class="sm-n">${dot ? `<s style="background:var(--${color})"></s>` : ''}${label}</span><span class="sm-b"><i style="width:${ratio(value,of)}%;background:var(--${color})"></i></span><span class="sm-v">${short(value)}</span><span class="sm-p">${pct(ratio(value,of))}</span></div>`
   const lines = [row('l0', 'All AI tools', 'ink', s.total, s.total, false)]
-  for (const {p,u} of s.prov) {
+  for (const {p,u,output} of s.prov) {
     lines.push(row('l1', p, p === 'Claude Code' ? 'claude' : 'codex', u.total, s.total, false))
     for (const [label,value,color] of [['Cached context',u.carried,'rd'],['Cache write',u.write,'wr'],['New input',u.fresh,'in'],['Output',u.output,'out']]) {
       if (value > 0) lines.push(row('l2', label, color, value, u.total, true))
     }
+    if (u.output) lines.push(allocation(p,output))
   }
   return `<section class="sm-sc${single ? ' sm-one' : ''}"><div class="sm-sh"><h2>${name}</h2><span>${dates}</span></div>
     <div class="sm-big"><b>${short(s.total)}</b><span>tokens used</span></div>${trendLine}
@@ -341,7 +352,7 @@ function showSummary() {
     </div>`
   render('summary', `<div class="top"><div class="date">Summaries</div>${tabs('Summary')}</div><main class="sm-page">
     <div class="sm-bar">${chips}${custom}</div>${strip}
-    <div class="sm-cards">${cards}</div></main>`)
+    <div class="sm-cards">${cards}</div><p class="allocation">${assumptions}</p></main>`)
   if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
 }
 
@@ -378,12 +389,12 @@ function buckets(u) {
     = <b>${num(total)}</b>${total!==u.total ? ' · recorded total '+num(u.total) : ''}</div>`
 }
 
-function callEvidence(call,index) {
+function callEvidence(call,index,provider) {
   const evidence = call.evidence
   const lines = evidence?.lines ?? [evidence?.line].filter(Boolean)
   const source = lines.length ? (lines.length===1?'Line ':'Lines ')+lines.join(', ') : 'No source line'
   return `<details class="record"><summary>Call ${index+1} · ${html(source)} · ${num(call.usage.total)} tokens</summary>
-    ${buckets(call.usage)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre></details>`
+    ${buckets(call.usage)}${allocation(provider,callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre></details>`
 }
 
 // About and the dialog render the same graded snapshot. Never infer a grade from the equation.
@@ -393,6 +404,7 @@ function proof(r) {
   return `<article class="proof">
     <h2>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')}</h2>
     <p>Full trace across all days · ${num(turns.length)} turns</p>
+    <p>${assumptions}</p>
     ${grades(r)}
     ${turns.length ? buckets(sum(turns)) : '<p>No accepted turns for this record.</p>'}
     ${checks(r)}
@@ -402,8 +414,8 @@ function proof(r) {
       return `<details class="evidence-turn"${i===0?' open':''}>
         <summary>Entry ${t.entryIndex+1} · Turn ${t.index+1} · ${num(turn.usage.total)} tokens · Total ${grade(t.total)} Anatomy ${grade(t.anatomy)}</summary>
         ${grades(t)}${buckets(turn.usage)}
-        <p>Estimated work ${num(t.work)} · Estimated answer ${num(t.answer)}${r.provider==='Codex' ? ' · Reasoning '+num(turn.usage.reasoning) : ' · Work includes thinking'}</p>
-        ${checks(t)}${turn.calls.map(callEvidence).join('')}</details>`
+        ${allocation(r.provider,t)}
+        ${checks(t)}${turn.calls.map((c,j)=>callEvidence(c,j,r.provider)).join('')}</details>`
     }).join('')}</article>`
 }
 

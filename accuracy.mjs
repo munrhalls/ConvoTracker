@@ -141,8 +141,7 @@ export function verify(entries,findings) {
       if (!t.issues.length) t.passed.push('source-components')
       balance(t,'turn',turn.usage,turn.calls)
       const split = outputParts(entry,turn)
-      t.answer = split.answer
-      t.work = split.work
+      Object.assign(t,split)
       if (split.invalid || !validCount(t.answer) || !validCount(t.work)) {
         t.components.work = t.components.answer = fail
         t.issues.push({rule:'invalid-output-allocation',grade:fail})

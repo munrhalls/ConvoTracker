@@ -68,31 +68,55 @@ export function dayStats(entries,time) {
   return {cards, count, active, usage:sum(cards)}
 }
 
-function answerTokens(entry,turn) {
-  const last = turn.calls.at(-1)
-  if (!turn.result || !last || last.tools.length || last.compaction) return 0
-  const codex = entry.provider === 'Codex'
-  // Incomplete Claude responses with unmeasured thinking stay in work.
-  if (!codex && last.thinking && last.thinkingTokens == null) return 0
-  const subset = codex ? last.usage.reasoning : last.thinkingTokens ?? 0
-  return subset >= 0 && subset <= last.usage.output ? last.usage.output-subset : 0
+// A normalized zero may be a reader default. Require the original detail.
+export function callOutput(provider,call) {
+  const codex = provider==='Codex'
+  const raw = call.evidence?.usage
+  const n = codex ? raw?.reasoning_output_tokens : raw?.output_tokens_details?.thinking_tokens
+  const parsed = codex ? call.usage.reasoning : call.thinkingTokens
+  const output = call.usage.output
+  const invalid = n != null && (!Number.isSafeInteger(n) || n<0 || n>output || (parsed!=null && n!==parsed))
+  const measured = invalid || n==null || parsed==null ? null : n
+  return {measured,unallocated:output-(measured??0),invalid}
 }
 
-// Bound the displayed split per turn so a bad subset cannot consume output
-// from another turn. Retain the contradiction for the accuracy result.
+function aggregateOutput(items) {
+  let measured = null, unknown = 0, invalid = false
+  let unallocated = 0, answer = 0, work = 0
+  for (const item of items) {
+    if (item.measured!=null) measured = (measured??0)+item.measured
+    unknown += item.unknown ?? Number(item.measured==null)
+    unallocated += item.unallocated
+    invalid ||= item.invalid
+    answer += item.answer ?? 0
+    work += item.work ?? 0
+  }
+  return {measured,unknown,unallocated,invalid,answer,work}
+}
+
 export function outputParts(entry,turn) {
-  const {output,reasoning} = turn.usage
-  const estimate = answerTokens(entry,turn)
-  const bounded = Math.min(output,Math.max(0,reasoning))
-  const answer = Math.min(estimate,output-bounded)
-  return {reasoning:bounded, answer, work:output-bounded-answer,
-    invalid:bounded!==reasoning || answer!==estimate}
+  const calls = turn.calls.map(c=>callOutput(entry.provider,c))
+  const split = aggregateOutput(calls)
+  const last = turn.calls.at(-1)
+  if ((split.measured??0)+split.unallocated !== turn.usage.output) {
+    split.invalid = true
+    split.measured = null
+    split.unallocated = turn.usage.output
+  }
+  if (!split.invalid) {
+    if (turn.result && !turn.aborted && last && !last.tools.length && !last.compaction && calls.at(-1).measured!=null) {
+      split.answer = calls.at(-1).unallocated
+    }
+    split.work = split.unallocated-split.answer
+  }
+  return split
 }
 
 export function summarize(entries, range, readings) {
   const inside = inWindow(range)
   const traces = new Map(), turns = []
-  let active = 0, count = 0, tools = 0, answer = 0, reasoning = 0
+  let active = 0, count = 0, tools = 0
+  const splits = []
   // Entry counts and durations use entry starts. Token and tool counts
   // follow turn starts, even if an entry crosses the window boundary.
   entries.forEach((entry,entryIndex) => {
@@ -106,9 +130,7 @@ export function summarize(entries, range, readings) {
     }
     entry.turns.forEach((turn,index) => {
       if (!inside(turn.start)) return
-      const split = outputParts(entry,turn)
-      answer += split.answer
-      reasoning += split.reasoning
+      splits.push(outputParts(entry,turn))
       for (const call of turn.calls) tools += call.tools.length
       turns.push({entry,entryIndex,turn,index,usage:turn.usage})
       trace.turns.push(turn)
@@ -116,13 +138,13 @@ export function summarize(entries, range, readings) {
     if (trace.count || trace.turns.length) traces.set(key,trace)
   })
   const usage = sum(turns)
+  const output = aggregateOutput(splits)
   const parts = [
     ['Accumulated context','earlier turns, re-read on every call','rd',usage.carried],
     ['New context','prompts and tool results, cached','wr',usage.write],
     ['Fresh input','input that was not cached','in',usage.fresh],
-    ['Output as work','thinking and tool calls','out',usage.output-reasoning-answer],
-    ['Output as answer','final text of each turn','out',answer],
-    ['Reasoning','Codex reasoning tokens','rs',reasoning]
+    ['Reported thinking or reasoning','included in output','rs',output.measured??0],
+    ['Unallocated output','purpose unknown','out',output.unallocated]
   ].sort((a,b) => b[3]-a[3])
   const providers = []
   for (const [color,provider] of [['claude','Claude Code'],['codex','Codex']]) {
@@ -138,7 +160,7 @@ export function summarize(entries, range, readings) {
   }
   for (const trace of traces.values()) trace.usage = sum(trace.turns)
   const byCost = (a,b) => b.usage.total-a.usage.total
-  return { count, active, tools, usage, providers, parts, ...timeline(range,turns),
+  return { count, active, tools, usage, providers, parts, output, ...timeline(range,turns),
     traces:[...traces.values()].sort(byCost), turns:turns.sort(byCost) }
 }
 
@@ -153,7 +175,10 @@ export function periodStats(entries, range, readings) {
     turns: all.turns.length,
     quota: { 'Claude Code': pk('claude'), Codex: pk('codex') },
     prov: ['Claude Code','Codex']
-      .map(p => ({ p, u: summarize(entries.filter(e => e.provider === p), range, readings).usage }))
+      .map(p => {
+        const {usage,output} = summarize(entries.filter(e => e.provider === p), range, readings)
+        return {p,u:usage,output}
+      })
       .filter(x => x.u.total > 0),
   }
 }

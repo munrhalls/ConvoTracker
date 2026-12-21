@@ -18,7 +18,7 @@ async function mount(t,entries,readFindings,legacy=false) {
   const listeners = {}, body = {}, dialog = {showModal(){this.open=true}}
   const panel = {}
   globalThis.document = {
-    body, defaultView:{clearTimeout,addEventListener(){}},
+    body, defaultView:{setTimeout(){},clearTimeout,addEventListener(){}},
     addEventListener(name,fn){ listeners[name]=fn },
     getElementById:id=>id==='inspection'?dialog:id==='example'?panel:{},
     querySelector:()=>({scrollTop:0})
@@ -51,6 +51,7 @@ for (const corrupt of [false,true]) {
     const proof = dialog.innerHTML.match(/<article class="proof">[\s\S]*?<\/article>/)?.[0]
     assert.ok(proof && about.includes(proof))
     assert.ok(proof.includes(snapshot.accuracy[0].id))
+    assert.equal(proof.match(/Reported reasoning 0 · Unallocated 119/g)?.length,2)
     assert.match(proof,/Line 3/)
     assert.match(proof,/&quot;total_tokens&quot;: 13484/)
     assert.match(proof,/13,484/)
@@ -89,6 +90,7 @@ test('Claude fragments and rejected-only records remain inspectable and escaped'
   assert.ok(dialog.innerHTML.includes(panel.innerHTML))
   assert.match(panel.innerHTML,/Lines 2, 3/)
   assert.match(panel.innerHTML,/&quot;thinking_tokens&quot;: 45843/)
+  assert.match(panel.innerHTML,/Reported thinking 45,843 · Unallocated 1,118/)
   assert.match(panel.innerHTML,/107,371/)
   select(snapshot.accuracy.findIndex(r=>r.id==='<img>'))
   assert.match(panel.innerHTML,/orphan-usage/)
@@ -120,6 +122,7 @@ test('selecting a different trace opens that exact proof and keeps raw markup in
   assert.ok(dialog.innerHTML.includes(panel.innerHTML))
   assert.match(panel.innerHTML,/other/)
   assert.match(panel.innerHTML,/Estimated answer 119/)
+  assert.match(panel.innerHTML,/commentary/)
   assert.match(panel.innerHTML,/&lt;\/pre&gt;&lt;img&gt;/)
   assert.doesNotMatch(panel.innerHTML,/<img>|id-13/)
   assert.match(click('pick',entry.start),/data-action="inspect" data-value="1"/)
@@ -130,4 +133,31 @@ test('selecting a different trace opens that exact proof and keeps raw markup in
 test('old server without accuracy data cannot be mistaken for an empty scan',async t=>{
   const {click} = await mount(t,parseCodex(single),[],true)
   assert.match(click('about'),/Restart the local server/)
+})
+
+test('Summary and proof distinguish missing reasoning from reported zero',async t=>{
+  const findings = []
+  const entries = parseCodex(single.replace('"reasoning_output_tokens":0,',''),findings)
+  const [e] = entries
+  e.start = e.end = e.turns[0].start = e.turns[0].end = Date.now()-1
+  const {click,dialog} = await mount(t,entries,findings)
+  click('inspect',0)
+  for (const markup of [dialog.innerHTML,click('summary')]) {
+    assert.match(markup,/Reported reasoning unknown · Unallocated 119/)
+    assert.match(markup,/Estimated work 119 · Estimated answer 0/)
+    assert.match(markup,/commentary/)
+  }
+})
+
+test('impossible thinking suppresses estimates and retains the original count',async t=>{
+  const entries = await readClaude([],fileURLToPath(new URL('claude/',fixtures)))
+  const e = entries.find(e=>e.id==='stream')
+  const call = e.turns[0].calls[0]
+  call.evidence.usage.output_tokens_details.thinking_tokens = 46962
+  delete call.thinkingTokens
+  const {click,dialog} = await mount(t,[e],[])
+  click('inspect',0)
+  assert.match(dialog.innerHTML,/Conflicting output counts/)
+  assert.match(dialog.innerHTML,/&quot;thinking_tokens&quot;: 46962/)
+  assert.doesNotMatch(dialog.innerHTML,/Estimated answer/)
 })
