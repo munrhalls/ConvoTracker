@@ -131,7 +131,7 @@ function render(view, content) {
   const style = view === 'about' ? 'day' : view
   for (const id of ['day','turn','summary']) document.getElementById(id).media = id === style ? 'all' : 'not all'
   document.title = 'ConvoTracker · ' + view
-  document.body.innerHTML = content
+  document.body.innerHTML = content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
 }
 
 const TURN_LIMIT = 15
@@ -159,6 +159,7 @@ function turnList(e,turns) {
 function card(view, max) {
   const {entry:e, turns, usage} = view
   const id = entries.indexOf(e)
+  const trace = accuracy.findIndex(r=>r.provider===e.provider && r.id===e.id)
   const last = turns.at(-1)
   const q = quota(turns.flatMap(t => t.readings))
   const peak = Math.max(...turns.map(t => t.usage.total))
@@ -171,7 +172,8 @@ function card(view, max) {
     <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
     <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens billed${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
-    <div class="cta-row"><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button></div>
+    <div class="cta-row"><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
+      ${trace<0 ? '' : `<button class="test-link" ${action('inspect',trace)}>Calculation Accuracy Test</button>`}</div>
     ${open===id ? turnList(e,turns) : ''}<div class="done">${noteField(e)}</div></div></div>`
 }
 
@@ -349,32 +351,128 @@ function missingCallList() {
   return `<details class="missing-calls"><summary>Previously seen calls missing from all current totals (${num(rows.length)})</summary><ul>${rows.join('')}</ul></details>`
 }
 
+let accuracy = [], findings = [], example = 0, legacyScan = false
+
+function grade(status) {
+  return `<strong class="grade ${html(status)}">${html(status)}</strong>`
+}
+
+function checks(result) {
+  const passed = [...new Set(result.passed)].map(rule=>html(rule)).join(' · ')
+  const issues = result.issues.map(i => {
+    const values = i.actual != null && i.expected != null ? ` · got ${html(i.actual)}, expected ${html(i.expected)}` : ''
+    return `<li>${grade(i.grade)} ${html(i.rule)} ${html(i.field)}${i.line ? ' · Line '+html(i.line) : ''}${values}</li>`
+  }).join('')
+  return `${passed ? '<p>Passed · '+passed+'</p>' : ''}${issues ? '<ul>'+issues+'</ul>' : ''}`
+}
+
+function grades(r) {
+  return `<div class="grades">${Object.entries({Total:r.total, Anatomy:r.anatomy, Arithmetic:r.arithmetic, Coverage:r.coverage})
+    .map(([name,value])=>`<div>${name} ${grade(value)}</div>`).join('')}</div>
+    <div class="components">${Object.entries(r.components).map(([k,v])=>`<span>${html(k)} ${grade(v)}</span>`).join('')}</div>`
+}
+
+function buckets(u) {
+  const total = u.carried+u.write+u.fresh+u.output
+  return `<div class="equation">${num(u.carried)} cached + ${num(u.write)} written + ${num(u.fresh)} fresh + ${num(u.output)} output
+    = <b>${num(total)}</b>${total!==u.total ? ' · recorded total '+num(u.total) : ''}</div>`
+}
+
+function callEvidence(call,index) {
+  const evidence = call.evidence
+  const lines = evidence?.lines ?? [evidence?.line].filter(Boolean)
+  const source = lines.length ? (lines.length===1?'Line ':'Lines ')+lines.join(', ') : 'No source line'
+  return `<details class="record"><summary>Call ${index+1} · ${html(source)} · ${num(call.usage.total)} tokens</summary>
+    ${buckets(call.usage)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre></details>`
+}
+
+// About and the dialog render the same graded snapshot. Never infer a grade from the equation.
+function proof(r) {
+  const turns = r.turns.map(t=>entries[t.entryIndex].turns[t.index])
+  const read = findings.filter(f=>f.provider===r.provider && f.trace===r.id)
+  return `<article class="proof">
+    <h2>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')}</h2>
+    <p>Full trace across all days · ${num(turns.length)} turns</p>
+    ${grades(r)}
+    ${turns.length ? buckets(sum(turns)) : '<p>No accepted turns for this record.</p>'}
+    ${checks(r)}
+    ${read.length ? `<details><summary>Reader findings (${read.length})</summary><pre>${html(JSON.stringify(read,null,2))}</pre></details>` : ''}
+    ${r.turns.map((t,i)=>{
+      const turn = turns[i]
+      return `<details class="evidence-turn"${i===0?' open':''}>
+        <summary>Entry ${t.entryIndex+1} · Turn ${t.index+1} · ${num(turn.usage.total)} tokens · Total ${grade(t.total)} Anatomy ${grade(t.anatomy)}</summary>
+        ${grades(t)}${buckets(turn.usage)}
+        <p>Estimated work ${num(t.work)} · Estimated answer ${num(t.answer)}${r.provider==='Codex' ? ' · Reasoning '+num(turn.usage.reasoning) : ' · Work includes thinking'}</p>
+        ${checks(t)}${turn.calls.map(callEvidence).join('')}</details>`
+    }).join('')}</article>`
+}
+
+const legend = `<div class="meaning">${grade('Verified')} Evidence supports this check.
+  ${grade('Partial')} Evidence is incomplete or estimated.
+  ${grade('Disqualified')} A check failed.
+  <p>Even a balanced sum can miss calls. Work and answer are estimates. These checks cover logged tokens and cannot confirm billing.</p></div>`
+
+function inspection(index) {
+  const dialog = document.getElementById('inspection')
+  dialog.innerHTML = `<header><h2 id="inspection-title">Calculation Accuracy Test</h2>
+    <form method="dialog"><button class="cta" autofocus>Close</button></form></header>
+    <div class="inspection-body">${legend}${proof(accuracy[index])}</div>`
+  dialog.showModal()
+  dialog.scrollTop = 0
+}
+
+document.addEventListener('change',event=>{
+  if (event.target.id!=='trace-choice') return
+  example = Number(event.target.value)
+  document.getElementById('example').innerHTML = proof(accuracy[example])
+})
+
 function showAbout() {
+  const questions = [
+    ['How do I know the tracker always tells the truth about cost/tokens for any given trace?',
+      'Look for missing or repeated calls, then compare the reported totals with the sum of the calls.', 'Check totals and coverage'],
+    ['How do I know it breaks down token/cost anatomy accurately for any given trace?',
+      'Move one token between two categories. The total stays the same, so compare each category with the original usage.', 'Check token categories']
+  ]
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
+    <div class="arow questions">${questions.map(([question,answer,link])=>`<section class="ac">
+      <h2>${question}</h2><p>I flipped this question: how do I know it's wrong as soon as possible?</p>
+      <p>${answer}</p>${accuracy.length ? `<a href="#example">${link} ↓</a>` : ''}</section>`).join('')}</div>
+    <div class="arow stages">
+      <section class="ac astep"><h2><span class="an">1</span>Read local logs</h2>
+        <p>Claude Code · <code>~/.claude/projects</code></p><p>Codex CLI · <code>~/.codex/sessions</code></p>
+        <p>Reload to read new records. Prompts and answers stay on this computer. ChatGPT web activity is outside these logs.</p></section>
+      <section class="ac astep"><h2><span class="an">2</span>Separate the tokens</h2>
+        <p>Codex includes cached reads and writes in input. Claude reports them separately. Count each once.</p>
+        <p>Reasoning and thinking already belong to output.</p></section>
+      <section class="ac astep"><h2><span class="an">3</span>Follow the totals</h2>
+        <p>Calls add up to turns, then conversations. Day and Summary count tokens when the turn starts, even across midnight.</p>
+        <p>External checks have limits. ccusage counted repeated Claude messages and returned no comparable modern Codex totals in our fixture check.</p></section>
+    </div>
+    <section class="ac inspector"><h2>Calculation Accuracy Test</h2>${legend}
+    ${accuracy.length ? `<div class="choose"><label>Trace <select id="trace-choice">${accuracy.map((r,i)=>
+      `<option value="${i}"${i===example?' selected':''}>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')} · Total ${html(r.total)} / Anatomy ${html(r.anatomy)}</option>`).join('')}</select></label>
+      <button class="cta" ${action('inspectExample')}>Open full test</button></div>
+      <div id="example" tabindex="-1">${proof(accuracy[example])}</div>` : legacyScan
+        ? '<p>Restart the local server and reload to see accuracy checks.</p>'
+        : '<p>No traces or reader findings in this scan.</p>'}
+    </section>
 <p><b>Call history · Partial coverage.</b> ${coverage?.unavailable ? 'The saved history could not be checked or updated.' :
   coverage?.firstScan ? 'This scan starts the local history of call IDs.' :
   coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' :
   'Reloading compares call IDs with those previously seen on this computer.'}
 This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}</p>
 ${missingCallList()}
-<div class="alead">ConvoTracker adds up the tokens your AI tools used. <span>It reads the logs Claude Code and Codex already keep on your computer. Nothing is sent anywhere. It shows tokens, not money.</span></div>
-<div class="arow r4">
-<section class="ac astep"><h2><span class="an">1</span>Read the logs</h2><div class="alogs"><div><s style="background:var(--claude)"></s><b>Claude Code</b> <code>~/.claude/projects</code></div><div><s style="background:var(--codex)"></s><b>Codex</b> <code>~/.codex/sessions</code></div></div><div class="asafe">Read again every time you open or reload the page. Files are only read, never changed.</div><p style="margin:10px 0 0">From each call it takes the token counts, the time and the model. It also keeps your prompts and the answers, so the turn screen can show them.</p></section>
-<section class="ac astep"><h2><span class="an">2</span>Split the tokens in four</h2><p>Each AI call's tokens fall into four parts that never overlap. Example, one turn of 12 calls:</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:0;background:var(--wr)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div>
-<div class="alg"><span><s style="background:var(--rd)"></s>Cached context</span><span>309,632</span><span><s style="background:var(--wr)"></s>Cache write</span><span>0</span><span><s style="background:var(--in)"></s>New input</span><span>16,116</span><span><s style="background:var(--out)"></s>Output</span><span>2,083</span><span class="t">Turn total</span><span class="t">327,831</span></div></section>
-<section class="ac astep"><h2><span class="an">3</span>Add the calls up</h2><div class="achain"><div><b>AI call</b> <span>one request to the model</span></div><div><b>Conversation turn</b> <span>one prompt and all the calls for it</span></div><div><b>Conversation</b> <span>turns, until a 15 minute pause</span></div><div><b>Day, week, month</b> <span>what Summaries shows</span></div></div></section>
-<section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2><p>Day → 15 Dec 2026 → Codex conversation <code>01a2796b</code> → turn 4. It has 12 AI calls.</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div><p>The turn screen shows the same four numbers. Each is the sum of those 12 calls' records in the log file.</p><p style="margin:0"><code>309,632 + 0 + 16,116 + 2,083 = 327,831</code></p></section></div>
-<div class="arow r3">
-<section class="ac"><h3>Why cached context is usually the biggest part</h3><p>Every AI call sends the whole conversation so far again, so each step in a turn carries more.</p><div class="agrow"><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:6px;background:var(--wr)"></i><i style="height:40.32px;background:var(--rd)"></i></div><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:7px;background:var(--wr)"></i><i style="height:47.04px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:3px;background:var(--in)"></i><i style="height:8px;background:var(--wr)"></i><i style="height:54.6px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:9px;background:var(--wr)"></i><i style="height:63px;background:var(--rd)"></i></div><div><i style="height:4px;background:var(--out)"></i><i style="height:4px;background:var(--in)"></i><i style="height:10px;background:var(--wr)"></i><i style="height:72.24px;background:var(--rd)"></i></div><div><i style="height:5px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:12px;background:var(--wr)"></i><i style="height:83.16px;background:var(--rd)"></i></div></div><div class="agx"><span>call 1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div></section>
-<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Claude usage with no matching call.</b> It is left out. Conversation <code>c14eefd6</code> shows a gap because of this.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
+<div class="arow questions">
+<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
 <section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd></dl></section></div>
     </main>`)
 }
 
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]')
-  if (!el && calOpen && !event.target.closest('.calpop')) {
+  if (!el && calOpen && !event.target.closest('.calpop, dialog')) {
     calOpen = false
     scroll = document.querySelector('.col').scrollTop
     return showDay()
@@ -382,6 +480,13 @@ document.addEventListener('click', event => {
   if (!el || el.hasAttribute('aria-current')) return
   const n = Number(el.dataset.value)
   switch (el.dataset.action) {
+    case 'inspect':
+      example = n
+      inspection(n)
+      break
+    case 'inspectExample':
+      inspection(example)
+      break
     case 'summary':
     case 'about':
       scroll = document.querySelector('.col')?.scrollTop ?? scroll
@@ -480,7 +585,11 @@ try {
   const snapshot = await response.json()
   notes = snapshot.notes
   coverage = snapshot.coverage ?? { unavailable: true }
-  missingCalls = (snapshot.readFindings ?? []).filter(f => f.rule === 'missing-observed-call')
+  legacyScan = !snapshot.accuracy
+  accuracy = snapshot.accuracy ?? []
+  findings = snapshot.readFindings ?? []
+  example = Math.max(0,accuracy.findIndex(r=>r.turns.some(t=>t.entryIndex===0)))
+  missingCalls = findings.filter(f => f.rule === 'missing-observed-call')
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings
   attachClaudeQuota(entries, claudeReadings)

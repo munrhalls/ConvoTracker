@@ -1,0 +1,133 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parseCodex } from '../../codex.mjs'
+import { readClaude } from '../../claude.mjs'
+import { verify } from '../../accuracy.mjs'
+
+const fixtures = new URL('./fixtures/',import.meta.url)
+const single = readFileSync(new URL('single.jsonl',fixtures),'utf8')
+const spec = readFileSync(new URL('../disqualifying-process.md',import.meta.url),'utf8')
+const questions = spec.split('\n').filter(line=>/^\d\. How do I know/.test(line))
+
+// Exercise the real event handlers with a local snapshot and no network or private files.
+async function mount(t,entries,readFindings,legacy=false) {
+  const snapshot = {entries,readFindings,accuracy:legacy ? undefined : verify(entries,readFindings),notes:{},claudeReadings:[]}
+  const before = structuredClone(snapshot)
+  const listeners = {}, body = {}, dialog = {showModal(){this.open=true}}
+  const panel = {}
+  globalThis.document = {
+    body, defaultView:{clearTimeout,addEventListener(){}},
+    addEventListener(name,fn){ listeners[name]=fn },
+    getElementById:id=>id==='inspection'?dialog:id==='example'?panel:{},
+    querySelector:()=>({scrollTop:0})
+  }
+  t.after(()=>{ delete globalThis.document; assert.deepEqual(snapshot,before) })
+  t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>snapshot}))
+  await import('../../app.mjs?'+encodeURIComponent(t.name))
+  function click(action,value) {
+    const el = {dataset:{action,value},hasAttribute:()=>false}
+    listeners.click({target:{closest:()=>el}})
+    return body.innerHTML
+  }
+  return {snapshot,click,dialog,panel,select:value=>listeners.change({target:{id:'trace-choice',value}})}
+}
+
+for (const corrupt of [false,true]) {
+  test('About and Day show identical Codex evidence, corrupt='+corrupt, async t => {
+    const findings = []
+    const entries = parseCodex(corrupt ? single.replace('"cached_input_tokens":0','"cached_input_tokens":1') : single,findings)
+    const {snapshot,click,dialog} = await mount(t,entries,findings)
+    const day = click('pick',entries[0].start)
+    assert.match(day,/Calculation Accuracy Test/)
+    click('inspect',0)
+    assert.ok(dialog.open)
+    const about = click('about')
+    assert.equal(questions.length,2)
+    for (const q of questions) assert.ok(about.includes(q.slice(3)))
+    assert.equal(about.split("I flipped this question: how do I know it's wrong as soon as possible?").length,3)
+    assert.doesNotMatch(about,/327,831|01a2796b|c14eefd6/)
+    const proof = dialog.innerHTML.match(/<article class="proof">[\s\S]*?<\/article>/)?.[0]
+    assert.ok(proof && about.includes(proof))
+    assert.ok(proof.includes(snapshot.accuracy[0].id))
+    assert.match(proof,/Line 3/)
+    assert.match(proof,/&quot;total_tokens&quot;: 13484/)
+    assert.match(proof,/13,484/)
+    assert.match(proof,/source-total/)
+    assert.match(proof,/Partial/)
+    assert.equal(proof.match(/class="grades"/g)?.length,2)
+    assert.equal(proof.match(/class="components"/g)?.length,2)
+    for (const result of [snapshot.accuracy[0],...snapshot.accuracy[0].turns]) {
+      for (const [key,value] of Object.entries(result.components)) {
+        assert.ok(proof.includes(key+' <strong class="grade '+value+'">'+value+'</strong>'))
+      }
+    }
+    if (corrupt) {
+      assert.match(proof,/Reader findings/)
+      assert.match(proof,/Disqualified<\/strong> thread-component-mismatch/)
+      assert.match(proof,/&quot;calculated&quot;: 1/)
+      assert.match(proof,/Disqualified/)
+      assert.match(proof,/13,364/)
+    } else {
+      assert.doesNotMatch(proof,/Disqualified/)
+      assert.match(proof,/Verified/)
+      assert.match(proof,/13,365/)
+    }
+  })
+}
+
+test('Claude fragments and rejected-only records remain inspectable and escaped', async t => {
+  const findings = []
+  const entries = await readClaude(findings,fileURLToPath(new URL('claude/',fixtures)))
+  findings.push({provider:'Codex',trace:'<img>',rule:'orphan-usage',line:9})
+  const {click,select,panel,dialog,snapshot} = await mount(t,entries,findings)
+  click('about')
+  const stream = snapshot.accuracy.findIndex(r=>r.id==='stream')
+  select(stream)
+  click('inspect',stream)
+  assert.ok(dialog.innerHTML.includes(panel.innerHTML))
+  assert.match(panel.innerHTML,/Lines 2, 3/)
+  assert.match(panel.innerHTML,/&quot;thinking_tokens&quot;: 45843/)
+  assert.match(panel.innerHTML,/107,371/)
+  select(snapshot.accuracy.findIndex(r=>r.id==='<img>'))
+  assert.match(panel.innerHTML,/orphan-usage/)
+  assert.match(panel.innerHTML,/Line 9/)
+  assert.match(panel.innerHTML,/&lt;img&gt;/)
+  assert.doesNotMatch(panel.innerHTML,/<img>|107,371/)
+})
+
+test('empty scans have no invented example',async t=>{
+  const {click} = await mount(t,[],[])
+  const about = click('about')
+  assert.match(about,/No traces/)
+  assert.doesNotMatch(about,/327,831|data-action="inspect"/)
+})
+
+test('selecting a different trace opens that exact proof and keeps raw markup inert',async t=>{
+  const findings = []
+  const entries = parseCodex(single,findings)
+  const [entry] = parseCodex(single.replace('id-13','other').replace('"usage":{','"usage":{"note":"</pre><img>",'),findings)
+  entry.turns[0].result = "sanitized answer"
+  const {click,select,panel,dialog} = await mount(t,[...entries,entry],findings)
+  const about = click('about')
+  assert.equal(about.match(/href="#example"/g)?.length,2)
+  assert.match(about,/data-action="inspectExample"/)
+  assert.match(about,/Evidence is incomplete/)
+  assert.match(about,/A check failed/)
+  select(1)
+  click('inspectExample')
+  assert.ok(dialog.innerHTML.includes(panel.innerHTML))
+  assert.match(panel.innerHTML,/other/)
+  assert.match(panel.innerHTML,/Estimated answer 119/)
+  assert.match(panel.innerHTML,/&lt;\/pre&gt;&lt;img&gt;/)
+  assert.doesNotMatch(panel.innerHTML,/<img>|id-13/)
+  assert.match(click('pick',entry.start),/data-action="inspect" data-value="1"/)
+  click('inspect',1)
+  assert.ok(dialog.innerHTML.includes(panel.innerHTML))
+})
+
+test('old server without accuracy data cannot be mistaken for an empty scan',async t=>{
+  const {click} = await mount(t,parseCodex(single),[],true)
+  assert.match(click('about'),/Restart the local server/)
+})
