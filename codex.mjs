@@ -53,6 +53,20 @@ function compareCounters(scope, counts, counter, report) {
   }
 }
 
+// Quota events have no reliable response link. Keep differences for inspection
+// only, never a pass, failure or extra call.
+const lastFields = codexFields.filter(k => k !== 'cache_write_input_tokens')
+function inspectNeighbor(evidence, last, line) {
+  if (evidence?.line !== line-1 || !last) return
+  const u = evidence.usage
+  if (!lastFields.every(k => validCount(u[k]) && validCount(last[k]))) return
+  const differences = {}
+  for (const k of lastFields) {
+    if (u[k] !== last[k]) differences[k] = last[k]
+  }
+  if (Object.keys(differences).length) evidence.adjacent = { line, differences }
+}
+
 function tool(p) {
   let argument = p.input ?? p.arguments ?? ''
   if (p.arguments) {
@@ -172,6 +186,7 @@ export function parseCodex(source, findings = [], file) {
         if (!turn.calls.length) turn.start = time
       }
       if (p.type === 'token_count') {
+        if (hasRecords) inspectNeighbor(turn.calls.at(-1)?.evidence, p.info?.last_token_usage, line)
         const total = p.info?.total_token_usage?.total_tokens
         if (!hasRecords && p.info) {
           if (!validCount(total) || total < lastTotal) report('invalid-counter')

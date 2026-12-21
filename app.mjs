@@ -391,10 +391,13 @@ function buckets(u) {
 
 function callEvidence(call,index,provider) {
   const evidence = call.evidence
+  const adjacent = evidence?.adjacent
+  const note = adjacent ? `<p>Line ${html(adjacent.line)} · Adjacent token_count reports different values.
+    It may describe another call. Grades are unchanged.</p><pre>${html(JSON.stringify(adjacent.differences,null,2))}</pre>` : ''
   const lines = evidence?.lines ?? [evidence?.line].filter(Boolean)
   const source = lines.length ? (lines.length===1?'Line ':'Lines ')+lines.join(', ') : 'No source line'
   return `<details class="record"><summary>Call ${index+1} · ${html(source)} · ${num(call.usage.total)} tokens</summary>
-    ${buckets(call.usage)}${allocation(provider,callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre></details>`
+    ${buckets(call.usage)}${allocation(provider,callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre>${note}</details>`
 }
 
 // About and the dialog render the same graded snapshot. Never infer a grade from the equation.

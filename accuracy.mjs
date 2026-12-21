@@ -84,6 +84,7 @@ function source(r,call,codex,seen) {
 }
 
 const counterComponents = {
+  cache_read_input_tokens:'carried', cache_creation_input_tokens:'write',
   input_tokens:'fresh', cached_input_tokens:'carried', cache_write_input_tokens:'write',
   output_tokens:'output', reasoning_output_tokens:'reasoning'
 }

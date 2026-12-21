@@ -161,3 +161,19 @@ test('impossible thinking suppresses estimates and retains the original count',a
   assert.match(dialog.innerHTML,/&quot;thinking_tokens&quot;: 46962/)
   assert.doesNotMatch(dialog.innerHTML,/Estimated answer/)
 })
+
+test('An adjacent Codex difference is visible in both proofs without changing grades', async t => {
+  const list = single.trim().split('\n').map(JSON.parse)
+  const info = {last_token_usage:{...list[2].payload.usage,output_tokens:120}}
+  list.splice(3,0,{type:'event_msg',timestamp:list[3].timestamp,payload:{type:'token_count',info}})
+  const findings = []
+  const entries = parseCodex(list.map(row=>JSON.stringify(row)).join('\n'),findings)
+  const {click,dialog,snapshot} = await mount(t,entries,findings)
+  assert.deepEqual(snapshot.accuracy,verify(parseCodex(single),[]))
+  click('inspect',0)
+  for (const proof of [dialog.innerHTML,click('about')]) {
+    assert.match(proof,/Line 4 · Adjacent token_count reports different values/)
+    assert.match(proof,/It may describe another call. Grades are unchanged\./)
+    assert.match(proof,/&quot;output_tokens&quot;: 120/)
+  }
+})

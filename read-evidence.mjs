@@ -1,6 +1,6 @@
 // Validate the source before subtraction, defaults or deduplication can hide a bad read.
 export const codexFields = ['total_tokens','input_tokens','output_tokens','cached_input_tokens','cache_write_input_tokens','reasoning_output_tokens']
-const claude = ['input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens']
+export const claudeFields = ['input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens']
 const details = {
   output_tokens_details: ['thinking_tokens'],
   cache_creation: ['ephemeral_1h_input_tokens','ephemeral_5m_input_tokens']
@@ -26,7 +26,7 @@ export function checkUsage(u, provider, report) {
       } else if (provider === 'Claude Code' && Object.hasOwn(details,k)) {
         inspect(n, details[k], prefix+k+'.')
       } else if (provider === 'Claude Code' && k === 'iterations' && Array.isArray(n)) {
-        n.forEach((v,i) => inspect(v, claude, prefix+'iterations.'+i+'.'))
+        n.forEach((v,i) => inspect(v, claudeFields, prefix+'iterations.'+i+'.'))
       } else if (/token/i.test(k)) {
         // Keep known counts available but never treat an unfamiliar split as proven.
         report('unknown-token-field', prefix+k)
@@ -34,7 +34,7 @@ export function checkUsage(u, provider, report) {
     }
   }
   const isCodex = provider === 'Codex'
-  inspect(u, isCodex ? codexFields : claude)
+  inspect(u, isCodex ? codexFields : claudeFields)
   if (ok) {
     for (const k of isCodex ? ['input_tokens','output_tokens','total_tokens'] : ['input_tokens','output_tokens']) {
       if (!Object.hasOwn(u,k)) fail('missing-count', k)
