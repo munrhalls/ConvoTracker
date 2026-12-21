@@ -1,3 +1,4 @@
+import { verify } from './accuracy.mjs'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { readCodex } from './codex.mjs'
@@ -27,7 +28,7 @@ async function scan() {
     coverage = { unavailable: true }
     readFindings.push({ rule: 'call-history-unavailable' })
   }
-  return { entries, readFindings, coverage, claudeReadings }
+  return { entries, readFindings, coverage, claudeReadings, accuracy:verify(entries,readFindings) }
 }
 
 const host = '127.0.0.1'

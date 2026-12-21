@@ -45,19 +45,54 @@ function timeline({from,to}, turns) {
   return { unit, buckets: [...buckets.values()] }
 }
 
+// Keep the full entry for notes and navigation, even on a continuation day.
+function inWindow({from,to}) {
+  return time => time >= from && time < to
+}
+
+export function dayStats(entries,time) {
+  const from = new Date(time).setHours(0,0,0,0)
+  const to = new Date(time).setHours(24,0,0,0)
+  const inside = inWindow({from,to})
+  const cards = []
+  let active = 0, count = 0
+  for (const entry of entries) {
+    if (inside(entry.start)) {
+      count++
+      active += entry.end-entry.start
+    }
+    const turns = entry.turns.filter(t => inside(t.start))
+    if (turns.length) cards.push({entry, turns, provider:entry.provider, usage:sum(turns),
+      start:turns[0].start, end:turns.at(-1).end})
+  }
+  return {cards, count, active, usage:sum(cards)}
+}
+
 function answerTokens(entry,turn) {
   const last = turn.calls.at(-1)
   if (!turn.result || !last || last.tools.length || last.compaction) return 0
-  if (entry.provider === 'Codex') return last.usage.output - last.usage.reasoning
+  const codex = entry.provider === 'Codex'
   // Incomplete Claude responses with unmeasured thinking stay in work.
-  if (last.thinking && last.thinkingTokens == null) return 0
-  return last.usage.output - (last.thinkingTokens ?? 0)
+  if (!codex && last.thinking && last.thinkingTokens == null) return 0
+  const subset = codex ? last.usage.reasoning : last.thinkingTokens ?? 0
+  return subset >= 0 && subset <= last.usage.output ? last.usage.output-subset : 0
+}
+
+// Bound the displayed split per turn so a bad subset cannot consume output
+// from another turn. Retain the contradiction for the accuracy result.
+export function outputParts(entry,turn) {
+  const {output,reasoning} = turn.usage
+  const estimate = answerTokens(entry,turn)
+  const bounded = Math.min(output,Math.max(0,reasoning))
+  const answer = Math.min(estimate,output-bounded)
+  return {reasoning:bounded, answer, work:output-bounded-answer,
+    invalid:bounded!==reasoning || answer!==estimate}
 }
 
 export function summarize(entries, range, readings) {
-  const inside = time => time >= range.from && time < range.to
+  const inside = inWindow(range)
   const traces = new Map(), turns = []
-  let active = 0, count = 0, tools = 0, answer = 0
+  let active = 0, count = 0, tools = 0, answer = 0, reasoning = 0
   // Entry counts and durations use entry starts. Token and tool counts
   // follow turn starts, even if an entry crosses the window boundary.
   entries.forEach((entry,entryIndex) => {
@@ -71,7 +106,9 @@ export function summarize(entries, range, readings) {
     }
     entry.turns.forEach((turn,index) => {
       if (!inside(turn.start)) return
-      answer += answerTokens(entry,turn)
+      const split = outputParts(entry,turn)
+      answer += split.answer
+      reasoning += split.reasoning
       for (const call of turn.calls) tools += call.tools.length
       turns.push({entry,entryIndex,turn,index,usage:turn.usage})
       trace.turns.push(turn)
@@ -83,9 +120,9 @@ export function summarize(entries, range, readings) {
     ['Accumulated context','earlier turns, re-read on every call','rd',usage.carried],
     ['New context','prompts and tool results, cached','wr',usage.write],
     ['Fresh input','input that was not cached','in',usage.fresh],
-    ['Output as work','thinking and tool calls','out',usage.output-usage.reasoning-answer],
+    ['Output as work','thinking and tool calls','out',usage.output-reasoning-answer],
     ['Output as answer','final text of each turn','out',answer],
-    ['Reasoning','Codex reasoning tokens','rs',usage.reasoning]
+    ['Reasoning','Codex reasoning tokens','rs',reasoning]
   ].sort((a,b) => b[3]-a[3])
   const providers = []
   for (const [color,provider] of [['claude','Claude Code'],['codex','Codex']]) {
