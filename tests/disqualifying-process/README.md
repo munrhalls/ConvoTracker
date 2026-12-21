@@ -15,4 +15,14 @@ The local `/entries` response includes each accepted call's `evidence` and a sep
 
 A Claude call without a prompt can be legitimate automation. It is counted with an orphan finding. A Codex record for another turn is excluded. Unknown token fields keep the recognized counts and raise a finding. Conflicting identities retain the first accepted usage. Zero Claude records are flagged and excluded as before.
 
-A cumulative mismatch can indicate missing history or a truncated extract. A missing final call with no surviving counter and a wholly absent Claude response can escape detection. These checks cover source reading only. They cannot establish billing accuracy or provider completeness.
+A cumulative mismatch can indicate missing history or a truncated extract. The history check below can flag a missing final call even when no later counter survives. These checks cover source reading only. They cannot establish billing accuracy or provider completeness.
+
+## Missing calls across reloads
+
+Run `node tests/disqualifying-process/observed.test.mjs` to exercise deletion, replacement, recovery, copied history and invalid storage in temporary directories. The tests leave your logs and call history alone.
+
+After a successful scan, ConvoTracker remembers the provider, trace ID and call ID in `data/observed-calls.json` on this computer. The file is outside Git and contains no prompts, answers or token counts. Claude message IDs are checked across copies. Codex response IDs are checked within their trace.
+
+A missing ID produces a `missing-observed-call` finding until it returns, including after restarts. Open the warning on Day or Summaries to inspect the IDs on About. The warning covers all logs. Removing old logs or rejecting a malformed record can also trigger it. Totals always use the current scan.
+
+Coverage is partial. The first scan establishes a baseline. Calls never seen, legacy calls without stable IDs and changes that preserve an ID are outside this comparison. An unreadable history produces a warning. Removing the history file starts a new baseline and loses prior evidence.

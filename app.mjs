@@ -108,12 +108,21 @@ document.addEventListener('blur', event => {
 document.defaultView.addEventListener('pagehide', () => document.activeElement?.blur())
 
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
+let coverage, missingCalls
+function coverageNotice() {
+  if (coverage?.unavailable) return 'Call history unavailable'
+  if (coverage?.missing) return num(coverage.missing) + (coverage.missing === 1 ? ' missing call' : ' missing calls')
+  return ''
+}
+
 function tabs(current) {
   const buttons = ['Day','Summary','About'].map(label => {
     const active = label === current ? 'class="on" aria-current="page"' : ''
     return `<button type="button" ${action(label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
   })
-  return `<nav class="tabs">${buttons.join('')}</nav>`
+  const notice = coverageNotice()
+  const warning = notice ? `<button class="coverage-warning" ${action('about')}>${notice} · All logs</button>` : ''
+  return `${warning}<nav class="tabs">${buttons.join('')}</nav>`
 }
 
 function render(view, content) {
@@ -334,16 +343,28 @@ function showSummary() {
   if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
 }
 
+function missingCallList() {
+  if (!missingCalls.length) return ''
+  const rows = missingCalls.map(f => `<li>${html(f.provider)} · trace <code>${html(f.trace)}</code> · call <code>${html(f.id)}</code></li>`)
+  return `<details class="missing-calls"><summary>Previously seen calls missing from all current totals (${num(rows.length)})</summary><ul>${rows.join('')}</ul></details>`
+}
+
 function showAbout() {
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
+<p><b>Call history · Partial coverage.</b> ${coverage?.unavailable ? 'The saved history could not be checked or updated.' :
+  coverage?.firstScan ? 'This scan starts the local history of call IDs.' :
+  coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' :
+  'Reloading compares call IDs with those previously seen on this computer.'}
+This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}</p>
+${missingCallList()}
 <div class="alead">ConvoTracker adds up the tokens your AI tools used. <span>It reads the logs Claude Code and Codex already keep on your computer. Nothing is sent anywhere. It shows tokens, not money.</span></div>
 <div class="arow r4">
 <section class="ac astep"><h2><span class="an">1</span>Read the logs</h2><div class="alogs"><div><s style="background:var(--claude)"></s><b>Claude Code</b> <code>~/.claude/projects</code></div><div><s style="background:var(--codex)"></s><b>Codex</b> <code>~/.codex/sessions</code></div></div><div class="asafe">Read again every time you open or reload the page. Files are only read, never changed.</div><p style="margin:10px 0 0">From each call it takes the token counts, the time and the model. It also keeps your prompts and the answers, so the turn screen can show them.</p></section>
 <section class="ac astep"><h2><span class="an">2</span>Split the tokens in four</h2><p>Each AI call's tokens fall into four parts that never overlap. Example, one turn of 12 calls:</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:0;background:var(--wr)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div>
 <div class="alg"><span><s style="background:var(--rd)"></s>Cached context</span><span>309,632</span><span><s style="background:var(--wr)"></s>Cache write</span><span>0</span><span><s style="background:var(--in)"></s>New input</span><span>16,116</span><span><s style="background:var(--out)"></s>Output</span><span>2,083</span><span class="t">Turn total</span><span class="t">327,831</span></div></section>
 <section class="ac astep"><h2><span class="an">3</span>Add the calls up</h2><div class="achain"><div><b>AI call</b> <span>one request to the model</span></div><div><b>Conversation turn</b> <span>one prompt and all the calls for it</span></div><div><b>Conversation</b> <span>turns, until a 15 minute pause</span></div><div><b>Day, week, month</b> <span>what Summaries shows</span></div></div></section>
-<section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2><p>Day → 15 Dec 2026 → Codex conversation <code>01a2796b</code> → turn 4. It has 12 AI calls.</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div><p>The turn screen shows the same four numbers. Each is the sum of those 12 calls' records in the log file. <b>Every call counts exactly once.</b></p><p style="margin:0"><code>309,632 + 0 + 16,116 + 2,083 = 327,831</code></p></section></div>
+<section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2><p>Day → 15 Dec 2026 → Codex conversation <code>01a2796b</code> → turn 4. It has 12 AI calls.</p><div class="abar"><i style="flex:94.4;background:var(--rd)"></i><i style="flex:4.9;background:var(--in)"></i><i style="flex:.6;background:var(--out)"></i></div><p>The turn screen shows the same four numbers. Each is the sum of those 12 calls' records in the log file.</p><p style="margin:0"><code>309,632 + 0 + 16,116 + 2,083 = 327,831</code></p></section></div>
 <div class="arow r3">
 <section class="ac"><h3>Why cached context is usually the biggest part</h3><p>Every AI call sends the whole conversation so far again, so each step in a turn carries more.</p><div class="agrow"><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:6px;background:var(--wr)"></i><i style="height:40.32px;background:var(--rd)"></i></div><div><i style="height:2px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:7px;background:var(--wr)"></i><i style="height:47.04px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:3px;background:var(--in)"></i><i style="height:8px;background:var(--wr)"></i><i style="height:54.6px;background:var(--rd)"></i></div><div><i style="height:3px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:9px;background:var(--wr)"></i><i style="height:63px;background:var(--rd)"></i></div><div><i style="height:4px;background:var(--out)"></i><i style="height:4px;background:var(--in)"></i><i style="height:10px;background:var(--wr)"></i><i style="height:72.24px;background:var(--rd)"></i></div><div><i style="height:5px;background:var(--out)"></i><i style="height:0px;background:var(--in)"></i><i style="height:12px;background:var(--wr)"></i><i style="height:83.16px;background:var(--rd)"></i></div></div><div class="agx"><span>call 1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div></section>
 <section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Claude usage with no matching call.</b> It is left out. Conversation <code>c14eefd6</code> shows a gap because of this.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
@@ -452,6 +473,8 @@ try {
   if (!response.ok) throw new Error('Unable to read local sessions')
   const snapshot = await response.json()
   notes = snapshot.notes
+  coverage = snapshot.coverage ?? { unavailable: true }
+  missingCalls = (snapshot.readFindings ?? []).filter(f => f.rule === 'missing-observed-call')
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings
   attachClaudeQuota(entries, claudeReadings)
