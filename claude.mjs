@@ -15,6 +15,30 @@ function usage(u) {
   return { carried, write, fresh, output, reasoning: 0, total: carried + write + fresh + output }
 }
 
+// Check once per accepted message. Fragments retain their original line numbers.
+function checkComponents(u, flag) {
+  const writes = u.cache_creation_input_tokens
+  if (u.cache_read_input_tokens === undefined) flag('missing-count','cache_read_input_tokens')
+  if (writes === undefined) flag('missing-count','cache_creation_input_tokens')
+  if (!u.cache_creation) {
+    flag('missing-count','cache_creation')
+  } else {
+    const { ephemeral_1h_input_tokens: hour, ephemeral_5m_input_tokens: short } = u.cache_creation
+    if (hour === undefined) flag('missing-count','cache_creation.ephemeral_1h_input_tokens')
+    if (short === undefined) flag('missing-count','cache_creation.ephemeral_5m_input_tokens')
+    const known = (hour ?? 0) + (short ?? 0)
+    const complete = hour !== undefined && short !== undefined
+    if (writes !== undefined && (known > writes || (complete && known < writes))) {
+      flag('cache-creation-mismatch','cache_creation_input_tokens')
+    }
+  }
+
+  const thinking = u.output_tokens_details?.thinking_tokens
+  if (thinking === undefined) flag('missing-count','output_tokens_details.thinking_tokens')
+  else if (thinking > u.output_tokens) flag('invalid-split','output_tokens_details.thinking_tokens')
+  else return thinking
+}
+
 function tool({ name, input = {} }) {
   const arg = input.file_path ?? input.pattern ?? input.command ?? input.path ?? input.query ?? input.url ?? ''
   return { name, argument: String(arg).split('\n')[0].slice(0, 160) }
@@ -130,7 +154,7 @@ export function transcript(buffer, id, findings = []) {
       turn.effort = r.perTurnEffort ?? r.effort
       call = { id: m.id, time, usage: cost, tools: [], thinking: false, text: '' }
       call.evidence = { lines: [r.line], usage: m.usage }
-      call.thinkingTokens = m.usage.output_tokens_details?.thinking_tokens
+      call.thinkingTokens = checkComponents(m.usage, flag)
       turn.calls.push(call)
       calls.set(m.id, call)
     }

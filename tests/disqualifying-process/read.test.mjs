@@ -228,3 +228,58 @@ test('Malformed or unfamiliar counter shapes remain visible', () => {
     ['unknown-token-field','turn','other_tokens']
   ])
 })
+
+function streamWith(change) {
+  const list = rows('claude/stream')
+  for (const row of list.slice(1)) change(row.message.usage)
+  const { findings, accepted } = claude(list)
+  assert.equal(accepted.length,1)
+  assert.deepEqual(accepted[0].evidence,{lines:[2,3],usage:list[1].message.usage})
+  return { call:accepted[0], issues:findings.map(f => [f.line,f.rule,f.field]) }
+}
+
+test('Claude cache lifetimes must account for writes exactly once per merged call', () => {
+  for (const delta of [1,-1]) {
+    const { call, issues } = streamWith(u => u.cache_creation.ephemeral_1h_input_tokens += delta)
+    assert.equal(call.usage.total,107371)
+    assert.deepEqual(issues,[[2,'cache-creation-mismatch','cache_creation_input_tokens']])
+  }
+  assert.deepEqual(streamWith(u => {
+    u.cache_creation.ephemeral_1h_input_tokens--
+    u.cache_creation.ephemeral_5m_input_tokens++
+  }).issues,[])
+})
+
+test('Claude thinking can equal output but cannot exceed it or make an answer negative', () => {
+  const { call, issues } = streamWith(u => u.output_tokens_details.thinking_tokens = u.output_tokens+1)
+  assert.equal(call.usage.total,107371)
+  assert.deepEqual(issues,[[2,'invalid-split','output_tokens_details.thinking_tokens']])
+  assert.equal(call.thinkingTokens,undefined)
+  assert.deepEqual(streamWith(u => u.output_tokens_details.thinking_tokens = u.output_tokens).issues,[])
+})
+
+test('Claude missing component evidence differs from measured zero and contradictory counts', () => {
+  for (const field of ['cache_read_input_tokens','cache_creation_input_tokens',
+    'cache_creation.ephemeral_1h_input_tokens','cache_creation.ephemeral_5m_input_tokens',
+    'output_tokens_details.thinking_tokens']) {
+    const [parent,child] = field.split('.')
+    const { issues } = streamWith(u => child ? delete u[parent][child] : delete u[parent])
+    assert.deepEqual(issues,[[2,'missing-count',field]])
+  }
+  const { call, issues } = streamWith(u => {
+    delete u.output_tokens_details
+    delete u.cache_creation
+  })
+  assert.equal(call.thinkingTokens,undefined)
+  assert.deepEqual(issues,[[2,'missing-count','cache_creation'],[2,'missing-count','output_tokens_details.thinking_tokens']])
+  assert.deepEqual(streamWith(u => u.output_tokens_details.thinking_tokens = 0).issues,[])
+})
+
+test('Claude incomplete cache details still cannot exceed all writes', () => {
+  const { issues } = streamWith(u => {
+    delete u.cache_creation.ephemeral_5m_input_tokens
+    u.cache_creation.ephemeral_1h_input_tokens++
+  })
+  assert.deepEqual(issues,[[2,'missing-count','cache_creation.ephemeral_5m_input_tokens'],
+    [2,'cache-creation-mismatch','cache_creation_input_tokens']])
+})
