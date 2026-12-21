@@ -1,5 +1,5 @@
 import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
-import { periodStats, presets, resolveWindow, trend } from './summary.mjs'
+import { dayStats, periodStats, presets, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -69,8 +69,8 @@ function providerQuota(provider, readings) {
   return rows ? `<div class="${provider==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${provider}</div>${rows}</div>` : ''
 }
 
-function currentQuota() {
-  const present = new Set(entries.filter(e => day(e.start) === day(selected)).map(e => e.provider))
+function currentQuota(list) {
+  const present = new Set(list.map(e => e.provider))
   const rows = [['Claude Code',claudeReadings],['Codex',codexReadings]].map(([p,r]) => providerQuota(p,r) ||
     (present.has(p) ? `<div class="${p==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${p}</div><div class="nolim">no limit reading yet</div></div>` : '')).join('')
   return rows ? `<div class="pan"><h3>Usage limits · all AI tools</h3>${rows}</div>` : ''
@@ -136,11 +136,12 @@ function render(view, content) {
 
 const TURN_LIMIT = 15
 const moreTurns = new Set()
-function turnList(e) {
+function turnList(e,turns) {
   const id = entries.indexOf(e)
-  const max = Math.max(...e.turns.map(t => t.usage.total))
-  const cut = e.turns.length > TURN_LIMIT && !moreTurns.has(id)
-  const rows = e.turns.map((t,i) => {
+  const max = Math.max(...turns.map(t => t.usage.total))
+  const cut = turns.length > TURN_LIMIT && !moreTurns.has(id)
+  const rows = turns.map(t => {
+    const i = e.turns.indexOf(t)
     const groups = Object.groupBy(tools(t), tool => tool.name)
     const text = Object.entries(groups).map(([name,v]) => name + (v.length>1 ? '×'+v.length : '')).join(', ')
     const summary = compactions(t) && t.prompt ? 'Context compaction · ' + label(t) : label(t)
@@ -153,30 +154,31 @@ function turnList(e) {
   })
   return `<div class="turns"><div class="tr th"><span>#</span><span>Your prompt</span><span>AI tool calls</span><span>Tokens used</span><span>Change vs previous</span><span class="d">Duration</span><span></span></div>
     <div class="rows">${(cut ? rows.slice(0,TURN_LIMIT) : rows).join('')}</div>
-    ${cut ? `<div class="mt"><button type="button" ${action('moreTurns',id)}>Show ${e.turns.length-TURN_LIMIT} more turns</button></div>` : ''}</div>`
+    ${cut ? `<div class="mt"><button type="button" ${action('moreTurns',id)}>Show ${turns.length-TURN_LIMIT} more turns</button></div>` : ''}</div>`
 }
-function card(e, max) {
+function card(view, max) {
+  const {entry:e, turns, usage} = view
   const id = entries.indexOf(e)
-  const last = e.turns.at(-1)
-  const q = quota(e.turns.flatMap(t => t.readings))
-  const peak = Math.max(...e.turns.map(t => t.usage.total))
-  const n = e.turns.length
-  return `<div class="row"><div class="gut"><b>${clock(e.start)}</b></div>
+  const last = turns.at(-1)
+  const q = quota(turns.flatMap(t => t.readings))
+  const peak = Math.max(...turns.map(t => t.usage.total))
+  const n = turns.length
+  return `<div class="row"><div class="gut"><b>${clock(view.start)}</b></div>
     <div class="card ${e.provider==='Claude Code'?'cl':'cx'}" data-trace="${html(e.id)}">
     <div class="l1"><span class="name" title="${title(e)}">${title(e)}</span>
-      ${e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
-      <span class="span">${span(e)} · ${duration(e.end-e.start)}</span></div>
-    <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${e.turns.flatMap(tools).length}</b> AI tool calls</div>
-    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(e.usage.total)}">${short(e.usage.total)}</b> tokens billed${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(e.usage,e.provider,Math.sqrt(e.usage.total*max))}</div>
+      ${view.start !== e.start ? '<span class="res">continued</span>' : e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
+      <span class="span">${span(view)} · ${duration(view.end-view.start)}</span></div>
+    <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
+    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens billed${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
     <div class="cta-row"><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button></div>
-    ${open===id ? turnList(e) : ''}<div class="done">${noteField(e)}</div></div></div>`
+    ${open===id ? turnList(e,turns) : ''}<div class="done">${noteField(e)}</div></div></div>`
 }
 
 const CAL = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>'
 function calPopup() {
   const y = calMonth.getFullYear(), m = calMonth.getMonth()
-  const has = new Set(entries.map(e => day(e.start)))
+  const has = new Set(entries.flatMap(e => e.turns.map(t => day(t.start))))
   const cells = Array((new Date(y,m,1).getDay()+6)%7).fill('<i></i>')
   for (let d = 1; d <= new Date(y,m+1,0).getDate(); d++) {
     const t = new Date(y,m,d)
@@ -189,13 +191,11 @@ function calPopup() {
 }
 
 function showDay() {
-  const list = entries.filter(e => day(e.start) === day(selected))
+  const {cards:list,count,active,usage:cost} = dayStats(entries,selected)
   const today = day(selected) === day(Date.now())
-  const cost = sum(list)
   const turns = list.flatMap(e => e.turns)
-  const active = list.reduce((ms,e) => ms+e.end-e.start,0)
   const activeTime = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
-  const stats = [[list.length,'conversations'],[activeTime,'active AI work'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.length,'conversation turns']]
+  const stats = [[count,'conversations started'],[activeTime,'active AI work'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.length,'conversation turns']]
   const dayMax = Math.max(...list.map(e => e.usage.total))
   const rows = list.map((e,i) => {
     const idle = i ? Math.floor((list[i-1].start-e.end)/60000) : 0
@@ -203,7 +203,7 @@ function showDay() {
   }).join('')
   render('day', `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><div class="pill" ${action('today')}>Today</div>
     ${calOpen ? calPopup() : ''}${tabs('Day')}</div>
-    <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || 'No conversations'}</div><div class="side">${currentQuota()}
+    <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || 'No conversations'}</div><div class="side">${currentQuota(list)}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <div class="sub">By provider</div>${providerSplit(list,cost.total)}
@@ -255,7 +255,7 @@ function showTurn() {
   const q = quota(t.readings,true)
   const stats = [[short(t.calls[0]?.usage.carried ?? 0),'context carried in'],[t.calls.length,'model calls'],[tools(t).length,'tool calls'],[duration(t.end-t.start),'duration']]
   render('turn', `<div class="top" style="--c:var(--${providerColor(e)})"><div class="back" ${action('back')}>‹ Day</div>
-    <div class="crumb">${date(e.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
+    <div class="crumb">${date(t.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
     <div class="pager"><div class="nav" ${action('turn',index-1)}>‹</div><div class="t">Turn ${index+1} of ${e.turns.length}</div>
     <div class="nav" ${action('turn',index+1)}>›</div><div class="w">${clock(t.start,true)} · ${duration(t.end-t.start)}</div></div></div>
     <div class="main"><div class="left">
@@ -460,11 +460,17 @@ document.addEventListener('click', event => {
       if (n<0 || n>=entries[open].turns.length) return
       scroll = document.querySelector('.col')?.scrollTop ?? scroll
       index = n
+      const turn = entries[open].turns[n]
+      if (day(turn.start) !== day(selected)) {
+        selected = new Date(turn.start)
+        scroll = 0
+      }
+      if (n >= TURN_LIMIT) moreTurns.add(open)
       showTurn()
       break
     case 'back':
       showDay()
-      document.querySelector('.tr.h').scrollIntoView({block:'nearest'})
+      document.querySelector('.tr.h')?.scrollIntoView({block:'nearest'})
   }
 })
 
