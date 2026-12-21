@@ -29,7 +29,9 @@ test('Summary totals, rankings and chart selections match local calls', async ()
     const range = resolveWindow(preset,entries,now)
     assert.equal(range.from, starts[i], preset)
     const s = summarize(entries,range,readings)
-    const inside = item => item.start>=starts[i] && item.start<=now
+    const end = preset === 'Last month' ? +new Date(2026,11,1) : now+1
+    assert.equal(range.to, end, preset)
+    const inside = item => item.start>=starts[i] && item.start<end
     const included = entries.filter(inside)
     const selected = turns.filter(inside)
     const calls = selected.flatMap(t=>t.calls)

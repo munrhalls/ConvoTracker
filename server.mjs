@@ -40,9 +40,10 @@ export const server = createServer(async (req, res) => {
       return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
     }
     if (req.url === '/entries') {
-      const [codex, claude, claudeReadings] = await Promise.all([readCodex(), readClaude(), readClaudeQuota()])
+      const readFindings = []
+      const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings), readClaudeQuota()])
       const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
-      const snapshot = { entries, claudeReadings, notes: readNotes() }
+      const snapshot = { entries, readFindings, claudeReadings, notes: readNotes() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
     const route = routes.get(req.url)

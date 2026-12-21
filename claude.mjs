@@ -1,6 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
+import { checkUsage, validId, validCount } from './read-evidence.mjs'
+import { isDeepStrictEqual } from 'node:util'
 import { entriesFor, IDLE_GAP } from './usage.mjs'
 
 const root = join(homedir(), '.claude', 'projects')
@@ -10,9 +12,6 @@ function usage(u) {
   const write = u.cache_creation_input_tokens ?? 0
   const fresh = u.input_tokens
   const output = u.output_tokens
-  if (![carried, write, fresh, output].every(n => Number.isSafeInteger(n) && n >= 0)) {
-    throw new Error('Invalid Claude usage')
-  }
   return { carried, write, fresh, output, reasoning: 0, total: carried + write + fresh + output }
 }
 
@@ -22,7 +21,7 @@ function tool({ name, input = {} }) {
 }
 
 // Skip large request snapshots and attachments without decoding their contents.
-function* messages(buffer, id) {
+function* messages(buffer, report) {
   let start = 0, line = 0
   while (start < buffer.length) {
     const end = buffer.indexOf(10, start)
@@ -30,35 +29,43 @@ function* messages(buffer, id) {
     start += bytes.length + 1
     line++
     const head = bytes.subarray(0, 512).toString()
-    if (!/"(?:role|type)"\s*:\s*"(?:user|assistant|ai-title|custom-title|system)"/.test(head)) continue
+    if (!/"(?:role|type)"\s*:\s*"(?:user|assistant|ai-title|custom-title|system)"/.test(head) && !bytes.includes('"usage"')) continue
     let row
     try { row = JSON.parse(bytes) }
     catch {
-      if (end < 0) break
-      console.warn('Skipping unreadable Claude record ' + id + ':' + line)
-      if (head.includes('"type":"user"')) yield { type: 'missing-prompt' }
+      report(line, end < 0 ? 'incomplete-line' : 'invalid-json')
+      yield { type: 'missing-prompt', line }
       continue
     }
-    yield row
+    yield { ...row, line }
   }
 }
 
-function transcript(buffer, id) {
+export function transcript(buffer, id, findings = []) {
   const trace = { id, provider: 'Claude Code' }
   const turns = []
+  function report(line, rule, field) {
+    findings.push({ provider: trace.provider, trace: id, line, rule, field })
+  }
   const calls = new Map()
+  const fragments = new Set()
   let turn, customTitle, previous
   function begin(time, prompt = '') {
     turn = { start: time, end: time, prompt, result: '', calls: [], readings: [] }
     turns.push(turn)
   }
-  for (const r of messages(buffer, id)) {
+  for (const r of messages(buffer, report)) {
     if (r.type === 'ai-title') trace.title = r.aiTitle
     if (r.type === 'custom-title') customTitle = r.customTitle
     if (r.type === 'missing-prompt' || r.subtype === 'turn_duration') turn = null
+    if (r.type !== 'assistant' && r.message?.usage) report(r.line, 'unmatched-usage')
     if (r.type !== 'user' && r.type !== 'assistant') continue
     const time = Date.parse(r.timestamp)
-    if (!Number.isFinite(time)) continue
+    if (!Number.isFinite(time) || !r.message) {
+      report(r.line, !r.message ? 'invalid-record' : 'invalid-time')
+      turn = null
+      continue
+    }
     if (time - previous >= IDLE_GAP) turn = null
     previous = time
     if (r.cwd) trace.project ??= basename(r.cwd)
@@ -87,21 +94,52 @@ function transcript(buffer, id) {
       begin(time, prompt)
       continue
     }
-    if (!m.usage || m.model === '<synthetic>') continue
+    if (m.model === '<synthetic>') continue
+    const flag = (rule,field) => report(r.line,rule,field)
+    if (!checkUsage(m.usage, trace.provider, flag)) continue
+    if (!validId(m.id)) {
+      flag('missing-id')
+      continue
+    }
+    const cost = usage(m.usage)
+    if (!validCount(cost.total)) {
+      flag('invalid-split')
+      continue
+    }
+    if (!cost.total) {
+      flag('zero-usage')
+      continue
+    }
     let call = calls.get(m.id)
-    if (!call) {
-      const cost = usage(m.usage)
-      if (!cost.total) continue
-      if (!turn) begin(time)
+    if (call) {
+      if (!isDeepStrictEqual(call.evidence.usage,m.usage)) {
+        flag('conflicting-id')
+        continue
+      }
+      if (!turn || turn.calls.at(-1) !== call || !validId(r.uuid) || fragments.has(r.uuid)) {
+        flag('duplicate-id')
+        continue
+      }
+      call.evidence.lines.push(r.line)
+    } else {
+      if (!turn) {
+        flag('orphan-usage')
+        begin(time)
+      }
       turn.model = m.model
       turn.effort = r.perTurnEffort ?? r.effort
       call = { id: m.id, time, usage: cost, tools: [], thinking: false, text: '' }
+      call.evidence = { lines: [r.line], usage: m.usage }
       call.thinkingTokens = m.usage.output_tokens_details?.thinking_tokens
       turn.calls.push(call)
       calls.set(m.id, call)
     }
-    if (!turn || turn.calls.at(-1) !== call) continue
+    fragments.add(r.uuid)
     turn.end = Math.max(turn.end, time)
+    if (!Array.isArray(m.content)) {
+      flag('invalid-content')
+      continue
+    }
     for (const b of m.content) {
       if (b.type === 'thinking' || b.type === 'redacted_thinking') call.thinking = true
       if (b.type === 'tool_use') call.tools.push(tool(b))
@@ -112,24 +150,30 @@ function transcript(buffer, id) {
   return { trace, turns }
 }
 
-export async function readClaude() {
+export async function readClaude(findings = [], directory = root) {
   const sessions = []
-  for (const path of await readdir(root, { recursive: true })) {
+  for (const path of await readdir(directory, { recursive: true })) {
     if (!path.endsWith('.jsonl')) continue
-    const session = transcript(await readFile(join(root, path)), basename(path, '.jsonl'))
+    const session = transcript(await readFile(join(directory, path)), basename(path, '.jsonl'), findings)
     if (session.turns.length) sessions.push(session)
   }
   // Derived transcripts can contain copies of earlier sessions' responses.
   sessions.sort((a,b) => a.turns[0].start - b.turns[0].start)
-  const seen = new Set()
+  const seen = new Map()
   const entries = []
   for (const { trace, turns } of sessions) {
     const unique = []
     for (const turn of turns) {
       const original = turn.calls.length
       turn.calls = turn.calls.filter(c => {
-        if (seen.has(c.id)) return false
-        seen.add(c.id)
+        const first = seen.get(c.id)
+        if (first) {
+          const same = isDeepStrictEqual(first.usage,c.evidence.usage)
+          findings.push({ provider: trace.provider, trace: trace.id, line: c.evidence.lines[0],
+            rule: same ? 'copied-id' : 'conflicting-id', firstTrace: first.trace, firstLine: first.line })
+          return false
+        }
+        seen.set(c.id, { trace: trace.id, line: c.evidence.lines[0], usage: c.evidence.usage })
         return true
       })
       if (!turn.calls.length && (original || !turn.prompt)) continue
