@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
-import { checkUsage, validId, validCount } from './read-evidence.mjs'
+import { claudeFields, checkUsage, validId, validCount } from './read-evidence.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor, IDLE_GAP } from './usage.mjs'
 
@@ -17,6 +17,13 @@ function usage(u) {
 
 // Check once per accepted message. Fragments retain their original line numbers.
 function checkComponents(u, flag) {
+  const iteration = Array.isArray(u.iterations) && u.iterations.length === 1 && u.iterations[0]
+  if (iteration?.type === 'message' && claudeFields.every(k => validCount(u[k]) && validCount(iteration[k]))) {
+    for (const k of claudeFields) {
+      if (u[k] !== iteration[k]) flag('iteration-component-mismatch',k)
+    }
+  }
+
   const writes = u.cache_creation_input_tokens
   if (u.cache_read_input_tokens === undefined) flag('missing-count','cache_read_input_tokens')
   if (writes === undefined) flag('missing-count','cache_creation_input_tokens')

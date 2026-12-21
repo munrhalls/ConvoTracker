@@ -88,3 +88,13 @@ The local `/entries` snapshot includes `accuracy` grouped by provider and trace 
 - `arithmetic` compares accepted totals with raw usage, exclusive sums and rollups. `components` grades each displayed bucket against source fields. Codex fresh input excludes reads and writes. Claude adds them to input. Reasoning and thinking are subsets of output.
 - `Verified` applies only to a supported check. `Partial` indicates insufficient evidence. `Disqualified` indicates a failed check. An individual component can agree while another fails.
 - `coverage` stays partial even with clean history. Trace-wide coverage failures affect all turns. `total` combines coverage and arithmetic. `anatomy` also requires the components. Work and answer remain estimates, so neither top-level claim can currently earn Verified. Token counts do not establish monetary cost.
+
+## Comparing repeated counts
+
+Run `node tests/disqualifying-process/redundancy.test.mjs` to exercise both readers.
+
+For Claude Code, a single complete `message` iteration and its enclosing usage describe the same message. A difference in input, output, cache read or cache creation raises `iteration-component-mismatch` on the first accepted fragment. Inspect both values in Original usage. The affected component and anatomy are Disqualified. The tracker keeps the enclosing counts and grades arithmetic separately. Missing, unfamiliar or multiple iterations supply no comparison. Existing count validation still applies.
+
+For modern Codex, an immediately following `event_msg` of type `token_count` may be a quota update. Its `info.last_token_usage` has no proven link to the response. When both sides have complete input, cached input, output, reasoning and total counts, the call proof shows any differing event values and their line. This diagnostic never changes grades or usage. The tests insert synthetic events into a sanitized trace.
+
+Silence can mean equal counts or no eligible comparison. A shared error can survive both checks. A final call missing before the first scan can still go undetected.
