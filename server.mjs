@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { readCodex } from './codex.mjs'
 import { readClaude } from './claude.mjs'
 import { readClaudeQuota } from './claude-quota.mjs'
+import { checkObservedCalls } from './observed-calls.mjs'
 import { readNotes, saveNote } from './notes.mjs'
 
 // Read the UI on request so a refresh picks up local edits. Only these files
@@ -12,6 +13,22 @@ for (const name of ['01-day', '02-turn', '03-summary']) {
   routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
 }
 for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs']) routes.set('/' + path, ['text/javascript', path])
+
+let pendingScan
+async function scan() {
+  const readFindings = []
+  const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings), readClaudeQuota()])
+  const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
+  let coverage
+  try {
+    coverage = checkObservedCalls(entries, readFindings)
+  } catch (error) {
+    console.error('Call history unavailable', error.code ?? error.name)
+    coverage = { unavailable: true }
+    readFindings.push({ rule: 'call-history-unavailable' })
+  }
+  return { entries, readFindings, coverage, claudeReadings }
+}
 
 const host = '127.0.0.1'
 const port = 4317
@@ -40,10 +57,9 @@ export const server = createServer(async (req, res) => {
       return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
     }
     if (req.url === '/entries') {
-      const readFindings = []
-      const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings), readClaudeQuota()])
-      const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
-      const snapshot = { entries, readFindings, claudeReadings, notes: readNotes() }
+      // Concurrent reloads must compare the same scan, never a stale result.
+      pendingScan ??= scan().finally(() => { pendingScan = undefined })
+      const snapshot = { ...await pendingScan, notes: readNotes() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
     const route = routes.get(req.url)
