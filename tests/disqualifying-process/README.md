@@ -36,3 +36,45 @@ For each matched modern record, the reader accumulates accepted calls in two sco
 The local `/entries` response keeps both counter snapshots in `call.evidence.turn` and `call.evidence.thread`. A disagreement in `readFindings` names the scope, field, physical line, calculated value and reported value. A mismatch can reflect an earlier missing record. Missing or invalid counters and unfamiliar token fields have separate findings. An absent optional source count is flagged even if its display default of zero agrees with the counters.
 
 These counters share a source with the calls. Consistent errors in both can escape detection. Legacy quota events keep their weaker total-only comparison and legacy finding. This check issues no verification grade.
+
+## Claude component checks
+
+The reader checks the first accepted usage per message and keeps all matching fragment lines. The one-hour and five-minute cache counts must sum to cache creation when both are present. A partial sum can still prove an excess. All 9,792 distinct calls in a local sample had both fields and matched. This supports the rule for the observed schema only. Missing cache counts or details raise `missing-count`. A default zero is not evidence of zero.
+
+Thinking is part of output. An excess raises `invalid-split` and stays in raw evidence only. Missing thinking raises `missing-count`. Neither case changes reported output or proves an answer count. Even measured thinking leaves an inferred split between tool use and answers. These checks cover message usage, without assuming that iterations are additive or issuing grades.
+
+## Independent fixture comparison
+
+One-time replay with ccusage 20.1.4 on Node 22.23.2. CI checks the [frozen Claude differences](reference.test.mjs) without installing a CLI. Run from the repository root in Bash to refresh the comparison. Each offline process sees a temporary home populated only with sanitized fixtures.
+
+```bash
+set -eu
+d=$(mktemp -d)
+npm install --prefix "$d/cli" --ignore-scripts --no-audit --no-fund ccusage@20.1.4
+f=tests/disqualifying-process/fixtures
+mkdir -p "$d/.claude/projects/sample" "$d/.codex/sessions/2020/01/01" "$d/unique/.claude/projects/sample"
+cp "$f"/claude/{stream,fork}.jsonl "$d/.claude/projects/sample/"
+head -2 "$f/claude/stream.jsonl" > "$d/unique/.claude/projects/sample/stream.jsonl"
+for name in single tools; do
+  cp "$f/$name.jsonl" "$d/.codex/sessions/2020/01/01/rollout-$name.jsonl"
+done
+cd "$d"
+replay_usage() {
+  env -i HOME="$1" PATH="$PATH" "$d/cli/node_modules/.bin/ccusage" "$2" daily --offline --timezone UTC --json
+}
+replay_usage "$d/unique" claude
+replay_usage "$d" claude
+replay_usage "$d" codex
+```
+
+Claude values below are fresh input, cache creation, cache read, output and total. Differences subtract ConvoTracker from the CLI.
+
+| Sample | CLI | ConvoTracker | Difference |
+| --- | --- | --- | --- |
+| Stream lines 1–2 alone | 2 / 51160 / 9248 / 46961 / 107371 | 2 / 51160 / 9248 / 46961 / 107371 | 0 / 0 / 0 / 0 / 0 |
+| Jan 1 stream | 4 / 102320 / 18496 / 93922 / 214742 | 2 / 51160 / 9248 / 46961 / 107371 | +2 / +51160 / +9248 / +46961 / +107371 |
+| Jan 2 fork | 6 / 51371 / 227067 / 54557 / 333001 | 4 / 211 / 217819 / 7596 / 225630 | +2 / +51160 / +9248 / +46961 / +107371 |
+
+The full CLI total is 547743 versus 333001 (+214742). Each excess equals one repeated message. ConvoTracker merges the stream fragments and excludes the copied fork history by message ID. The sanitized rows lack request IDs. This difference cannot establish behavior on original logs.
+
+Codex returned an empty daily array for both modern `token_usage_record` files. ConvoTracker reads 13484 and 272312 respectively. A separate ten-token legacy `event_msg` / `token_count` control in the same directory returned ten. Modern Codex parity remains unresolved. Empty output supplies no comparable measurement. Neither comparison establishes completeness, thinking or answer attribution, or monetary cost.
