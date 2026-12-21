@@ -1,5 +1,5 @@
 // Validate the source before subtraction, defaults or deduplication can hide a bad read.
-const codex = ['input_tokens','output_tokens','cached_input_tokens','cache_write_input_tokens','reasoning_output_tokens','total_tokens']
+export const codexFields = ['total_tokens','input_tokens','output_tokens','cached_input_tokens','cache_write_input_tokens','reasoning_output_tokens']
 const claude = ['input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens']
 const details = {
   output_tokens_details: ['thinking_tokens'],
@@ -34,7 +34,7 @@ export function checkUsage(u, provider, report) {
     }
   }
   const isCodex = provider === 'Codex'
-  inspect(u, isCodex ? codex : claude)
+  inspect(u, isCodex ? codexFields : claude)
   if (ok) {
     for (const k of isCodex ? ['input_tokens','output_tokens','total_tokens'] : ['input_tokens','output_tokens']) {
       if (!Object.hasOwn(u,k)) fail('missing-count', k)
