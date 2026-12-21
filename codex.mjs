@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
-import { checkUsage, validId, validCount } from './read-evidence.mjs'
+import { codexFields, checkUsage, validId, validCount } from './read-evidence.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor } from './usage.mjs'
 
@@ -17,6 +17,40 @@ function usage(u) {
     return null
   }
   return { carried, write, fresh, output, reasoning, total }
+}
+
+// Reconstruct provider fields from the buckets the tracker actually displays.
+function addCall(counts, cost) {
+  counts.input_tokens += cost.fresh + cost.carried + cost.write
+  counts.cached_input_tokens += cost.carried
+  counts.cache_write_input_tokens += cost.write
+  counts.output_tokens += cost.output
+  counts.reasoning_output_tokens += cost.reasoning
+  counts.total_tokens += cost.total
+}
+
+function emptyCounts() {
+  return Object.fromEntries(codexFields.map(field => [field,0]))
+}
+
+function compareCounters(scope, counts, counter, report) {
+  if (counter === undefined) return report('missing-counter', undefined, { scope })
+  if (!counter || typeof counter !== 'object' || Array.isArray(counter)) {
+    return report('invalid-counter', undefined, { scope })
+  }
+  for (const field of codexFields) {
+    const reported = counter[field]
+    const calculated = counts[field]
+    if (reported === undefined) report('missing-counter', field, { scope })
+    else if (!validCount(reported)) report('invalid-counter', field, { scope })
+    else if (reported !== calculated) {
+      const kind = field === 'total_tokens' ? 'total' : 'component'
+      report(scope+'-'+kind+'-mismatch', field, { scope, calculated, reported })
+    }
+  }
+  for (const field of Object.keys(counter)) {
+    if (/token/i.test(field) && !codexFields.includes(field)) report('unknown-token-field', field, { scope })
+  }
 }
 
 function tool(p) {
@@ -39,19 +73,28 @@ export function parseCodex(source, findings = [], file) {
   let turn, tools, thinking, lastTotal = 0
   // Modern logs also emit token_count for quota updates with no new call.
   const hasRecords = /"type"\s*:\s*"token_usage_record"/.test(source)
-  let line, counted = 0
-  function report(rule, field) {
-    findings.push({ provider: trace.provider, trace: trace.id, file, line, rule, field })
+  const threadCounts = emptyCounts()
+  let line, turnCounts
+  function report(rule, field, details) {
+    findings.push({ provider: trace.provider, trace: trace.id, file, line, rule, field, ...details })
   }
-  function call(u, time, responseId) {
+  function call(u, time, record) {
     if (!checkUsage(u, trace.provider, report)) return
     if (!Number.isFinite(time)) return report('invalid-time')
     const cost = usage(u)
     if (!cost) return report('invalid-split')
-    if (responseId) seen.set(responseId, u)
-    counted += cost.total
+    const responseId = record?.response_id
+    if (record) {
+      seen.set(responseId, u)
+      for (const field of codexFields) {
+        if (!Object.hasOwn(u,field)) report('missing-count',field)
+      }
+      addCall(turnCounts, cost)
+    }
+    addCall(threadCounts, cost)
     turn.calls.push({ time, tools, thinking: thinking || cost.reasoning > 0, usage: cost,
-      evidence: { line, responseId, usage: u } })
+      evidence: { line, responseId, usage: u,
+        turn: record?.turn_token_usage, thread: record?.thread_token_usage } })
     tools = []
     thinking = false
   }
@@ -84,6 +127,7 @@ export function parseCodex(source, findings = [], file) {
         continue
       }
       turn = { id: p.turn_id, start: time, end: time, prompt: '', result: '', calls: [], readings: [] }
+      turnCounts = emptyCounts()
       turns.push(turn)
       tools = []
       thinking = false
@@ -96,11 +140,9 @@ export function parseCodex(source, findings = [], file) {
       if (!validId(p.response_id)) report('missing-id')
       else if (seen.has(p.response_id)) {
         report(isDeepStrictEqual(seen.get(p.response_id),p.usage) ? 'duplicate-id' : 'conflicting-id')
-      } else call(p.usage, time, p.response_id)
-      const total = p.thread_token_usage?.total_tokens
-      if (total == null) report('missing-counter')
-      else if (!validCount(total)) report('invalid-counter')
-      else if (counted !== total) report('thread-total-mismatch')
+      } else call(p.usage, time, p)
+      compareCounters('thread', threadCounts, p.thread_token_usage, report)
+      compareCounters('turn', turnCounts, p.turn_token_usage, report)
       if (Number.isFinite(time)) turn.end = time
       continue
     }
@@ -136,7 +178,7 @@ export function parseCodex(source, findings = [], file) {
           else if (total > lastTotal) {
             report('legacy-counter')
             call(p.info.last_token_usage, time)
-            if (counted !== total) report('thread-total-mismatch')
+            if (threadCounts.total_tokens !== total) report('thread-total-mismatch')
           }
         }
         if (validCount(total)) lastTotal = total
