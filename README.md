@@ -4,7 +4,7 @@ ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show 
 
 ## Run locally
 
-From this directory with Node 22.23 or later, run `node server.mjs` and open [ConvoTracker](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. Stop the server with Ctrl+C.
+From this directory with Node 22.23 or later, run `node server.mjs` and open [ConvoTracker](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
 
 **If Summary does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
 

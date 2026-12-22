@@ -20,7 +20,9 @@ routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
 routes.set('/evidence', ['text/html','design/evidence/01-evidence.html',/<main[\s\S]*<\/main>/])
 for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs']) routes.set('/' + path, ['text/javascript', path])
 
+// Concurrent reloads must compare the same scan, never a stale result.
 let pendingScan
+const currentScan = () => pendingScan ??= scan().finally(() => { pendingScan = undefined })
 async function scan() {
   const readFindings = []
   const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings), readClaudeQuota()])
@@ -63,9 +65,7 @@ export const server = createServer(async (req, res) => {
       return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
     }
     if (req.url === '/entries') {
-      // Concurrent reloads must compare the same scan, never a stale result.
-      pendingScan ??= scan().finally(() => { pendingScan = undefined })
-      const snapshot = { ...await pendingScan, notes: readNotes() }
+      const snapshot = { ...await currentScan(), notes: readNotes() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
     if (req.url === '/how-it-works') {
@@ -87,4 +87,6 @@ export const server = createServer(async (req, res) => {
 })
 if (import.meta.main) server.listen(port, host, () => {
   console.log('ConvoTracker  http://' + host + ':' + server.address().port)
+  // Read every log now, so the first page only waits for what changed since.
+  currentScan().catch(error => console.error(error.message))
 })

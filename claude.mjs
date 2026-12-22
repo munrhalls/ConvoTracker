@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { claudeFields, checkUsage, validId, validCount } from './read-evidence.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor, IDLE_GAP } from './usage.mjs'
+import { parsed } from './file-cache.mjs'
 
 const root = join(homedir(), '.claude', 'projects')
 
@@ -185,8 +186,10 @@ export async function readClaude(findings = [], directory = root) {
   const sessions = []
   for (const path of await readdir(directory, { recursive: true })) {
     if (!path.endsWith('.jsonl')) continue
-    const session = transcript(await readFile(join(directory, path)), basename(path, '.jsonl'), findings)
-    if (session.turns.length) sessions.push(session)
+    const file = join(directory, path)
+    const log = await parsed(file, async found => transcript(await readFile(file), basename(path, '.jsonl'), found))
+    findings.push(...log.findings)
+    if (log.value.turns.length) sessions.push(log.value)
   }
   // Derived transcripts can contain copies of earlier sessions' responses.
   sessions.sort((a,b) => a.turns[0].start - b.turns[0].start)
@@ -194,7 +197,9 @@ export async function readClaude(findings = [], directory = root) {
   const entries = []
   for (const { trace, turns } of sessions) {
     const unique = []
-    for (const turn of turns) {
+    for (const read of turns) {
+      // The next scan reuses what was read, so merge into a copy.
+      const turn = { ...read }
       const original = turn.calls.length
       turn.calls = turn.calls.filter(c => {
         const first = seen.get(c.id)
@@ -210,7 +215,7 @@ export async function readClaude(findings = [], directory = root) {
       if (!turn.calls.length && (original || !turn.prompt)) continue
       const last = turn.calls.at(-1)
       if (last && !last.tools.length) turn.result = last.text
-      for (const call of turn.calls) delete call.text
+      turn.calls = turn.calls.map(({ text, ...call }) => call)
       unique.push(turn)
     }
     entries.push(...entriesFor(trace, unique))
