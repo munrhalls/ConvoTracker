@@ -22,7 +22,8 @@ export const BAR_STYLE = `
 .appbar a{padding:6px 16px;font-size:13px;color:#5c5f66;text-decoration:none}
 .appbar a[aria-current]{background:#1a1a1a;color:#fff}
 .appbar a:focus-visible{outline-offset:-3px}
-#tabs a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#185f50;text-underline-offset:3px}
+#tabs span a{margin:0;font:inherit;color:inherit;text-decoration:none}
+#tabs>a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#185f50;text-underline-offset:3px}
 @media (max-width:1199.98px){main.wide{display:none!important}}
 @media (min-width:1200px){main.narrow{display:none!important}}`
 
@@ -38,6 +39,7 @@ export async function howItWorks() {
   const narrow = part(files[0], /<main>([\s\S]*)<\/main>/).replace(/(id="|href="#)f-/g, '$1n-f-')
   const wide = part(files[1], /<main>([\s\S]*)<\/main>/)
   const head = part(files[1], /<\/style>([\s\S]*?)<main>/)
+    .replace('<span>Claude</span>', '<span><a href="/how-it-works/claude">Claude</a></span>')
     .replace('</nav>', '<a href="/#evidence">How do we know?</a></nav>')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · how it works</title>
 <style>${css}${BAR_STYLE}</style><script type="module" src="/how-wedges.mjs"></script></head><body>

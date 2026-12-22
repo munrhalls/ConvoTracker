@@ -12,9 +12,9 @@ Choose a day, click the entry's metadata line to expand it, then click a turn. U
 
 Open **Summary** for All time. Choose a preset or click a chart bar to narrow the window. Each ranking shows three rows initially. **Show more** expands that column. Click a ranked turn to inspect it. Trace rows and the date fields are read-only.
 
-Choose **Calculation Accuracy Test** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. **See the proof** on About opens **How do we know?**, which explains step by step why the Codex numbers are right. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
+Choose **Calculation Accuracy Test** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. **Claude Code proof** and **Codex proof** on About open **How do we know?**, which explains step by step why the numbers are right and what they miss. Claude Code makes background calls without leaving token counts, so its totals can be too low. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
 
-Open **How it works**, before About, to see one real Codex trace and where each token count comes from. It is laid out for windows 960px and wider.
+Open **How it works**, before About, to see one real trace and where each token count comes from. Its tabs switch between Codex and Claude. It is laid out for windows 960px and wider.
 
 On a Day card, choose **Open conversation anatomy** to open that conversation's own page: its turns, the AI calls in a turn, the token parts of a call, and how accumulated context grows. It covers the whole conversation, even when a card shows only the part after midnight. If the link gives an empty page, restart the server once.
 

@@ -7,6 +7,7 @@ import { readClaudeQuota } from './claude-quota.mjs'
 import { checkObservedCalls } from './observed-calls.mjs'
 import { readNotes, saveNote } from './notes.mjs'
 import { howItWorks } from './how-it-works.mjs'
+import { evidenceClaude, howItWorksClaude } from './claude-pages.mjs'
 import { conversationShell } from './conversation-shell.mjs'
 
 // Read the UI on request so a refresh picks up local edits. Only these files
@@ -68,9 +69,8 @@ export const server = createServer(async (req, res) => {
       const snapshot = { ...await currentScan(), notes: readNotes() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
-    if (req.url === '/how-it-works') {
-      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await howItWorks())
-    }
+    const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence/claude':evidenceClaude }[req.url]
+    if (page) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await page())
     if (/^\/conversations\/[^/?]+\/\d+$/.test(req.url)) {
       return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await conversationShell())
     }

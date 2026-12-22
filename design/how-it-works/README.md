@@ -141,7 +141,7 @@ The drawing does not decide these. Each has a **default so the build can start**
 | Fixed example, or the user's own trace? | Fixed example, as `../about/` does. Several texts only fit this trace (turn 4 selected, turn 3 vs 4 "14×", "did not happen between the turns"). |
 | Where the page sits in the app's navigation | Owner, 2026-12-22: a "How it works" tab before About. |
 | Link to the evidence page | "How do we know?" next to the page title, opening `../evidence/` (`data-action="evidence"`). Not in the drawing. |
-| Claude tab content | Not designed. Show the tab inactive; no click action. |
+| Claude tab content | Built 2026-12-22: `claude-pages.mjs` draws `/how-it-works/claude` from `claude-example.json` with these styles. One markup for all widths; under 1200px its columns stack. |
 | "Conversation" means one activity burst split by a 15-minute gap (`../desktop/README.md`); the page calls the trace's conversation by that name. | Same thing for this example (one burst). |
 | Credits bar vs the "tokens only, never money" rule | Keep: credits are not money, and it is marked as an estimate. |
 
