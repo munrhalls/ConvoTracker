@@ -1,6 +1,6 @@
 # ConvoTracker: HOW IT WORKS page design
 
-**This file and `01-how-it-works.html` are the design for the How It Works page.** The owner approved the drawing on 2026-12-22. It is not built yet.
+**This file and `01-how-it-works.html` are the design for the How It Works page.** The owner approved the drawing on 2026-12-22. Built 2026-12-22: `how-it-works.mjs` serves the four width files as `/how-it-works`, so edits to them change the app.
 
 Page brief (owner): show one real trace and how the app reads it, from the whole trace, to its turns, to one turn's parts. Token counts link back to the trace fields they come from, and the page marks which numbers the trace reports and which the app estimates.
 
@@ -100,6 +100,12 @@ Decided 2026-12-22. "Reported / estimated" did not cover the page: most numbers 
 - The trace also holds running turn and conversation counters. The app does not show them: it sums the AI calls and checks against them, so those totals are "worked out".
 - The wedges start at the selected box and run past the caption (`u` in the wedge script).
 
+### Links from counts to trace fields
+
+- The captions name the fields, spelled as record → `usage.` field. Each name is a link (`<a href="#f-…">`) to its row in part 3, "Lands in: the AI call's token parts". Six targets: `f-input`, `f-cached`, `f-write`, `f-output`, `f-reasoning`, `f-total`. The row you land on is highlighted (`:target`). No script.
+- Numbers themselves and the boxes around them are not links. A worked-out number has no single field, so its caption links the fields it is added or subtracted from.
+- The Back button must return the reader to where they clicked. Let this page scroll as a whole: no inner scrolling box like the Day screen's `.col`. **Not tested: check it in the build.**
+
 ## Drawing rules
 
 - **Anatomy bars:** width follows tokens. Minimum widths: turn 200px, Cache write 250px, Output 330px. The page says small parts are widened.
@@ -132,9 +138,8 @@ The drawing does not decide these. Each has a **default so the build can start**
 
 | Question | Default |
 |---|---|
-| The brief wants each token count to link to its trace fields. The page shows the field-to-meaning map (part 3) but no per-count links. | Build as drawn. No links until designed. |
 | Fixed example, or the user's own trace? | Fixed example, as `../about/` does. Several texts only fit this trace (turn 4 selected, turn 3 vs 4 "14×", "did not happen between the turns"). |
-| Where the page sits in the app's navigation | A "How it works" tab after About (`tabs()` in `app.mjs`). |
+| Where the page sits in the app's navigation | Owner, 2026-12-22: a "How it works" tab before About. |
 | Link to the evidence page | "How do we know?" next to the page title, opening `../evidence/` (`data-action="evidence"`). Not in the drawing. |
 | Claude tab content | Not designed. Show the tab inactive; no click action. |
 | "Conversation" means one activity burst split by a 15-minute gap (`../desktop/README.md`); the page calls the trace's conversation by that name. | Same thing for this example (one burst). |
@@ -142,6 +147,7 @@ The drawing does not decide these. Each has a **default so the build can start**
 
 ## Done when
 
+- Every field name in a caption jumps to its highlighted row in part 3, and Back returns to the same place.
 - At 960, 1200, 1280 and 1400px the page matches that folder's `how-it-works.html`, with no sideways scroll, also with a 15px scrollbar.
 - Every number equals the tables above.
 - No console CSP errors, and both wedges are drawn.

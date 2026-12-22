@@ -103,6 +103,11 @@ aside .off>div{height:74px;overflow:hidden}
 .wedge{overflow:visible}
 .calc .eq{margin-bottom:0}.calc .eq+.from{margin-bottom:18px}
 .three .from{margin-top:10px;text-align:center;font-weight:700}
+
+/* token counts link back to their field's row in part 3 */
+.from a{color:#1a1a1a;font-family:monospace;font-weight:700;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.it[id]{scroll-margin-top:80px}
+.it:target{background:#fff1a8;box-shadow:0 0 0 4px #1a1a1a;border-radius:8px}
 </style>
 
 <nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude</span></nav>
@@ -252,12 +257,12 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="it"><code><small>custom_tool_call</small>input</code><span class="ar">→</span><p>What it sent, first line only</p></div></div>
 <div class="land">
 <h4>Lands in: the AI call’s token parts</h4>
-<div class="it"><code><small>usage</small>input_tokens</code><span class="ar">→</span><p><i style="background:#2f6db5"></i>All input; minus the next two = New input</p></div>
-<div class="it"><code><small>usage</small>cached_input_tokens</code><span class="ar">→</span><p><i style="background:#c9ced6"></i>Cached context</p></div>
-<div class="it"><code><small>usage</small>cache_write_input_tokens</code><span class="ar">→</span><p><i style="background:#aab3c1"></i>Cache write, always 0</p></div>
-<div class="it"><code><small>usage</small>output_tokens</code><span class="ar">→</span><p><i style="background:#e0891e"></i>Output</p></div>
-<div class="it"><code><small>usage</small>reasoning_output_tokens</code><span class="ar">→</span><p><i style="background:#a8610a"></i>Reasoning, part of Output</p></div>
-<div class="it"><code><small>usage</small>total_tokens</code><span class="ar">→</span><p><i style="background:#1a1a1a"></i>The call’s total; checked against the parts</p></div></div></div></div></div></div>
+<div class="it" id="f-input"><code><small>usage</small>input_tokens</code><span class="ar">→</span><p><i style="background:#2f6db5"></i>All input; minus the next two = New input</p></div>
+<div class="it" id="f-cached"><code><small>usage</small>cached_input_tokens</code><span class="ar">→</span><p><i style="background:#c9ced6"></i>Cached context</p></div>
+<div class="it" id="f-write"><code><small>usage</small>cache_write_input_tokens</code><span class="ar">→</span><p><i style="background:#aab3c1"></i>Cache write, always 0</p></div>
+<div class="it" id="f-output"><code><small>usage</small>output_tokens</code><span class="ar">→</span><p><i style="background:#e0891e"></i>Output</p></div>
+<div class="it" id="f-reasoning"><code><small>usage</small>reasoning_output_tokens</code><span class="ar">→</span><p><i style="background:#a8610a"></i>Reasoning, part of Output</p></div>
+<div class="it" id="f-total"><code><small>usage</small>total_tokens</code><span class="ar">→</span><p><i style="background:#1a1a1a"></i>The call’s total; checked against the parts</p></div></div></div></div></div></div>
 <svg class="brace" width="2440" height="190" viewBox="0 0 2440 190"><path d="M8 8C8 70.0 146.4 88.0 390.40000000000003 88.0H1070.0C1160.0 88.0 1214.0 112.0 1220.0 172.0C1226.0 112.0 1280.0 88.0 1370.0 88.0H2049.6C2293.6 88.0 2432 70.0 2432 8" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-linecap="round"/></svg>
 <div class="head">
 <h2>2. Conversation anatomy</h2></div>
@@ -273,7 +278,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="seg sel" style="flex:327831 1 0;min-width:200px;"><b>Conversation turn 4</b><span>327,831 · 32.3%</span></div>
 <div class="seg " style="flex:255148 1 0;min-width:200px;"><b>Conversation turn 5</b><span>255,148 · 25.1%</span></div>
 <div class="seg " style="flex:91005 1 0;min-width:200px;"><b>Conversation turn 6</b><span>91,005 · 9.0%</span></div>
-<div class="seg " style="flex:94130 1 0;min-width:200px;"><b>Conversation turn 7</b><span>94,130 · 9.3%</span></div></div><p class="from">Turn totals: worked out.</p></div><svg class="wedge" data-from=".seg.sel" data-fill="#d9ebe4" data-line="#1f7a5c"></svg>
+<div class="seg " style="flex:94130 1 0;min-width:200px;"><b>Conversation turn 7</b><span>94,130 · 9.3%</span></div></div><p class="from">Turns: worked out from <a href="#f-total">total_tokens</a>.</p></div><svg class="wedge" data-from=".seg.sel" data-fill="#d9ebe4" data-line="#1f7a5c"></svg>
 <div class="lvl">
 <div class="name" style="background:#1f7a5c">Conversation turn 4<small>327,831 tokens · 12 AI calls</small></div>
 <div class="bar_h">
@@ -288,7 +293,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="seg call" style="flex:26892 1 0;min-width:0px;"><b>AI call 9</b><span>26,892<br>2.6%<br>Tool call: sleep</span></div>
 <div class="seg call" style="flex:27083 1 0;min-width:0px;"><b>AI call 10</b><span>27,083<br>2.7%<br>Tool call: exec</span></div>
 <div class="seg call" style="flex:30826 1 0;min-width:0px;"><b>AI call 11</b><span>30,826<br>3.0%<br>Tool call: exec</span></div>
-<div class="seg call pick" style="flex:39383 1 0;min-width:0px;"><b>AI call 12</b><span>39,383<br>3.9%<br>No tool call</span></div></div><p class="from">AI call totals: from the trace (total_tokens).</p></div><svg class="wedge" data-from=".seg.pick" data-fill="#f6ddd2" data-line="#c4572b"></svg>
+<div class="seg call pick" style="flex:39383 1 0;min-width:0px;"><b>AI call 12</b><span>39,383<br>3.9%<br>No tool call</span></div></div><p class="from">AI call totals: from the trace, token_usage_record → <a href="#f-total">usage.total_tokens</a>.</p></div><svg class="wedge" data-from=".seg.pick" data-fill="#f6ddd2" data-line="#c4572b"></svg>
 <div class="lvl">
 <div class="name" style="background:#c4572b">AI call 12<small>39,383 tokens · 3.9% of conversation</small></div>
 <div class="bar_h">
@@ -296,7 +301,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="seg " style="flex:1 1 0;min-width:250px;background:#aab3c1"><b>Cache write</b><span>0 · 0.0% of this call</span></div>
 <div class="seg " style="flex:7590 1 0;min-width:0px;background:#2f6db5;color:#fff"><b>New input</b><span>7,590 · 19.3% of this call</span></div>
 <div class="seg " style="flex:1013 1 0;min-width:330px;background:#e0891e"><b>Output</b><span>1,013 · 2.6% of this call</span>
-<div class="reason">Reasoning (part of output)<br>42 tokens</div></div></div><p class="from">From the trace; New input = input − cached − write; Codex logs write 0.</p></div><p class="intro wide">Box widths follow tokens. Very small parts are widened so they can be read.</p><svg class="brace" width="2200" height="190" viewBox="0 0 2200 190"><path d="M8 8C8 70.0 132.0 88.0 352.0 88.0H950.0C1040.0 88.0 1094.0 112.0 1100.0 172.0C1106.0 112.0 1160.0 88.0 1250.0 88.0H1848.0C2068.0 88.0 2192 70.0 2192 8" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-linecap="round"/></svg>
+<div class="reason">Reasoning (part of output)<br>42 tokens</div></div></div><p class="from">From the trace, record token_usage_record → usage:<br>Cached context = <a href="#f-cached">cached_input_tokens</a> · Cache write = <a href="#f-write">cache_write_input_tokens</a> (Codex logs 0)<br>Output = <a href="#f-output">output_tokens</a> · Reasoning = <a href="#f-reasoning">reasoning_output_tokens</a><br>New input, worked out = <a href="#f-input">input_tokens</a> − <a href="#f-cached">cached_input_tokens</a> − <a href="#f-write">cache_write_input_tokens</a></p></div><p class="intro wide">Box widths follow tokens. Very small parts are widened so they can be read.</p><svg class="brace" width="2200" height="190" viewBox="0 0 2200 190"><path d="M8 8C8 70.0 132.0 88.0 352.0 88.0H950.0C1040.0 88.0 1094.0 112.0 1100.0 172.0C1106.0 112.0 1160.0 88.0 1250.0 88.0H1848.0C2068.0 88.0 2192 70.0 2192 8" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-linecap="round"/></svg>
 <div class="calc">
 <h3>How the total is calculated</h3>
 <div class="eq">
@@ -305,7 +310,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="term " style="background:#aab3c1"><small>Cache write</small><b>0</b></div><span class="op">+</span>
 <div class="term " style="background:#2f6db5;color:#fff"><small>New input</small><b>7,590</b></div><span class="op">+</span>
 <div class="term " style="background:#e0891e"><small>Output</small><b>1,013</b></div></div><span class="op">=</span>
-<div class="res" style="background:#c4572b"><span>AI call 12</span><b>39,383</b></div></div><p class="from">Parts: from the trace, except New input, which is worked out. The result matches the trace’s total_tokens.</p>
+<div class="res" style="background:#c4572b"><span>AI call 12</span><b>39,383</b></div></div><p class="from">Parts: from the trace, except New input, which is worked out. The result matches the trace’s <a href="#f-total">total_tokens</a>.</p>
 <div class="eq">
 <div class="terms">
 <div class="term call" style=""><small>AI call 1</small><b>22,963</b></div><span class="op">+</span>
@@ -313,7 +318,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="term call" style=""><small>AI call 3</small><b>25,111</b></div><span class="op">+</span>
 <div class="term call" style=""><small>… calls 4–11</small><b>216,167</b></div><span class="op">+</span>
 <div class="term call" style=""><small>AI call 12</small><b>39,383</b></div></div><span class="op">=</span>
-<div class="res" style="background:#1f7a5c"><span>Conversation turn 4</span><b>327,831</b></div></div><p class="from">AI call totals: from the trace. “Calls 4–11” and the turn total: worked out.</p>
+<div class="res" style="background:#1f7a5c"><span>Conversation turn 4</span><b>327,831</b></div></div><p class="from">AI call totals: from the trace (<a href="#f-total">total_tokens</a>). “Calls 4–11” and the turn total: worked out.</p>
 <div class="terms all">
 <div class="term " style=""><small>Turn 1</small><b>127,899</b></div><span class="op">+</span>
 <div class="term " style=""><small>Turn 2</small><b>96,619</b></div><span class="op">+</span>
@@ -323,11 +328,11 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="term " style=""><small>Turn 6</small><b>91,005</b></div><span class="op">+</span>
 <div class="term " style=""><small>Turn 7</small><b>94,130</b></div></div>
 <div class="op down_eq">=</div>
-<div class="total"><span>Total conversation cost</span><b>1,015,461 tokens</b></div><p class="from">Turn totals and the conversation total: worked out.</p></div></div></div>
+<div class="total"><span>Total conversation cost</span><b>1,015,461 tokens</b></div><p class="from">Turn totals and the conversation total: worked out from <a href="#f-total">total_tokens</a>.</p></div></div></div>
 <svg class="brace" width="2440" height="190" viewBox="0 0 2440 190"><path d="M8 8C8 70.0 146.4 88.0 390.40000000000003 88.0H1070.0C1160.0 88.0 1214.0 112.0 1220.0 172.0C1226.0 112.0 1280.0 88.0 1370.0 88.0H2049.6C2293.6 88.0 2432 70.0 2432 8" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-linecap="round"/></svg>
 <div class="head">
 <h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>970,882 of 1,015,461 tokens (95.6%)</b> are accumulated context.</p>
-<div class="leg"><span><i style="background:#1a1a1a"></i>Accumulated context (cached)</span><span><i style="background:#8d6bc8"></i>Cache write</span><span><i style="background:#2f6db5"></i>New input</span><span><i style="background:#e0891e"></i>Output</span></div><p class="from" style="text-align:center;margin:0 0 18px">Every number in the rows below is worked out from each turn’s AI calls.</p></div>
+<div class="leg"><span><i style="background:#1a1a1a"></i>Accumulated context (cached)</span><span><i style="background:#8d6bc8"></i>Cache write</span><span><i style="background:#2f6db5"></i>New input</span><span><i style="background:#e0891e"></i>Output</span></div><p class="from" style="text-align:center;margin:0 0 18px">Every token count in this part is worked out by adding up AI calls:<br><a href="#f-cached">cached_input_tokens</a> · <a href="#f-write">cache_write_input_tokens</a> · <a href="#f-input">input_tokens</a> · <a href="#f-output">output_tokens</a> · <a href="#f-total">total_tokens</a></p></div>
 <div class="sec" id="growth">
 <div class="side">Growth trends of cost</div>
 <div>
@@ -415,7 +420,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div>
 <h4>Expensive: the cache is gone</h4><strong>20×</strong><p>After a long enough break, the same context can be counted as new input again. This did not happen between the turns of this conversation.</p><p class="from">20×: from OpenAI’s rate card.</p></div>
 <div>
-<h4>It grows with: size × AI calls</h4><strong>14×</strong><p>Turn 3 had 1 AI call: 21,562 cached tokens. Turn 4 had 12 calls on a context of similar size: 309,632.</p><p class="from">Worked out.</p></div></div>
+<h4>It grows with: size × AI calls</h4><strong>14×</strong><p>Turn 3 had 1 AI call: 21,562 cached tokens. Turn 4 had 12 calls on a context of similar size: 309,632.</p><p class="from">Worked out from <a href="#f-cached">cached_input_tokens</a>.</p></div></div>
 <div class="weigh">
 <div class="sh">
 <h5>Counted in tokens (worked out from the trace)</h5>
