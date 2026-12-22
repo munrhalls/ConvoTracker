@@ -98,11 +98,16 @@ test('Codex stale and duplicate events cannot certify a match or replace the imm
   assert.equal(incomplete.adjacent,undefined)
 })
 
-test('Claude zero message with nonzero iteration stays rejected', () => {
+// Real logs hold such records. The next call re-reads exactly what the iteration says.
+test('Claude zero message uses the counts of its only iteration', () => {
   const list = rows('claude/stream').slice(0,2), findings = []
-  const u = list[1].message.usage
+  const u = list[1].message.usage, real = u.input_tokens+u.output_tokens+u.cache_read_input_tokens+u.cache_creation_input_tokens
   u.input_tokens = u.output_tokens = u.cache_read_input_tokens = u.cache_creation_input_tokens = 0
   const {turns} = transcript(Buffer.from(encode(list)),'stream',findings)
-  assert.deepEqual(findings.map(f=>f.rule),['zero-usage'])
-  assert.equal(turns.flatMap(t=>t.calls).length,0)
+  assert.deepEqual(findings.map(f=>f.rule),['usage-from-iteration'])
+  assert.equal(turns.flatMap(t=>t.calls)[0].usage.total,real)
+  u.iterations.push({...u.iterations[0]})
+  const two = []
+  assert.equal(transcript(Buffer.from(encode(list)),'stream',two).turns.flatMap(t=>t.calls).length,0)
+  assert.deepEqual(two.map(f=>f.rule),['zero-usage'])
 })

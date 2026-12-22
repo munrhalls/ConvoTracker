@@ -92,7 +92,7 @@ const counterComponents = {
 function readIssue(r,finding) {
   const {rule,field,line,scope} = finding
   const incomplete = ['legacy-counter','missing-counter','missing-count','incomplete-line',
-    'call-history-unavailable','copied-id'].includes(rule)
+    'call-history-unavailable','copied-id','usage-from-iteration'].includes(rule)
   const grade = incomplete ? partial : fail
   r.issues.push({rule,field,line,scope,grade})
   if (rule.endsWith('-component-mismatch') && Object.hasOwn(counterComponents,field)) {

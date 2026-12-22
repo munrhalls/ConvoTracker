@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backgroundUse, transcript } from '../../claude.mjs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { backgroundUse, readClaude, transcript } from '../../claude.mjs'
 import { background } from '../../conversation.mjs'
 import { entriesFor } from '../../usage.mjs'
 
@@ -10,15 +13,26 @@ const ask = { type:'user', promptSource:'typed', timestamp:at(0), message:{ role
 const answer = (id,s) => ({ type:'assistant', uuid:'u'+id, timestamp:at(s), message:{ id, model:'m-1', usage, content:[{type:'text',text:'ok'}] } })
 const count = (input,read,write,output) => ({ inputTokens:input, cacheReadInputTokens:read, cacheCreationInputTokens:write, outputTokens:output })
 const closed = modelUsage => ({ type:'cost-state', sessionId:'s', modelUsage })
-const read = (...rows) => transcript(Buffer.from(rows.map(r=>typeof r==='string' ? r : JSON.stringify(r)).join('\n')+'\n'),'s',[])
-const use = (...rows) => read(...rows).trace.background
+const encode = rows => rows.map(r=>typeof r==='string' ? r : JSON.stringify(r)).join('\n')+'\n'
+const read = (...rows) => {
+  const findings = [], log = transcript(Buffer.from(encode(rows)),'s',findings)
+  return { ...log, findings, background: backgroundUse(log.counter,log.turns,findings) }
+}
+const use = (...rows) => read(...rows).background
+async function scan(t,logs) {
+  const directory = await mkdtemp(join(tmpdir(),'convotracker-'))
+  t.after(()=>rm(directory,{recursive:true}))
+  for (const [id,rows] of Object.entries(logs)) await writeFile(join(directory,id+'.jsonl'),encode(rows))
+  const findings = []
+  return { entries: await readClaude(findings,directory), findings }
+}
 const page = b => background({ background:b }).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
 
 test('background use is the counter minus the listed calls, split by model',()=>{
   const b = use(ask,answer('a',1),closed({ 'm-1':count(5,214,10,7), 'helper-20260101':count(30,0,0,2) }))
-  assert.deepEqual(b,{ status:'known', counted:268, listed:120, helper:32, total:148, usage:{ fresh:31, carried:114, write:0, output:3 } })
+  assert.deepEqual(b,{ status:'known', counted:268, listed:120, earlier:0, helper:32, total:148, usage:{ fresh:31, carried:114, write:0, output:3 } })
   const text = page(b)
-  for (const part of ['+ 148 tokens','not included','268','120','116','32','on its own, without a prompt from you']) assert.ok(text.includes(part),part)
+  for (const part of ['+ 148 tokens','not included','268','120','116','32','in the background']) assert.ok(text.includes(part),part)
 })
 
 test('an exact match is none, not unknown',()=>{
@@ -51,4 +65,21 @@ test('totals never include background use, and other providers show nothing',()=
   assert.equal(entry.usage.total,120)
   assert.equal(background({}),'')
   assert.equal(backgroundUse(undefined,[]).status,'pending')
+})
+
+test('a continued session starts from the earlier counter and never counts it as background',async t=>{
+  const first = answer('a',1), copy = { ...first, requestSessionId:'old' }
+  const old = [ask,first,closed({ 'm-1':count(5,150,10,7) }),{ type:'continued-in', continuedInSessionId:'new' }]
+  const next = [ask,copy,answer('b',2),closed({ 'm-1':count(10,350,20,14) })]
+  const { entries } = await scan(t,{ new:next, old })
+  const [a,b] = ['old','new'].map(id=>entries.find(e=>e.id===id))
+  assert.deepEqual([a,b].map(e=>e.usage.total),[120,120])
+  assert.equal(a.background.total,52)
+  assert.deepEqual([b.background.earlier,b.background.counted,b.background.listed,b.background.total],[172,222,120,102])
+  assert.ok(page(b.background).includes('394'))
+  // Without the earlier log its share is unknown.
+  assert.equal((await scan(t,{ new:next })).entries.at(-1).background.status,'unclear')
+  // Without copied calls the link in the earlier log is enough.
+  const linked = await scan(t,{ old, new:[ask,answer('b',2),closed({ 'm-1':count(10,350,20,14) })] })
+  assert.equal(linked.entries.find(e=>e.id==='new').background.total,102)
 })

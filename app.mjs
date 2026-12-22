@@ -16,7 +16,8 @@ function duration(ms) {
 }
 const tools = t => t.calls.flatMap(c => c.tools)
 const compactions = t => t.calls.filter(c => c.compaction).length
-const label = t => t.prompt || (compactions(t) ? 'Context compaction' : '—')
+const label = t => t.prompt || (t.continued ? 'The turn before, continued after a pause' : compactions(t) ? 'Context compaction' : '—')
+const distinct = list => [...new Set(list.filter(Boolean))].join(', ')
 const title = e => html([e.project,e.title].filter(Boolean).join(' · '))
 const span = e => clock(e.start) + ' – ' + clock(e.end)
 const swatch = (color,width) => width>0 ? `<i style="background:var(--${color});width:${width}%"></i>` : ''
@@ -151,7 +152,7 @@ function turnList(e,turns) {
       <span class="k" title="${html(text)}">${tools(t).length} tool call${tools(t).length===1?'':'s'}${text ? ' · '+html(text) : ''}</span>
       <span class="b" title="${num(u.total)}"><span class="m">${bar(u,max)}</span><span>${short(u.total)}</span></span><span class="dl">${change}</span><span class="d">${duration(t.end-t.start)}</span><span class="c">›</span></div>`
   })
-  return `<div class="turns"><div class="tr th"><span>#</span><span>Your prompt</span><span>AI tool calls</span><span>Tokens used</span><span>Change vs previous</span><span class="d">Duration</span><span></span></div>
+  return `<div class="turns"><div class="tr th"><span>#</span><span>Your prompt</span><span>AI tool calls</span><span>Tokens used</span><span>Change vs previous</span><span class="d" title="From your prompt to the last answer. It includes time spent waiting for you, for example to approve a plan.">Duration</span><span></span></div>
     <div class="rows">${(cut ? rows.slice(0,TURN_LIMIT) : rows).join('')}</div>
     ${cut ? `<div class="mt"><button type="button" ${action('moreTurns',id)}>Show ${turns.length-TURN_LIMIT} more turns</button></div>` : ''}</div>`
 }
@@ -167,7 +168,7 @@ function card(view, max) {
   const {entry:e, turns, usage} = view
   const id = entries.indexOf(e)
   const trace = accuracy.findIndex(r=>r.provider===e.provider && r.id===e.id)
-  const last = turns.at(-1)
+  const models = distinct(turns.map(t=>t.model)), efforts = distinct(turns.map(t=>t.effort))
   const q = quota(turns.flatMap(t => t.readings))
   const peak = Math.max(...turns.map(t => t.usage.total))
   const n = turns.length
@@ -176,7 +177,7 @@ function card(view, max) {
     <div class="l1"><span class="name" title="${title(e)}">${title(e)}</span>
       ${view.start !== e.start ? '<span class="res">continued</span>' : e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
       <span class="span">${span(view)} · ${duration(view.end-view.start)}</span></div>
-    <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
+    <div class="meta"><b>${html(e.provider)}</b>${models ? ' · '+html(models) : ''}${efforts ? ` · effort <b>${html(efforts)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
     <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}${backgroundLine(e)}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
     <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}" ${action('anatomy')}>Open conversation anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
@@ -204,7 +205,7 @@ function showDay() {
   const today = day(selected) === day(Date.now())
   const turns = list.flatMap(e => e.turns)
   const activeTime = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
-  const stats = [[count,'conversations started'],[activeTime,'active AI work'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.length,'conversation turns']]
+  const stats = [[count,'conversations started'],[activeTime,'conversation time'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.filter(t=>!t.continued).length,'conversation turns']]
   const dayMax = Math.max(...list.map(e => e.usage.total))
   const rows = list.map((e,i) => {
     const idle = i ? Math.floor((list[i-1].start-e.end)/60000) : 0
@@ -269,7 +270,7 @@ function showTurn() {
     <div class="nav" ${action('turn',index+1)}>›</div><div class="w">${clock(t.start,true)} · ${duration(t.end-t.start)}</div></div></div>
     <div class="main"><div class="left">
     <section class="pr"><div class="tag">PROMPT <span>${t.prompt?'you · ':''}${clock(t.promptTime ?? t.start,true)}</span></div>
-    <p class="fold">${html(t.prompt || '—')}</p></section>
+    <p class="fold">${html(label(t))}</p></section>
     <section class="wk"><div class="tag">WORK <span>${t.calls.length} model calls · ${tools(t).length} tool calls · ${duration(t.end-t.start)}</span></div>${work(t)}</section>
     <section class="rs"><div class="tag">RESULT <span>as shown in the CLI</span></div><pre class="fold">${t.result?'<i>●</i> '+html(t.result):'—'}</pre></section></div>
     <div class="right"><div class="pan"><h3>Cost of this turn</h3><div class="big">${num(t.usage.total)}<span>tokens</span></div>
@@ -328,7 +329,7 @@ function smCard(name, dates, s, change, single) {
   }
   return `<section class="sm-sc${single ? ' sm-one' : ''}"><div class="sm-sh"><h2>${name}</h2><span>${dates}</span></div>
     <div class="sm-big"><b>${short(s.total)}</b><span>tokens used</span></div>${trendLine}
-    <div class="sm-st"><div><b>${s.count}</b><span>conversations</span></div><div><b>${active}</b><span>active AI work</span></div><div><b>${s.tools}</b><span>AI tool calls</span></div><div><b>${s.turns}</b><span>conversation turns</span></div></div>
+    <div class="sm-st"><div><b>${s.count}</b><span>conversations</span></div><div><b>${active}</b><span>conversation time</span></div><div><b>${s.tools}</b><span>AI tool calls</span></div><div><b>${s.turns}</b><span>conversation turns</span></div></div>
     <div class="sm-qt"><span>Peak weekly quota used</span>${quota}</div>
     <div class="sm-cap">Where the tokens go <i>each % is the share of the line above it</i></div>${lines.join('')}</section>`
 }
@@ -493,8 +494,8 @@ function showAbout() {
 This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}</p>
 ${missingCallList()}
 <div class="arow questions">
-<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
-<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd></dl></section></div>
+<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Background use.</b> Claude Code also calls the AI in the background and logs only a sum per session. Each Claude conversation shows it separately; no total includes it.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
+<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it. Claude Code can also start one itself, for example when a background task ends.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer of each conversation, shorter pauses included.</dd></dl></section></div>
     </main>`)
 }
 

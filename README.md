@@ -18,7 +18,7 @@ Open **How it works**, before About, to see one real trace and where each token 
 
 On a Day card, choose **Open conversation anatomy** to open that conversation's own page: its turns, the AI calls in a turn, the token parts of a call, and how accumulated context grows. It covers the whole conversation, even when a card shows only the part after midnight. If the link gives an empty page, restart the server once.
 
-A Claude card can show **background tokens**. Claude Code also calls the AI on its own, for example for recaps and prompt suggestions, and logs only their sum for the whole session. That sum is Claude Code's own count (`cost-state` in the log) minus the calls listed in the log. It has no times, so no total, turn, day or summary includes it. It is known once the session has closed.
+A Claude card can show **background tokens**. Claude Code also calls the AI on its own, for example for recaps and prompt suggestions, and logs only their sum for the whole session. That sum is Claude Code's own count (`cost-state` in the log) minus the calls listed in the log. It has no times, so no total, turn, day or summary includes it. It is known once the session has closed. A session that continues another one starts from that session's count, so the app subtracts it first.
 
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 

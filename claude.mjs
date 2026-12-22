@@ -61,7 +61,7 @@ function* messages(buffer, report) {
     start += bytes.length + 1
     line++
     const head = bytes.subarray(0, 512).toString()
-    if (!/"(?:role|type)"\s*:\s*"(?:user|assistant|ai-title|custom-title|system|cost-state)"/.test(head) && !bytes.includes('"usage"')) continue
+    if (!/"(?:role|type)"\s*:\s*"(?:user|assistant|ai-title|custom-title|system|cost-state|continued-in)"/.test(head) && !bytes.includes('"usage"')) continue
     let row
     try { row = JSON.parse(bytes) }
     catch {
@@ -75,36 +75,60 @@ function* messages(buffer, report) {
 
 const parts = ['fresh','carried','write','output']
 // A lost or rejected call would look like background use.
-const lossy = /^(?:invalid-|incomplete-|conflicting-id|missing-id|unmatched-usage)/
+const lossy = /^(?:invalid-|incomplete-|conflicting-id|missing-id|unmatched-usage|zero-usage)/
+const plain = model => model.replace(/\[1m\]$/, '').replace(/-\d{8}$/, '')
 
-// Claude Code calls the AI on its own too (recaps, prompt suggestions) and logs no
-// usage for those calls. Its session counter includes them, so the difference is
-// their sum. The counter has no times: never assign the difference to a turn or day.
-export function backgroundUse(counter, turns, problems = []) {
-  if (!counter) return { status: 'pending' }
-  const listed = new Map(), counted = new Map()
-  const add = (map, model, values) => map.set(model, (map.get(model) ?? [0,0,0,0]).map((n,i) => n+values[i]))
-  for (const turn of turns) for (const { usage } of turn.calls) add(listed, turn.model, parts.map(k => usage[k]))
+function perModel(counter) {
+  const models = new Map()
   for (const [model, u] of Object.entries(counter)) {
     const values = [u?.inputTokens, u?.cacheReadInputTokens, u?.cacheCreationInputTokens, u?.outputTokens]
-    if (!values.every(validCount)) return { status: 'unclear' }
-    add(counted, model.replace(/\[1m\]$/, '').replace(/-\d{8}$/, ''), values)
+    if (!values.every(validCount)) return
+    const before = models.get(plain(model)) ?? [0,0,0,0]
+    models.set(plain(model), before.map((n,i) => n+values[i]))
   }
-  const total = map => [...map.values()].flat().reduce((a,b) => a+b, 0)
-  const result = { status: 'known', counted: total(counted), listed: total(listed), helper: 0, usage: { fresh: 0, carried: 0, write: 0, output: 0 } }
-  for (const [model, values] of listed) {
-    const own = counted.get(model.replace(/-\d{8}$/, ''))
-    if (!own || own.some((n,i) => n < values[i])) return { status: 'unclear' }
+  return models
+}
+
+// Claude Code calls the AI on its own too (recaps, shortening a long conversation) and
+// logs no usage for those calls. Its session counter includes them, so the difference is
+// their sum. The counter has no times: never assign the difference to a turn or day.
+// A session that continues another one starts from that session's counter: pass it as
+// `earlier`, or null when it is not known.
+export function backgroundUse(counter, turns, problems = [], earlier = {}) {
+  if (!counter) return { status: 'pending' }
+  const unclear = { status: 'unclear' }
+  const counted = perModel(counter), before = earlier && perModel(earlier)
+  if (!counted || !before || problems.some(p => lossy.test(p.rule))) return unclear
+  const listed = new Map()
+  for (const turn of turns) for (const { usage, copied } of turn.calls) {
+    if (copied) continue
+    const model = plain(turn.model)
+    listed.set(model, (listed.get(model) ?? [0,0,0,0]).map((n,i) => n+usage[parts[i]]))
   }
-  if (problems.some(p => lossy.test(p.rule))) return { status: 'unclear' }
-  const answering = new Set([...listed.keys()].map(m => m.replace(/-\d{8}$/, '')))
-  for (const [model, values] of counted) {
-    parts.forEach((k,i) => { result.usage[k] += values[i] })
-    if (!answering.has(model)) result.helper += values.reduce((a,b) => a+b)
+  const result = { status: 'known', counted: 0, listed: 0, earlier: 0, helper: 0, total: 0, usage: { fresh: 0, carried: 0, write: 0, output: 0 } }
+  const total = values => values.reduce((a,b) => a+b, 0)
+  for (const model of new Set([...counted.keys(), ...before.keys(), ...listed.keys()])) {
+    const [all, old, own] = [counted, before, listed].map(m => m.get(model) ?? [0,0,0,0])
+    const rest = all.map((n,i) => n-old[i]-own[i])
+    if (rest.some(n => n < 0)) return unclear
+    rest.forEach((n,i) => { result.usage[parts[i]] += n })
+    result.counted += total(all)-total(old)
+    result.earlier += total(old)
+    result.listed += total(own)
+    result.total += total(rest)
+    if (!listed.has(model)) result.helper += total(rest)
   }
-  for (const values of listed.values()) parts.forEach((k,i) => { result.usage[k] -= values[i] })
-  result.total = result.counted-result.listed
   return result
+}
+
+// Some records log four zeros while their only iteration holds the real counts: the
+// next call then reads exactly this call's cache read plus write. Use those counts.
+function loggedUsage(u, flag) {
+  const only = Array.isArray(u?.iterations) && u.iterations.length === 1 && u.iterations[0]
+  if (only?.type !== 'message' || !claudeFields.every(k => u[k] === 0 && validCount(only[k]))) return u
+  if (!claudeFields.some(k => only[k])) return u
+  flag('usage-from-iteration')
+  return { ...u, ...Object.fromEntries(claudeFields.map(k => [k,only[k]])) }
 }
 
 export function transcript(buffer, id, findings = []) {
@@ -115,19 +139,28 @@ export function transcript(buffer, id, findings = []) {
   }
   const calls = new Map()
   const fragments = new Set()
-  let turn, customTitle, previous, counter
-  const known = findings.length
+  // `asked` is a `!command`, `paused` the end of a long wait inside a turn.
+  let turn, customTitle, previous, counter, asked, paused, continues
+  const continuedIn = []
   function begin(time, prompt = '') {
     turn = { start: time, end: time, prompt, result: '', calls: [], readings: [] }
     turns.push(turn)
+    asked = paused = null
+  }
+  // The same turn goes on after the pause, in a new conversation.
+  function resume() {
+    if (turn || !paused) return
+    begin(paused)
+    turn.continued = true
   }
   for (const r of messages(buffer, report)) {
     if (r.type === 'ai-title') trace.title = r.aiTitle
     if (r.type === 'custom-title') customTitle = r.customTitle
     if (r.type === 'cost-state') counter = r.modelUsage
+    if (r.type === 'continued-in') continuedIn.push(r.continuedInSessionId)
     // The counter is written when the session closes. A later call makes it old.
     if (r.type === 'assistant') counter = undefined
-    if (r.type === 'missing-prompt' || r.subtype === 'turn_duration') turn = null
+    if (r.type === 'missing-prompt' || r.subtype === 'turn_duration') turn = asked = paused = null
     if (r.type !== 'assistant' && r.message?.usage) report(r.line, 'unmatched-usage')
     if (r.type !== 'user' && r.type !== 'assistant') continue
     const time = Date.parse(r.timestamp)
@@ -136,7 +169,11 @@ export function transcript(buffer, id, findings = []) {
       turn = null
       continue
     }
-    if (time - previous >= IDLE_GAP) turn = null
+    // Fifteen minutes before the first answer is the AI at work. Later, it is a pause.
+    if (time - previous >= IDLE_GAP) {
+      if (turn?.calls.length) paused = time
+      if (turn?.calls.length || r.type !== 'assistant') turn = null
+    }
     previous = time
     if (r.cwd) trace.project ??= basename(r.cwd)
     const m = r.message
@@ -146,15 +183,23 @@ export function transcript(buffer, id, findings = []) {
         if (!turn) begin(time)
         continue
       }
-      if (r.isMeta || r.isCompactSummary || (r.rowSource === 'local' && !r.promptSource)) continue
+      const text = typeof m.content === 'string' ? m.content : ''
+      const command = !r.promptSource && ['human','sdk'].includes(r.turnOrigin) && text.startsWith('<command-message>')
+      // Claude can answer the output of a `!command`. Then the command is the prompt.
+      if (text.startsWith('<bash-input>')) {
+        asked = { time, prompt: '! ' + text.replace(/^<bash-input>|<\/bash-input>\s*$/g, '') }
+        continue
+      }
+      if (r.isMeta || r.isCompactSummary || (r.rowSource === 'local' && !r.promptSource && !command)) continue
       const blocks = Array.isArray(m.content) ? m.content : []
       if (blocks.some(b => b.type === 'tool_result') || r.interruptedMessageId) {
+        resume()
         if (turn) turn.end = Math.max(turn.end, time)
         continue
       }
       const prompt = typeof m.content === 'string' ? m.content :
         blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
-      if (!r.promptSource && r.turnOrigin === 'human' && prompt.startsWith('<command-message>')) {
+      if (command) {
         const name = prompt.match(/<command-name>(.*?)<\/command-name>/s)?.[1]
         const args = prompt.match(/<command-args>(.*?)<\/command-args>/s)?.[1]
         if (name) begin(time, [name, args].filter(Boolean).join(' '))
@@ -166,12 +211,13 @@ export function transcript(buffer, id, findings = []) {
     }
     if (m.model === '<synthetic>') continue
     const flag = (rule,field) => report(r.line,rule,field)
-    if (!checkUsage(m.usage, trace.provider, flag)) continue
+    const used = calls.has(m.id) ? loggedUsage(m.usage, () => {}) : loggedUsage(m.usage, flag)
+    if (!checkUsage(used, trace.provider, flag)) continue
     if (!validId(m.id)) {
       flag('missing-id')
       continue
     }
-    const cost = usage(m.usage)
+    const cost = usage(used)
     if (!validCount(cost.total)) {
       flag('invalid-split')
       continue
@@ -182,7 +228,7 @@ export function transcript(buffer, id, findings = []) {
     }
     let call = calls.get(m.id)
     if (call) {
-      if (!isDeepStrictEqual(call.evidence.usage,m.usage)) {
+      if (!isDeepStrictEqual(call.evidence.usage,used)) {
         flag('conflicting-id')
         continue
       }
@@ -192,15 +238,25 @@ export function transcript(buffer, id, findings = []) {
       }
       call.evidence.lines.push(r.line)
     } else {
+      resume()
+      if (!turn && asked) begin(asked.time, asked.prompt)
+      const copied = validId(r.requestSessionId) && r.requestSessionId !== id
       if (!turn) {
-        flag('orphan-usage')
         begin(time)
+        // The turn can have begun in the session that this one continues.
+        if (copied) turn.continued = true
+        else flag('orphan-usage')
       }
       turn.model = m.model
       turn.effort = r.perTurnEffort ?? r.effort
       call = { id: m.id, time, usage: cost, tools: [], thinking: false, text: '' }
-      call.evidence = { lines: [r.line], usage: m.usage }
-      call.thinkingTokens = checkComponents(m.usage, flag)
+      call.evidence = { lines: [r.line], usage: used }
+      // Copied from the session that this one continues.
+      if (copied) {
+        call.copied = true
+        continues ??= r.requestSessionId
+      }
+      call.thinkingTokens = checkComponents(used, flag)
       turn.calls.push(call)
       calls.set(m.id, call)
     }
@@ -217,8 +273,7 @@ export function transcript(buffer, id, findings = []) {
     }
   }
   trace.title = customTitle || trace.title || turns.find(t => t.prompt)?.prompt.split('\n')[0].slice(0,90) || id
-  trace.background = backgroundUse(counter, turns, findings.slice(known))
-  return { trace, turns }
+  return { trace, turns, counter, continues, continuedIn }
 }
 
 export async function readClaude(findings = [], directory = root) {
@@ -228,13 +283,19 @@ export async function readClaude(findings = [], directory = root) {
     const file = join(directory, path)
     const log = await parsed(file, async found => transcript(await readFile(file), basename(path, '.jsonl'), found))
     findings.push(...log.findings)
-    if (log.value.turns.length) sessions.push(log.value)
+    if (log.value.turns.length || log.value.continuedIn.length) sessions.push({ ...log.value, findings: log.findings })
   }
   // Derived transcripts can contain copies of earlier sessions' responses.
-  sessions.sort((a,b) => a.turns[0].start - b.turns[0].start)
+  const start = s => s.turns[0]?.start ?? 0, copy = s => Number(Boolean(s.continues))
+  sessions.sort((a,b) => start(a)-start(b) || copy(a)-copy(b))
+  const byId = new Map(sessions.map(s => [s.trace.id, s]))
+  const continued = new Map(sessions.flatMap(s => s.continuedIn.map(id => [id, s])))
   const seen = new Map()
   const entries = []
-  for (const { trace, turns } of sessions) {
+  for (const { trace: read, turns, counter, continues, findings: problems } of sessions) {
+    const before = continued.get(read.id) ?? byId.get(continues)
+    const earlier = before ? before.counter ?? null : continues ? null : {}
+    const trace = { ...read, background: backgroundUse(counter, turns, problems, earlier) }
     const unique = []
     for (const read of turns) {
       // The next scan reuses what was read, so merge into a copy.
@@ -254,7 +315,7 @@ export async function readClaude(findings = [], directory = root) {
       if (!turn.calls.length && (original || !turn.prompt)) continue
       const last = turn.calls.at(-1)
       if (last && !last.tools.length) turn.result = last.text
-      turn.calls = turn.calls.map(({ text, ...call }) => call)
+      turn.calls = turn.calls.map(({ text, copied, ...call }) => call)
       unique.push(turn)
     }
     entries.push(...entriesFor(trace, unique))

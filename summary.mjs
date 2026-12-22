@@ -172,7 +172,7 @@ export function periodStats(entries, range, readings) {
     count: all.count,
     active: all.active,
     tools: all.tools,
-    turns: all.turns.length,
+    turns: all.turns.filter(t => !t.turn.continued).length,
     quota: { 'Claude Code': pk('claude'), Codex: pk('codex') },
     prov: ['Claude Code','Codex']
       .map(p => {
