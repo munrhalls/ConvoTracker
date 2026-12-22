@@ -451,6 +451,7 @@ function showAbout() {
   ]
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
+    <section class="ac know"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
     <section class="ac know"><div><h2>How do we know the numbers are right?</h2>
       <p>Follow one real Codex conversation, step by step. No technical knowledge needed.</p></div>
       <button type="button" class="cta" ${action('evidence')}>See the proof</button></section>
