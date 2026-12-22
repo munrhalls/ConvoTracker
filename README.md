@@ -1,18 +1,18 @@
 # ConvoTracker
 
-ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed quota changes. Summary ranks traces, turns and the six parts of token usage across both providers.
+ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
 
 ## Run locally
 
 From this directory with Node 22.23 or later, run `node server.mjs` and open [ConvoTracker](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
 
-**If Summary does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
+**If Summaries does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
 
-Choose a day, click the entry's metadata line to expand it, then click a turn. Use the arrows or chart to change turns. **‹ Day** returns to the expanded entry.
+Choose a day, click **Show conversation turns** on a card, then click a turn. Use the arrows or chart to change turns. **‹ Day** or the browser's Back button returns to the open card. Every screen has its own address, so reload keeps you where you are. Everything also works from the keyboard.
 
-Open **Summary** for All time. Choose a preset or click a chart bar to narrow the window. Each ranking shows three rows initially. **Show more** expands that column. Click a ranked turn to inspect it. Trace rows and the date fields are read-only.
+Open **Summaries** for today, this week and this month, or choose a preset or custom range. **Where your tokens went** lists the conversations that used the most tokens in the period. It counts only turns inside the period, so its rows add up to the period's total. Click a row to open that conversation. A comparison needs earlier logs that cover the whole earlier period. Without them it says there is no earlier data.
 
-Choose **Calculation Accuracy Test** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. **Claude Code proof** and **Codex proof** on About open **How do we know?**, which explains step by step why the numbers are right and what they miss. Claude Code makes background calls without leaving token counts, so its totals can be too low. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
+A card with a failed check shows a red strip with the reason. Choose **Check these numbers** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. **Claude Code proof** and **Codex proof** on About open **How do we know?**, which explains step by step why the numbers are right and what they miss. Claude Code makes background calls without leaving token counts, so its totals can be too low. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
 
 Open **How it works**, before About, to see one real trace and where each token count comes from. Its tabs switch between Codex and Claude. It is laid out for windows 960px and wider.
 
@@ -24,9 +24,9 @@ Click **+ done** on an entry or write in **Done today** for the selected date. C
 
 Run `node --test` to check accounting, Summary presets, rankings, chart totals and note persistence against local data. The restart test uses a temporary directory.
 
-## Enable Claude quota
+## Turn on the Claude Code limit
 
-Add this top-level property to `~/.claude/settings.json`, with a comma between adjacent properties.
+Day shows these steps with your own file path and a copy button. If you already have a status line, it shows the line to add to your script instead. To do it by hand, add this top-level property to `~/.claude/settings.json`, with a comma between adjacent properties.
 
 ```json
 "statusLine": {"type":"command","command":"node /home/jan/work/projects/ConvoTracker/claude-quota.mjs"}
@@ -34,7 +34,7 @@ Add this top-level property to `~/.claude/settings.json`, with a comma between a
 
 Start a Claude Code session, get a response and reload ConvoTracker. The [Claude Code status line](https://code.claude.com/docs/en/statusline) can supply either or both quota windows. The script runs silently and saves only the session ID, timestamp, percentages and reset times in `data/claude-quota.jsonl`. It works while the app is closed.
 
-Quota now shows the latest unexpired reading for each window. Entries and turns need two comparable readings from the same session. A one-second allowance after a turn accommodates delayed updates. Older activity has no Claude bars. Run `node claude.test.mjs` to see how many readings match recorded turns.
+Usage limits shows the latest unexpired reading for each window. Entries and turns need two comparable readings from the same session. A one-second allowance after a turn accommodates delayed updates. Older activity has no Claude bars. Run `node claude.test.mjs` to see how many readings match recorded turns.
 
 Start with the [desktop design](design/desktop/README.md) and [build notes](design/desktop/build-notes.md).
 

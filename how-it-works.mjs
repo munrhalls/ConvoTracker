@@ -12,7 +12,7 @@ const WIDTHS = [
 const part = (source, pattern) => source.match(pattern)[1]
 const STYLE = /<style>([\s\S]*?)<\/style>/
 
-const SCREENS = [['Day','/'],['Summaries','/#summary'],['How it works','/how-it-works'],['About','/#about']]
+const SCREENS = [['Day','/'],['Summaries','/#summaries'],['How it works','/how-it-works'],['About','/#about']]
 export const bar = (title, current, back = '') => `<header class="appbar">${back}<b>${title}</b><nav aria-label="Screens">${SCREENS.map(([name, href]) =>
   `<a href="${href}"${name === current ? ` aria-current="${back ? 'true' : 'page'}"` : ''}${name === 'Day' && back ? ' data-day' : ''}>${name}</a>`).join('')}</nav></header>`
 export const BAR_STYLE = `
@@ -21,8 +21,11 @@ export const BAR_STYLE = `
 .appbar nav{margin-left:auto;display:flex;border:1px solid #e6e6e1;border-radius:7px;overflow:hidden}
 .appbar a{padding:6px 16px;font-size:13px;color:#5c5f66;text-decoration:none}
 .appbar a[aria-current]{background:#1a1a1a;color:#fff}
-.appbar a:focus-visible{outline-offset:-3px}
+.appbar a:focus-visible{outline:3px solid #2f6db5;outline-offset:-3px}
 #tabs span a{margin:0;font:inherit;color:inherit;text-decoration:none}
+#tabs span:has(a){position:relative}#tabs span:has(a):hover{background:#eef4f1;color:#1a1a1a}
+#tabs span a::after{content:"";position:absolute;inset:-1.5px;border-radius:10px 10px 0 0}
+#tabs span a:focus-visible{outline:0}#tabs span a:focus-visible::after{outline:3px solid #2f6db5;outline-offset:-3px}
 #tabs>a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#185f50;text-underline-offset:3px}
 @media (max-width:1199.98px){main.wide{display:none!important}}
 @media (min-width:1200px){main.narrow{display:none!important}}`

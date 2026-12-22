@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { readCodex } from './codex.mjs'
 import { readClaude } from './claude.mjs'
-import { readClaudeQuota } from './claude-quota.mjs'
+import { claudeSetup, readClaudeQuota } from './claude-quota.mjs'
 import { checkObservedCalls } from './observed-calls.mjs'
 import { readNotes, saveNote } from './notes.mjs'
 import { howItWorks } from './how-it-works.mjs'
@@ -66,7 +66,7 @@ export const server = createServer(async (req, res) => {
       return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
     }
     if (req.url === '/entries') {
-      const snapshot = { ...await currentScan(), notes: readNotes() }
+      const snapshot = { ...await currentScan(), notes: readNotes(), claudeSetup: await claudeSetup() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
     const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence/claude':evidenceClaude }[req.url]

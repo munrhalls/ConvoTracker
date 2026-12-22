@@ -145,7 +145,7 @@ test('continuation-only day keeps calendar, provider, note and turn identity', a
   const body = {}
   const stub = {scrollTop:0,scrollIntoView(){}}
   globalThis.document = {
-    body, defaultView:{clearTimeout,addEventListener(){}},
+    body, defaultView:{location:{hash:''},history:{pushState(){},replaceState(){}},clearTimeout,addEventListener(){}},
     addEventListener(name,fn) { listeners[name]=fn },
     getElementById:()=>stub, querySelector:()=>stub, querySelectorAll:()=>[]
   }
