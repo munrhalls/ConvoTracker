@@ -18,7 +18,7 @@ const count = (n,name) => n+' '+name+(n===1 ? '' : 's')
 // platform.claude.com/docs/en/about-claude/pricing
 const WEIGHT = [1,2,0.05,5]
 // All local logs, 22 Dec 2026. Counts only.
-export const LOCAL = { calls:10467, onePrompt:[172,181], morePrompts:[4,147], reread:[8791,10140], seen:'87%' }
+export const LOCAL = { calls:10428, onePrompt:[172,184], morePrompts:[4,140], reread:[8831,10181], seen:'88%' }
 const TURN = 2, CALL = 0
 
 export function facts(data = example) {
@@ -69,8 +69,8 @@ const SOURCE = [
     rec('system · turn_duration',['A conversation turn ends','That it ended','Conversation turn. Closes it'],`{parentUuid, type, *subtype*, durationMs, messageCount, timestamp, uuid, ${COMMON}}`)],
     'Chunk B gives us: When each turn ran and what you asked',
     [pick('user · prompt','Your prompt: text, time and source','{timestamp, promptSource, message:{content}}'),pick('user · tool_result','A tool finished: its time','{timestamp}'),pick('system · turn_duration','The turn is over (only the record type is read)','{subtype}')],
-    [land('your prompt and its time',[['user','content','What you asked'],['user','promptSource','Keeps your prompts, skips automatic ones'],['user','timestamp','When the turn started']]),
-      land('the turn’s end',[['assistant, tool_result','timestamp','The latest one is when the turn ended'],['turn_duration','subtype','What follows is a new turn']])]),
+    [land('your prompt and its time',[['user','content','What you asked, also a !command that Claude answered'],['user','promptSource','Keeps your prompts, skips automatic ones'],['user','timestamp','When the turn started']]),
+      land('the turn’s end',[['assistant, tool_result','timestamp','The latest one is when the turn ended'],['turn_duration','subtype','What follows is a new turn'],['user, assistant','timestamp','15 minutes with nothing logged: the rest is a new conversation']])]),
   chunk('#c4572b','Chunk C. Each AI call',[
     rec('assistant',['One piece of Claude’s answer','Thinking, text or a tool request, with the call’s token counts','AI call and its parts. The source of token cost'],
       `{parentUuid, *type*, message:{*model*, *id*, type, role, *content*:[{*type*, thinking, signature, *text*, id, *name*, *input*}], stop_reason, ${USAGE}}, requestId, *uuid*, *timestamp*, *effort*, *perTurnEffort*, *cwd*, ${COMMON}}`)],
@@ -83,7 +83,7 @@ const SOURCE = [
 ].join('')
 
 const ASIDE = `<aside><h3>Also in the trace, not part of the cost anatomy</h3><div class="a2"><div>
-${rec('cost-state',['Claude Code’s own counter','Tokens per model for the whole session','Not used to count. It is how we check the app'],'{type, sessionId, totalCostUSD, totalDuration, startTime, modelUsage:{model:{inputTokens, outputTokens, thinkingTokens, cacheReadInputTokens, cacheCreationInputTokens, costUSD}}}')}
+${rec('cost-state',['Claude Code’s own counter','Tokens per model for the whole session','Not in any total. It is how we check the app and find background use'],'{*type*, sessionId, totalCostUSD, totalDuration, startTime, *modelUsage*:{model:{*inputTokens*, *outputTokens*, thinkingTokens, *cacheReadInputTokens*, *cacheCreationInputTokens*, costUSD}}}')}
 ${rec('api-request',['A note of each request sent','Model and settings','Not read. It has no token counts'],'{type, sessionId, id, timestamp, version, querySource, params:{model, max_tokens, output_config:{effort}}}')}
 </div><div>${[
   ['attachment',['Text added for Claude','Instructions, tools, skills, date','Not read. Its cost is in the input counts'],'{parentUuid, attachment:{type}, type, uuid, timestamp, rendered:[{content}]}'],
@@ -198,10 +198,10 @@ ${so('So we have the right notes. Next: do we read a note correctly?')}
 ${step(2,'Do the parts add up for one AI call?',`<p>Claude Code writes four parts and no total. The app adds the four parts. That is right only if they do not overlap.</p>
 <div class="bars">${row('The app’s parts',seg('cached',read,`Cached context<br>${num(read)}`)+seg('all',write,`Cache write<br>${num(write)}`,'min-width:96px')+seg('new',fresh,`New input<br>${num(fresh)}`,'min-width:84px')+seg('out',output,`Output<br>${num(output)}`,'min-width:74px'))}</div>
 <p class="sum">${num(read)} + ${num(write)} + ${num(fresh)} + ${num(output)} = ${num(cost)}</p>
-${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. The two copies agree in all ${num(LOCAL.calls)} notes we found with a second copy.`)}
+${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. The two copies agree in all ${num(LOCAL.calls)} notes the app counts.`)}
 <p class="limit">Anthropic gives the same rule: total input = cache read + cache write + input. ${outside('https://platform.claude.com/docs/en/build-with-claude/prompt-caching','Anthropic’s caching guide')}</p>`)}
 ${so('So each call is right. Next: are all the calls there?')}
-${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that the app does not use to count. One lists every request sent for your conversation. The other is its own token counter for the whole session.</p>
+${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that are not in the app’s totals. One lists every request sent for your conversation. The other is its own token counter for the whole session.</p>
 <table><tr><th>${num(n)} calls in the app, ${num(example.requests)} requests in the list</th><th>The app’s sum</th><th>Claude Code’s own counter</th><th>Not in the app</th></tr>
 ${names.map(([name,i]) => `<tr><td>${name}</td><td>${num(f.all[i])}</td><td>${num(f.counter[i])}</td><td>${num(f.gap[i])}</td></tr>`).join('')}
 <tr class="key"><td>Total</td><td>${num(f.total)}</td><td>${num(total(f.counter))}</td><td>${num(missing)}</td></tr></table>
