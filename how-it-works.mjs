@@ -43,7 +43,7 @@ export async function howItWorks() {
   const wide = part(files[1], /<main>([\s\S]*)<\/main>/)
   const head = part(files[1], /<\/style>([\s\S]*?)<main>/)
     .replace('<span>Claude</span>', '<span><a href="/how-it-works/claude">Claude</a></span>')
-    .replace('</nav>', '<a href="/#evidence">How do we know?</a></nav>')
+    .replace('</nav>', '<a href="/#evidence">How do you know?</a></nav>')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · how it works</title>
 <style>${css}${BAR_STYLE}</style><script type="module" src="/how-wedges.mjs"></script></head><body>
 ${bar('How it works', 'How it works')}${head}<main class="narrow">${narrow}</main><main class="wide">${wide}</main></body></html>`

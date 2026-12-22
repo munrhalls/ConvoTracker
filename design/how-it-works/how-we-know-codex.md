@@ -1,6 +1,6 @@
-# How we know: the Codex "How it works" page
+# How do you know: the Codex "How it works" page
 
-Basis for the "How do we know?" page (`../evidence/`). Checked 2026-12-22, adversarially: each claim was attacked with the smallest test that could prove it wrong.
+Basis for the "How do you know?" page (`../evidence/`). Checked 2026-12-22, adversarially: each claim was attacked with the smallest test that could prove it wrong.
 Example trace: Codex conversation `01a2796b`, 282 lines. Every check prints counts and field names only, never trace text.
 Re-run from the repo root: `node _project/working-memory/how-it-works-evidence/check-page.mjs <page-text>` and `check-probes.mjs`.
 

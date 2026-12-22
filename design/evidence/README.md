@@ -1,4 +1,4 @@
-# ConvoTracker: HOW DO WE KNOW? page design
+# ConvoTracker: HOW DO YOU KNOW? page design
 
 Shows a reader with no technical background why the token numbers are right, one step at a time. The files here are the Codex proof. The Claude Code proof uses the same styles and steps, but `claude-pages.mjs` draws it: its example numbers are worked out from `claude-example.json` (token counts only), and it refuses to draw if a call is lost, repeated or altered.
 

@@ -544,7 +544,7 @@ function inspection(index) {
   const dialog = document.getElementById('inspection')
   dialog.innerHTML = `<header><h2 id="inspection-title">Check these numbers</h2>
     <form method="dialog"><button class="cta" autofocus>Close</button></form></header>
-    <div class="inspection-body">${accuracy[index].provider ? `<p><button type="button" class="test-link" ${action('evidence',accuracy[index].provider==='Codex'?'':'claude')}>How do we know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
+    <div class="inspection-body">${accuracy[index].provider ? `<p><button type="button" class="test-link" ${action('evidence',accuracy[index].provider==='Codex'?'':'claude')}>How do you know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
   dialog.showModal()
   dialog.scrollTop = 0
 }
@@ -565,7 +565,7 @@ function showAbout() {
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
     <section class="ac know"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
-    <section class="ac know"><div><h2>How do we know the numbers are right?</h2>
+    <section class="ac know"><div><h2>How do you know the numbers are right?</h2>
       <p>Follow one real conversation, step by step. No technical knowledge needed.</p></div>
       <div><button type="button" class="cta" ${action('evidence','claude')}>Claude Code proof</button>
       <button type="button" class="cta" ${action('evidence')}>Codex proof</button></div></section>
@@ -616,7 +616,7 @@ async function showEvidence(provider = '') {
   // The reader may have moved on while the page was loading.
   if (address !== asked) return
   render('evidence', `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
-    <div class="date">How do we know?</div>
+    <div class="date">How do you know?</div>
     <button type="button" class="test-link" ${action('evidence',provider ? '' : 'claude')}>${provider ? 'Codex' : 'Claude Code'} proof</button>${tabs()}</div>${page}`)
 }
 

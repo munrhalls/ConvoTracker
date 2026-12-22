@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { BAR_STYLE, bar, styles } from './how-it-works.mjs'
 
-// The Claude Code versions of How it works and How do we know? Every number about
+// The Claude Code versions of How it works and How do you know? Every number about
 // the example is worked out here from claude-example.json: token counts only, no
 // text or IDs. The look comes from the Codex design files.
 const example = JSON.parse(readFileSync(new URL('claude-example.json', import.meta.url), 'utf8'))
@@ -165,7 +165,7 @@ export async function howItWorksClaude() {
   const f = facts()
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · how it works · Claude Code</title>
 <style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><script type="module" src="/how-wedges.mjs"></script></head><body>
-${bar('How it works','How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude</span><a href="/#evidence/claude">How do we know?</a></nav>
+${bar('How it works','How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude</span><a href="/#evidence/claude">How do you know?</a></nav>
 <h1>Claude Code Conversation tokens cost anatomy</h1><main><div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: what the app reads. Long records are shortened.</p></div>
 ${SOURCE}${ASIDE}${BRACE}<div class="head"><h2>2. Conversation anatomy</h2></div>${anatomy(f)}${BRACE}
 <div class="head"><h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>${num(f.all[2])} of ${num(f.total)} tokens (${share(f.all[2],f.total)})</b> are cached context.</p>
@@ -188,7 +188,7 @@ export function evidenceClaude() {
   const names = [['Re-read from the cache',2],['Stored in the cache',1],['New input',0],['Output',3]]
   const end = b[2]+b[1]+c[1], shown = f.weighted[2]/total(f.weighted)
   return `<main class="ev">
-<h1>How do we know the numbers are right?</h1>
+<h1>How do you know the numbers are right?</h1>
 <p class="lead">We follow one real Claude Code conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see?</p>
 ${step(1,'Where do the numbers come from?',`<p>From Claude Code itself. Each time Claude answers, Claude Code saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app reads these notes. It does not guess.</p>
 <div class="slip"><b>One real note: AI call ${CALL+1} of turn ${T}</b><table>
