@@ -127,11 +127,31 @@ export function conversation(entry,state,failed=false) {
   const facts = [entry.provider,models,count(calls.flatMap(c=>c.tools).length,'AI tool call'),count(turns.length,'turn'),count(calls.length,'AI call'),num(usage.total)+' tokens']
   const head = `<h1>${html(name(entry))}</h1><p class="meta"><b>${span(entry)}</b> · ${facts.filter(Boolean).map(html).join(' · ')}</p>${
     failed ? '<p class="intro"><b>An accuracy check failed for this conversation’s log, so these numbers may be wrong.</b> Open Calculation Accuracy Test on its Day card for details.</p>' : ''}`
-  if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'
+  if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'+background(entry)
   return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Derived cost anatomy</div><div id="anatomy">${anatomy(entry,state)}</div></div>
-<div class="rule"></div><h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are accumulated context.</p>
+<div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are accumulated context.</p>
 <div class="leg">${kinds.map(([,color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
 <div class="sec"><div class="side">Growth trends of cost</div><div id="growth">${growth(entry,state.all)}</div></div>`
+}
+
+const BACKGROUND = '<h2>Background use</h2>'
+// Shown beside the total, never inside it.
+export function background(entry) {
+  const b = entry.background
+  if (!b) return ''
+  const box = content => `<section id="background" tabindex="-1">${BACKGROUND}${content}</section>`
+  const what = '<p>Claude Code also calls the AI <b>on its own, without a prompt from you</b>. For example, it writes a recap while you are away, or suggests your next prompt. These calls use tokens too.</p>'
+  if (b.status==='pending') return box(what+'<p><b>Not known yet for this session.</b> Claude Code writes its own token count into the log when the session closes. Close the session, then reload this page.</p>')
+  if (b.status==='unclear') return box(what+'<p><b>Not known for this session.</b> Its log and Claude Code’s own token count do not fit together, so we show no number instead of guessing.</p>')
+  if (!b.total) return box(what+`<p><b>None in this session.</b> Claude Code’s own count, ${num(b.counted)} tokens, equals the calls listed in the log.</p>`)
+  const same = b.total-b.helper
+  return box(`<p class="bgn"><b>+ ${num(b.total)} tokens</b> in the whole session, <b>not included</b> in any other number in this app</p>
+<div class="bgs"><div><h3>What is this?</h3>${what}</div>
+<div><h3>Why is it separate?</h3><p>The log lists each call that answered you, but not these. It only has one sum for the whole session. So we cannot say when each one ran, what it was for, or which turn or day it belongs to.</p></div>
+<div><h3>Is it a lot?</h3><p>It is ${percent(b.total,b.counted)} of all tokens in this session. ${percent(b.usage.carried,b.total)} of it is the conversation being read again from the cache, the cheapest kind of token.</p></div></div>
+<table><tr><td>Claude Code’s own count for the whole session</td><td>${num(b.counted)}</td></tr><tr><td>− Calls listed in the log, which this app shows</td><td>${num(b.listed)}</td></tr><tr class="key"><td>= Background use</td><td>${num(b.total)}</td></tr>${
+    b.helper ? `<tr><td class="in">by the same AI model that answered you</td><td>${num(same)}</td></tr><tr><td class="in">by other AI models, used as helpers</td><td>${num(b.helper)}</td></tr>` : ''}</table>
+<p class="bgf">“Session” means everything in one log file. It can hold several conversations, if you paused for 15 minutes or more. <b>To check it yourself:</b> before you close a session, type <code>/usage</code> in Claude Code and look at “Usage by model”. <b>To use less:</b> <a href="https://code.claude.com/docs/en/costs#background-token-usage" target="_blank" rel="noreferrer">Anthropic explains how to turn these calls off</a>.</p>`)
 }
 
 // What a click on a box, a grey box or "Show more" changes.
@@ -165,6 +185,8 @@ async function show() {
     for (const link of document.querySelectorAll('[data-day]')) link.href = '/#day-'+entry.start
     main.innerHTML = conversation(entry,state,failed)
     wedges()
+    // The section is drawn after the browser looked for the link's target.
+    if (location.hash==='#background') document.getElementById('background')?.scrollIntoView()
     main.addEventListener('click',event=>{
       const box = event.target.closest('[data-open]')
       if (!box) return
