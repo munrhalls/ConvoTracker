@@ -6,13 +6,15 @@ ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show 
 
 From this directory with Node 22.23 or later, run `node server.mjs` and open [ConvoTracker](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. Stop the server with Ctrl+C.
 
-**If Summary does nothing or About is missing**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
+**If Summary does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
 
 Choose a day, click the entry's metadata line to expand it, then click a turn. Use the arrows or chart to change turns. **‹ Day** returns to the expanded entry.
 
 Open **Summary** for All time. Choose a preset or click a chart bar to narrow the window. Each ranking shows three rows initially. **Show more** expands that column. Click a ranked turn to inspect it. Trace rows and the date fields are read-only.
 
 Choose **Calculation Accuracy Test** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. **See the proof** on About opens **How do we know?**, which explains step by step why the Codex numbers are right. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
+
+Open **How it works**, before About, to see one real Codex trace and where each token count comes from. It is laid out for windows 960px and wider.
 
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 
