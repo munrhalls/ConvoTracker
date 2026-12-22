@@ -12,7 +12,7 @@ Choose a day, click the entry's metadata line to expand it, then click a turn. U
 
 Open **Summary** for All time. Choose a preset or click a chart bar to narrow the window. Each ranking shows three rows initially. **Show more** expands that column. Click a ranked turn to inspect it. Trace rows and the date fields are read-only.
 
-Choose **Calculation Accuracy Test** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
+Choose **Calculation Accuracy Test** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows the same checks and a trace selector, including records that produced no entry. **See the proof** on About opens **How do we know?**, which explains step by step why the Codex numbers are right. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
 
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 

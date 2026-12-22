@@ -12,7 +12,7 @@ const spec = readFileSync(new URL('../disqualifying-process.md',import.meta.url)
 const questions = spec.split('\n').filter(line=>/^\d\. How do I know/.test(line))
 
 // Exercise the real event handlers with a local snapshot and no network or private files.
-async function mount(t,entries,readFindings,legacy=false) {
+async function mount(t,entries,readFindings,legacy=false,evidence='<main class="ev"></main>') {
   const snapshot = {entries,readFindings,accuracy:legacy ? undefined : verify(entries,readFindings),notes:{},claudeReadings:[]}
   const before = structuredClone(snapshot)
   const listeners = {}, body = {}, dialog = {showModal(){this.open=true}}
@@ -21,10 +21,10 @@ async function mount(t,entries,readFindings,legacy=false) {
     body, defaultView:{setTimeout(){},clearTimeout,addEventListener(){}},
     addEventListener(name,fn){ listeners[name]=fn },
     getElementById:id=>id==='inspection'?dialog:id==='example'?panel:{},
-    querySelector:()=>({scrollTop:0})
+    querySelector:()=>({scrollTop:0,scrollIntoView(){ document.scrolled = true }})
   }
   t.after(()=>{ delete globalThis.document; assert.deepEqual(snapshot,before) })
-  t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>snapshot}))
+  t.mock.method(globalThis,'fetch',async url=>url==='/evidence' ? {ok:evidence!==null,text:async()=>evidence} : {ok:true,json:async()=>snapshot})
   await import('../../app.mjs?'+encodeURIComponent(t.name))
   function click(action,value) {
     const el = {dataset:{action,value},hasAttribute:()=>false}
@@ -176,4 +176,39 @@ test('An adjacent Codex difference is visible in both proofs without changing gr
     assert.match(proof,/It may describe another call. Grades are unchanged\./)
     assert.match(proof,/&quot;output_tokens&quot;: 120/)
   }
+})
+
+const settle = () => new Promise(resolve=>setImmediate(resolve))
+
+test('the evidence page opens from About and from a Codex test, and leads back',async t=>{
+  const findings = []
+  const entries = parseCodex(single,findings)
+  const {click,dialog} = await mount(t,entries,findings)
+  assert.match(click('about'),/data-action="evidence"/)
+  click('evidence')
+  await settle()
+  const page = document.body.innerHTML
+  assert.match(page,/<main class="ev">/)
+  assert.match(page,/data-action="about" data-value="">‹ About/)
+  assert.doesNotMatch(page,/aria-current/)
+  assert.match(click('checkOwn'),/id="trace-choice"/)
+  assert.ok(document.scrolled)
+  click('inspect',0)
+  assert.match(dialog.innerHTML,/data-action="evidence"/)
+})
+
+test('a Claude test does not point to the Codex proof',async t=>{
+  const findings = []
+  const entries = await readClaude(findings,fileURLToPath(new URL('claude/',fixtures)))
+  const {click,dialog} = await mount(t,entries,findings)
+  click('about')
+  click('inspect',0)
+  assert.doesNotMatch(dialog.innerHTML,/data-action="evidence"/)
+})
+
+test('an old server gives a restart hint, not an empty page',async t=>{
+  const {click} = await mount(t,[],[],false,null)
+  click('evidence')
+  await settle()
+  assert.match(document.body.innerHTML,/Restart the local server/)
 })

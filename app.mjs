@@ -127,7 +127,7 @@ function tabs(current) {
 function render(view, content) {
   if (view !== 'day') calOpen = false
   document.defaultView.clearTimeout(summaryTimer)
-  const style = view === 'about' ? 'day' : view
+  const style = view === 'about' || view === 'evidence' ? 'day' : view
   for (const id of ['day','turn','summary']) document.getElementById(id).media = id === style ? 'all' : 'not all'
   document.title = 'ConvoTracker · ' + view
   document.body.innerHTML = content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
@@ -431,7 +431,7 @@ function inspection(index) {
   const dialog = document.getElementById('inspection')
   dialog.innerHTML = `<header><h2 id="inspection-title">Calculation Accuracy Test</h2>
     <form method="dialog"><button class="cta" autofocus>Close</button></form></header>
-    <div class="inspection-body">${legend}${proof(accuracy[index])}</div>`
+    <div class="inspection-body">${accuracy[index].provider==='Codex' ? `<p><button type="button" class="test-link" ${action('evidence')}>How do we know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
   dialog.showModal()
   dialog.scrollTop = 0
 }
@@ -451,6 +451,9 @@ function showAbout() {
   ]
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
+    <section class="ac know"><div><h2>How do we know the numbers are right?</h2>
+      <p>Follow one real Codex conversation, step by step. No technical knowledge needed.</p></div>
+      <button type="button" class="cta" ${action('evidence')}>See the proof</button></section>
     <div class="arow questions">${questions.map(([question,answer,link])=>`<section class="ac">
       <h2>${question}</h2><p>I flipped this question: how do I know it's wrong as soon as possible?</p>
       <p>${answer}</p>${accuracy.length ? `<a href="#example">${link} ↓</a>` : ''}</section>`).join('')}</div>
@@ -485,6 +488,19 @@ ${missingCallList()}
     </main>`)
 }
 
+async function showEvidence() {
+  let page
+  try {
+    const response = await fetch('/evidence')
+    if (!response.ok) throw new Error('Evidence page unavailable')
+    page = await response.text()
+  } catch {
+    page = '<main class="about-page"><p>Restart the local server and reload to see this page.</p></main>'
+  }
+  render('evidence', `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
+    <div class="date">How do we know?</div>${tabs()}</div>${page}`)
+}
+
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]')
   if (!el && calOpen && !event.target.closest('.calpop, dialog')) {
@@ -507,6 +523,14 @@ document.addEventListener('click', event => {
       scroll = document.querySelector('.col')?.scrollTop ?? scroll
       if (el.dataset.action === 'about') showAbout()
       else showSummary()
+      break
+    case 'evidence':
+      scroll = document.querySelector('.col')?.scrollTop ?? scroll
+      showEvidence()
+      break
+    case 'checkOwn':
+      showAbout()
+      document.querySelector('.inspector').scrollIntoView()
       break
     case 'day':
       showDay()

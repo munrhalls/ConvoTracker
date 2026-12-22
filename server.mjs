@@ -13,6 +13,9 @@ const routes = new Map([['/', ['text/html','index.html']]])
 for (const name of ['01-day', '02-turn', '03-summary']) {
   routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
 }
+// The evidence page is its own design file: its first style block and its <main>.
+routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
+routes.set('/evidence', ['text/html','design/evidence/01-evidence.html',/<main[\s\S]*<\/main>/])
 for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 let pendingScan
@@ -65,9 +68,9 @@ export const server = createServer(async (req, res) => {
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()
-    const [type, path] = route
+    const [type, path, part] = route
     const source = await readFile(new URL(path, import.meta.url), 'utf8')
-    const body = type === 'text/css' ? source.match(/<style>([\s\S]*?)<\/style>/)[1] : source
+    const body = type === 'text/css' ? source.match(/<style>([\s\S]*?)<\/style>/)[1] : part ? source.match(part)[0] : source
     res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(body)
   } catch (error) {
     console.error(error.message)
