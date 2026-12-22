@@ -1,6 +1,6 @@
 # ConvoTracker: ABOUT page design
 
-**This file is the current design for the About page.** It replaces the old About (the app still shows the old text until this is built).
+**This file is the current design for the About page.** It is built. The app adds the privacy notice above the first sentence, adds How it works to the tabs, draws the numbers and chart from the reader’s own newest turn, and links step 4 to Day and to the two proofs.
 
 | File | What it shows |
 |---|---|

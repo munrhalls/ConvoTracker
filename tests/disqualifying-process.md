@@ -1,7 +1,7 @@
 # Disqualifying Process — Feedback-Loop Spec
 
 ## Ultimate Goal
-Show both root questions on the `About` page, each answered with a falsification opener (*"I flipped this question: how do I know it's wrong as soon as possible?"*), a concise visual breakdown for non-technical readers, and a direct link to the real upstream-to-downstream disqualifier checks (with no fake/hand-edited numbers).
+Answer both root questions: the `About` page shows in pictures what is counted and leads to the real upstream-to-downstream disqualifier checks, which open from Day (with no fake/hand-edited numbers).
 
 ## Root Questions (Circuit Anchors)
 1. How do I know the tracker always tells the truth about cost/tokens for any given trace?
@@ -15,7 +15,7 @@ Every phase must feed back to these two questions. If a task does not falsify a 
 - [ ] **No over-engineering:** Property/fuzzing generators stay in dev/CI tests; runtime checks stay deterministic and `<1 ms` per trace.
 - [ ] **Honest 3-state output:** Every trace/turn/component resolves to `Verified`, `Partial`, or `Disqualified`—never silently coerced.
 - [ ] **The trace is the source of truth:** Every expected number in a test comes from the raw JSONL lines, read by the tests' own reader. Official docs and other tools only confirm how a field is read. They never supply an expected number.
-- [ ] **Single-source proof:** The `About` page example and the per-trace accuracy modal read from the same disqualifier output (no hand-faked numbers).
+- [ ] **Single-source proof:** The `About` page pictures use the reader’s own logs, and the per-trace accuracy modal reads the disqualifier output (no hand-faked numbers).
 - [] Clear on distinctions and seperate testing process (as needed) between claude code vs chat gpt.
 
 ## Phases & Todo List (Upstream → Downstream)

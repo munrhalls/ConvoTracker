@@ -470,7 +470,7 @@ function missingCallList() {
   return `<details class="missing-calls"><summary>Previously seen calls missing from all current totals (${num(rows.length)})</summary><ul>${rows.join('')}</ul></details>`
 }
 
-let accuracy = [], findings = [], example = 0, legacyScan = false
+let accuracy = [], findings = [], legacyScan = false
 
 // Shown words only. Code and logs keep the original values.
 const GRADES = { Verified:'Check passed', Partial:'Can’t fully check', Disqualified:'Check failed' }
@@ -487,7 +487,7 @@ function checks(result) {
     const values = i.actual != null && i.expected != null ? ` · got ${html(i.actual)}, expected ${html(i.expected)}` : ''
     return `<li>${grade(i.grade)} ${i.grade==='Disqualified' ? reason(i.rule)+' ' : ''}<code>${html(i.rule)}${i.field ? ' '+html(i.field) : ''}</code>${i.line ? ' · Line '+html(i.line) : ''}${values}</li>`
   }).join('')
-  return `${passed ? '<p>Passed · '+passed+'</p>' : ''}${issues ? '<ul>'+issues+'</ul>' : ''}`
+  return `${issues ? '<ul>'+issues+'</ul>' : ''}${passed ? '<details class="technical"><summary>Technical details</summary><p>Passed · '+passed+'</p></details>' : ''}`
 }
 
 function grades(r) {
@@ -513,14 +513,13 @@ function callEvidence(call,index,provider) {
     ${buckets(call.usage)}${allocation(callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre>${note}</details>`
 }
 
-// About and the dialog render the same graded snapshot. Never infer a grade from the equation.
+// The dialog renders the graded snapshot. Never infer a grade from the equation.
 function proof(r) {
   const turns = r.turns.map(t=>entries[t.entryIndex].turns[t.index])
   const read = findings.filter(f=>f.provider===r.provider && f.trace===r.id)
   return `<article class="proof">
     <h2>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')}</h2>
-    <p>Full trace across all days · ${num(turns.length)} turns</p>
-    <p>${assumptions}</p>
+    <p>Full trace across all days · ${num(turns.length)} ${turns.length===1?'turn':'turns'}</p>
     ${grades(r)}
     ${turns.length ? buckets(sum(turns)) : '<p>No accepted turns for this record.</p>'}
     ${checks(r)}
@@ -532,12 +531,13 @@ function proof(r) {
         ${grades(t)}${buckets(turn.usage)}
         ${allocation(t)}
         ${checks(t)}${turn.calls.map((c,j)=>callEvidence(c,j,r.provider)).join('')}</details>`
-    }).join('')}</article>`
+    }).join('')}<details class="technical"><summary>How output is split</summary><p>${assumptions}</p></details></article>`
 }
 
 const legend = `<div class="meaning">${grade('Verified')} Evidence supports this check.
   ${grade('Partial')} Evidence is incomplete or estimated.
   ${grade('Disqualified')} A check failed.
+  <p>A healthy record still says “Can’t fully check” for its totals: no log can prove that every call was written down.</p>
   <p>Even a balanced sum can miss calls. Work and answer are estimates. These checks cover logged tokens and cannot confirm billing.</p></div>`
 
 function inspection(index) {
@@ -549,57 +549,70 @@ function inspection(index) {
   dialog.scrollTop = 0
 }
 
-document.addEventListener('change',event=>{
-  if (event.target.id!=='trace-choice') return
-  example = Number(event.target.value)
-  document.getElementById('example').innerHTML = proof(accuracy[example])
-})
+// The pictures use one of the reader's own turns, never typed-in numbers.
+function sampleTurn() {
+  const bad = new Set(accuracy.filter(r=>r.total==='Disqualified').map(r=>r.provider+' '+r.id))
+  return entries.filter(e=>!bad.has(e.provider+' '+e.id))
+    .flatMap(e=>e.turns.map(turn=>({provider:e.provider,turn})))
+    .filter(x=>x.turn.calls.length>2 && x.turn.usage.total)
+    .sort((a,b)=>b.turn.start-a.turn.start)[0]
+}
+
+function aboutSplit(sample) {
+  const rows = parts(sample?.turn.usage ?? {fresh:0,write:0,carried:0,output:0},sample?.provider)
+  const legend = rows.map(([color,name,n])=>`<dt><s style="background:var(--${color})"></s>${name}</dt><dd>${sample ? num(n) : ''}</dd>`).join('')
+  return sample
+    ? `<p>Your latest turn with several AI calls, ${date(sample.turn.start,false)}:</p><div class="bar">${bar(sample.turn.usage)}</div>
+      <dl class="split">${legend}<dt>Turn total</dt><dd>${num(sample.turn.usage.total)}</dd></dl>`
+    : `<p>Each AI call’s tokens fall into parts that never overlap.</p><dl class="split">${legend}</dl>`
+}
+
+function aboutGrowth(sample) {
+  if (!sample) return '<p>A chart appears here once your logs hold a turn with several AI calls.</p>'
+  const calls = sample.turn.calls.slice(0,8), max = Math.max(...calls.map(c=>c.usage.total))
+  return `<div class="grow">${calls.map((c,i)=>`<div title="Call ${i+1}: ${num(c.usage.total)} tokens"><span>${parts(c.usage,sample.provider).map(([color,,n])=>
+    `<i style="background:var(--${color});height:${ratio(n,max)}%"></i>`).join('')}</span><small>${i+1}</small></div>`).join('')}</div>
+    <p>The first ${calls.length} AI calls of the turn in step 2.</p>`
+}
 
 function showAbout() {
-  const questions = [
-    ['How do I know the tracker always tells the truth about cost/tokens for any given trace?',
-      'Look for missing or repeated calls, then compare the reported totals with the sum of the calls.', 'Check totals and missing calls'],
-    ['How do I know it breaks down token/cost anatomy accurately for any given trace?',
-      'Move one token between two categories. The total stays the same, so compare each category with the original usage.', 'Check token categories']
-  ]
+  const sample = sampleTurn()
+  const history = coverage?.unavailable ? 'The saved history could not be checked or updated.' :
+    coverage?.firstScan ? 'This scan starts the local history of call IDs.' :
+    coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' :
+    'Reloading compares call IDs with those previously seen on this computer.'
+  const alarm = coverage?.unavailable || coverage?.missing
+  const callHistory = `${history} This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}`
+  // Records with no accepted turn have no Day card, so this is the only way to them.
+  const unread = accuracy.map((r,i)=>[r,i]).filter(([r])=>!r.turns.length)
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
-    <section class="ac know"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
-    <section class="ac know"><div><h2>How do you know the numbers are right?</h2>
-      <p>Follow one real conversation, step by step. No technical knowledge needed.</p></div>
-      <div><button type="button" class="cta" ${action('evidence','claude')}>Claude Code proof</button>
-      <button type="button" class="cta" ${action('evidence')}>Codex proof</button></div></section>
-    <div class="arow questions">${questions.map(([question,answer,link])=>`<section class="ac">
-      <h2>${question}</h2><p>I flipped this question: how do I know it's wrong as soon as possible?</p>
-      <p>${answer}</p>${accuracy.length ? `<a href="#example" ${action('example')}>${link} ↓</a>` : ''}</section>`).join('')}</div>
+    <section class="privacy"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
+    ${alarm ? `<p><b>Call history.</b> ${callHistory}</p>` : ''}${missingCallList()}
+    <p class="lead"><b>ConvoTracker adds up the tokens your AI tools used.</b> It reads the logs Claude Code and Codex already keep on your computer. It shows tokens, not money.</p>
     <div class="arow stages">
-      <section class="ac astep"><h2><span class="an">1</span>Read local logs</h2>
-        <p>Claude Code · <code>~/.claude/projects</code></p><p>Codex CLI · <code>~/.codex/sessions</code></p>
-        <p>Reload to read new records. Prompts and answers stay on this computer. ChatGPT web activity is outside these logs.</p></section>
-      <section class="ac astep"><h2><span class="an">2</span>Separate the tokens</h2>
-        <p>Codex includes cached reads and writes in input. Claude reports them separately. Count each once.</p>
-        <p>Reasoning and thinking already belong to output.</p></section>
-      <section class="ac astep"><h2><span class="an">3</span>Follow the totals</h2>
-        <p>Calls add up to turns, then conversations. Day and Summaries count tokens when the turn starts, even across midnight.</p>
-        <p>External checks have limits. ccusage counted repeated Claude messages and returned no comparable modern Codex totals in our fixture check.</p></section>
+      <section class="ac astep"><h2><span class="an">1</span>Read the logs</h2>
+        <p>Claude Code · <code>~/.claude/projects</code></p><p>Codex · <code>~/.codex/sessions</code></p>
+        <p>Reload to read new records. Log files are only read, never changed. ChatGPT web activity is not in them.</p></section>
+      <section class="ac astep"><h2><span class="an">2</span>Split the tokens</h2>${aboutSplit(sample)}</section>
+      <section class="ac astep"><h2><span class="an">3</span>Add them up</h2><ol class="ladder">
+        <li><b>AI call</b> one request to the model</li><li><b>Conversation turn</b> one prompt and all its calls</li>
+        <li><b>Conversation</b> turns, until a 15 minute pause</li><li><b>Day, week, month</b> what Summaries shows</li></ol></section>
+      <section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2>
+        <p>On Day, press “Check these numbers” on any conversation.</p>
+        <p><button type="button" class="cta" ${action('day')}>Go to Day</button></p>
+        <p>Or follow one real example, step by step:</p>
+        <p><button type="button" class="test-link" ${action('evidence','claude')}>See it for Claude Code</button></p>
+        <p><button type="button" class="test-link" ${action('evidence')}>See it for Codex</button></p></section>
     </div>
-    <section class="ac inspector"><h2>Check these numbers</h2>${legend}
-    ${accuracy.length ? `<div class="choose"><label>Trace <select id="trace-choice">${accuracy.map((r,i)=>
-      `<option value="${i}"${i===example?' selected':''}>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')} · Totals: ${gradeName(r.total)} / Breakdown: ${gradeName(r.anatomy)}</option>`).join('')}</select></label>
-      <button class="cta" ${action('inspectExample')}>Open full test</button></div>
-      <div id="example" tabindex="-1">${proof(accuracy[example])}</div>` : legacyScan
-        ? '<p>Restart the local server and reload to see accuracy checks.</p>'
-        : '<p>No traces or reader findings in this scan.</p>'}
-    </section>
-<p><b>Call history · Partial coverage.</b> ${coverage?.unavailable ? 'The saved history could not be checked or updated.' :
-  coverage?.firstScan ? 'This scan starts the local history of call IDs.' :
-  coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' :
-  'Reloading compares call IDs with those previously seen on this computer.'}
-This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}</p>
-${missingCallList()}
-<div class="arow questions">
-<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Limit changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Background use.</b> Claude Code also calls the AI in the background and logs only a sum per session. Each Claude conversation shows it separately; no total includes it.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
-<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>New input</dt><dd>Text sent for the first time, not cached.</dd><dt>Cache write</dt><dd>New text saved so it can be re-read cheaply.</dd><dt>Cached context</dt><dd>Earlier text re-read from the cache.</dd><dt>Output</dt><dd>What the model wrote, thinking included.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it. Claude Code can also start one itself, for example when a background task ends.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer of each conversation, shorter pauses included.</dd></dl></section></div>
+    <div class="arow cards">
+      <section class="ac"><h3>Why cached context is usually the biggest part</h3><p>Every AI call sends the conversation so far again, so later calls carry more.</p>${aboutGrowth(sample)}</section>
+      <section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Limit changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Background use.</b> Claude Code also calls the AI in the background and logs only a sum per session. Each Claude conversation shows it separately; no total includes it.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li>${alarm ? '' : `<li><b>Calls never logged.</b> ${callHistory}</li>`}</ul></section>
+      <section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>New input</dt><dd>Text sent for the first time, not cached.</dd><dt>Cache write</dt><dd>New text saved so it can be re-read cheaply.</dd><dt>Cached context</dt><dd>Earlier text re-read from the cache.</dd><dt>Output</dt><dd>What the model wrote, thinking included.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it. Claude Code can also start one itself, for example when a background task ends.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer of each conversation, shorter pauses included.</dd></dl></section>
+    </div>
+    ${legacyScan ? '<p>Restart the local server and reload to see accuracy checks.</p>' : ''}
+    ${unread.length ? `<details class="unread"><summary>Records that could not be read (${num(unread.length)})</summary><ul>${unread.map(([r,i])=>
+      `<li>${html(r.provider ?? 'Scan')} · <code>${html(r.id ?? 'No trace ID')}</code> <button type="button" class="test-link" ${action('inspect',i)}>Check this record</button></li>`).join('')}</ul></details>` : ''}
     </main>`)
 }
 
@@ -700,11 +713,7 @@ document.addEventListener('click', event => {
   const n = Number(el.dataset.value)
   switch (el.dataset.action) {
     case 'inspect':
-      example = n
       inspection(n)
-      break
-    case 'inspectExample':
-      inspection(example)
       break
     case 'summary':
       go(summaryAddress())
@@ -719,14 +728,8 @@ document.addEventListener('click', event => {
       document.defaultView.location.assign('/how-it-works')
       break
     case 'checkOwn':
-      go('/#about')
-      document.querySelector('.inspector').scrollIntoView()
-      break
-    case 'example':
-      // Scroll only: the address names the screen.
-      event.preventDefault()
-      document.getElementById('example').scrollIntoView()
-      document.getElementById('example').focus({preventScroll:true})
+      // The newest day with a conversation, so there is something to check.
+      go(dayAddress(entries[0]?.start ?? Date.now()))
       break
     case 'copy':
       document.defaultView.navigator.clipboard.writeText(el.previousElementSibling.textContent)
@@ -831,7 +834,6 @@ try {
   legacyScan = !snapshot.accuracy
   accuracy = snapshot.accuracy ?? []
   findings = snapshot.readFindings ?? []
-  example = Math.max(0,accuracy.findIndex(r=>r.turns.some(t=>t.entryIndex===0)))
   missingCalls = findings.filter(f => f.rule === 'missing-observed-call')
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings

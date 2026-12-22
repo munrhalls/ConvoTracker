@@ -15,7 +15,7 @@ const mount = (t,entries,readFindings,{ old, ...options } = {}) =>
   page(t,{ entries, readFindings, accuracy:old ? undefined : verify(entries,readFindings) },options)
 
 for (const corrupt of [false,true]) {
-  test('About and Day show identical Codex evidence, corrupt='+corrupt, async t => {
+  test('About leads with the privacy notice and Day opens the proof, corrupt='+corrupt, async t => {
     const findings = []
     const entries = parseCodex(corrupt ? single.replace('"cached_input_tokens":0','"cached_input_tokens":1') : single,findings)
     const {snapshot,click,dialog} = await mount(t,entries,findings)
@@ -24,12 +24,11 @@ for (const corrupt of [false,true]) {
     click('inspect',0)
     assert.ok(dialog.open)
     const about = click('about')
-    assert.match(about,/<main class="about-page">\s*<section[^>]*><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same/)
-    assert.equal(about.match(/How do I know /g).length,2)
-    assert.equal(about.split("I flipped this question: how do I know it's wrong as soon as possible?").length,3)
-    assert.doesNotMatch(about,/327,831|01a2796b|c14eefd6/)
+    assert.match(about,/<main class="about-page">\s*<section class="privacy"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same/)
+    assert.doesNotMatch(about,/I flipped|trace-choice|class="proof"|327,831|01a2796b|c14eefd6/)
+    assert.match(about,/data-action="day" data-value="">Go to Day/)
     const proof = dialog.innerHTML.match(/<article class="proof">[\s\S]*?<\/article>/)?.[0]
-    assert.ok(proof && about.includes(proof))
+    assert.ok(proof)
     assert.ok(proof.includes(snapshot.accuracy[0].id))
     assert.equal(proof.match(/Of the output: thinking 0 · <span[^>]*>other 119</g)?.length,2)
     assert.match(proof,/Line 3/)
@@ -62,52 +61,72 @@ test('Claude fragments and rejected-only records remain inspectable and escaped'
   const findings = []
   const entries = await claudeFixtures(findings)
   findings.push({provider:'Codex',trace:'<img>',rule:'orphan-usage',line:9})
-  const {click,select,panel,dialog,snapshot} = await mount(t,entries,findings)
-  click('about')
+  const {click,dialog,snapshot} = await mount(t,entries,findings)
+  const about = click('about')
   const stream = snapshot.accuracy.findIndex(r=>r.id==='stream')
-  select(stream)
   click('inspect',stream)
-  assert.ok(dialog.innerHTML.includes(panel.innerHTML))
-  assert.match(panel.innerHTML,/Lines 2, 3/)
-  assert.match(panel.innerHTML,/&quot;thinking_tokens&quot;: 45843/)
-  assert.match(panel.innerHTML,/thinking 45,843 · <span[^>]*>other 1,118</)
-  assert.match(panel.innerHTML,/107,371/)
-  select(snapshot.accuracy.findIndex(r=>r.id==='<img>'))
-  assert.match(panel.innerHTML,/orphan-usage/)
-  assert.match(panel.innerHTML,/Line 9/)
-  assert.match(panel.innerHTML,/&lt;img&gt;/)
-  assert.doesNotMatch(panel.innerHTML,/<img>|107,371/)
+  assert.match(dialog.innerHTML,/Lines 2, 3/)
+  assert.match(dialog.innerHTML,/&quot;thinking_tokens&quot;: 45843/)
+  assert.match(dialog.innerHTML,/thinking 45,843 · <span[^>]*>other 1,118</)
+  assert.match(dialog.innerHTML,/107,371/)
+  // A record with no accepted turn has no Day card, so About leads to it.
+  const orphan = snapshot.accuracy.findIndex(r=>r.id==='<img>')
+  assert.match(about,/Records that could not be read \(1\)/)
+  assert.ok(about.includes('data-action="inspect" data-value="'+orphan+'"'))
+  assert.doesNotMatch(about,/<img>/)
+  click('inspect',orphan)
+  assert.match(dialog.innerHTML,/orphan-usage/)
+  assert.match(dialog.innerHTML,/Line 9/)
+  assert.match(dialog.innerHTML,/&lt;img&gt;/)
+  assert.doesNotMatch(dialog.innerHTML,/<img>|107,371/)
 })
 
 test('empty scans have no invented example',async t=>{
   const {click} = await mount(t,[],[])
   const about = click('about')
-  assert.match(about,/No traces/)
-  assert.doesNotMatch(about,/327,831|data-action="inspect"/)
+  assert.match(about,/A chart appears here once your logs hold/)
+  assert.doesNotMatch(about,/327,831|Turn total|Records that could not be read|data-action="inspect"/)
 })
 
-test('selecting a different trace opens that exact proof and keeps raw markup inert',async t=>{
+for (const failed of [false,true]) {
+  test('the About pictures use the reader’s own turn, failed record='+failed,async t=>{
+    const entries = parseCodex(single,[])
+    const [turn] = entries[0].turns
+    const call = turn.calls[0]
+    turn.calls = [1,2,3].map(n=>{ const copy = structuredClone(call); copy.evidence.responseId = 'call-'+n; return copy })
+    for (const key in turn.usage) turn.usage[key] = 3*call.usage[key]
+    entries[0].usage = { ...turn.usage }
+    const {click} = await mount(t,entries,failed ? [{provider:'Codex',trace:entries[0].id,rule:'duplicate-id'}] : [])
+    const about = click('about')
+    // A turn from a record that failed its check is never used for the pictures.
+    if (failed) return assert.match(about,/A chart appears here once your logs hold/)
+    assert.ok(about.includes('Turn total</dt><dd>'+turn.usage.total.toLocaleString('en-US')+'</dd>'))
+    assert.equal(about.match(/title="Call \d+: /g).length,3)
+  })
+}
+
+test('About lists calls that went missing, where the Day warning leads',async t=>{
+  const {click} = await mount(t,[],[{provider:'Codex',trace:'gone',id:'call-9',rule:'missing-observed-call'}])
+  assert.match(click('about'),/Previously seen calls missing[^<]*\(1\)[\s\S]*call-9/)
+})
+
+test('each proof opens in the dialog and keeps raw markup inert',async t=>{
   const findings = []
   const entries = parseCodex(single,findings)
   const [entry] = parseCodex(single.replace('id-13','other').replace('"usage":{','"usage":{"note":"</pre><img>",'),findings)
   entry.turns[0].result = "sanitized answer"
-  const {click,select,panel,dialog} = await mount(t,[...entries,entry],findings)
-  const about = click('about')
-  assert.equal(about.match(/href="#example"/g)?.length,2)
-  assert.match(about,/data-action="inspectExample"/)
-  assert.match(about,/Evidence is incomplete/)
-  assert.match(about,/A check failed/)
-  select(1)
-  click('inspectExample')
-  assert.ok(dialog.innerHTML.includes(panel.innerHTML))
-  assert.match(panel.innerHTML,/other/)
-  assert.match(panel.innerHTML,/estimated answer 119/)
-  assert.match(panel.innerHTML,/commentary/)
-  assert.match(panel.innerHTML,/&lt;\/pre&gt;&lt;img&gt;/)
-  assert.doesNotMatch(panel.innerHTML,/<img>|id-13/)
+  const {click,dialog} = await mount(t,[...entries,entry],findings)
   assert.match(click('pick',entry.start),/data-action="inspect" data-value="1"/)
   click('inspect',1)
-  assert.ok(dialog.innerHTML.includes(panel.innerHTML))
+  assert.match(dialog.innerHTML,/Evidence is incomplete/)
+  assert.match(dialog.innerHTML,/A check failed/)
+  assert.match(dialog.innerHTML,/no log can prove/)
+  assert.match(dialog.innerHTML,/· 1 turn</)
+  assert.match(dialog.innerHTML,/estimated answer 119/)
+  assert.match(dialog.innerHTML,/<details class="technical"><summary>How output is split<\/summary><p>[^<]*commentary/)
+  assert.match(dialog.innerHTML,/<summary>Technical details<\/summary><p>Passed · /)
+  assert.match(dialog.innerHTML,/&lt;\/pre&gt;&lt;img&gt;/)
+  assert.doesNotMatch(dialog.innerHTML,/<img>|id-13/)
 })
 
 test('old server without accuracy data cannot be mistaken for an empty scan',async t=>{
@@ -140,7 +159,7 @@ test('impossible thinking suppresses estimates and retains the original count',a
   assert.doesNotMatch(dialog.innerHTML,/estimated answer/)
 })
 
-test('An adjacent Codex difference is visible in both proofs without changing grades', async t => {
+test('An adjacent Codex difference is visible in the proof without changing grades', async t => {
   const list = single.trim().split('\n').map(JSON.parse)
   const info = {last_token_usage:{...list[2].payload.usage,output_tokens:120}}
   list.splice(3,0,{type:'event_msg',timestamp:list[3].timestamp,payload:{type:'token_count',info}})
@@ -149,11 +168,9 @@ test('An adjacent Codex difference is visible in both proofs without changing gr
   const {click,dialog,snapshot} = await mount(t,entries,findings)
   assert.deepEqual(snapshot.accuracy,verify(parseCodex(single),[]))
   click('inspect',0)
-  for (const proof of [dialog.innerHTML,click('about')]) {
-    assert.match(proof,/Line 4 · Adjacent token_count reports different values/)
-    assert.match(proof,/It may describe another call. Grades are unchanged\./)
-    assert.match(proof,/&quot;output_tokens&quot;: 120/)
-  }
+  assert.match(dialog.innerHTML,/Line 4 · Adjacent token_count reports different values/)
+  assert.match(dialog.innerHTML,/It may describe another call. Grades are unchanged\./)
+  assert.match(dialog.innerHTML,/&quot;output_tokens&quot;: 120/)
 })
 
 const settle = () => new Promise(resolve=>setImmediate(resolve))
@@ -169,8 +186,7 @@ test('the evidence page opens from About and from a Codex test, and leads back',
   assert.match(page,/<main class="ev">/)
   assert.match(page,/data-action="about" data-value="">‹ About/)
   assert.doesNotMatch(page,/aria-current/)
-  assert.match(click('checkOwn'),/id="trace-choice"/)
-  assert.ok(document.scrolled)
+  assert.match(click('checkOwn'),/Check these numbers/)
   click('inspect',0)
   assert.match(dialog.innerHTML,/data-action="evidence"/)
 })
