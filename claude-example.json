@@ -1,0 +1,243 @@
+{
+ "model": "claude-sonnet-5-5",
+ "lines": 206,
+ "messageLines": 26,
+ "requests": 17,
+ "counter": {
+  "claude-haiku-5-5": [
+   1234,
+   0,
+   0,
+   144
+  ],
+  "claude-sonnet-5-5": [
+   136,
+   40996,
+   628630,
+   5038
+  ]
+ },
+ "turns": [
+  [
+   {
+    "usage": [
+     2,
+     31953,
+     0,
+     187
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     382,
+     31953,
+     308
+    ],
+    "thinking": 55,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     754,
+     32335,
+     263
+    ],
+    "thinking": 76,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     954,
+     33089,
+     371
+    ],
+    "thinking": 146,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     533,
+     34043,
+     331
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     4,
+     384,
+     34576,
+     345
+    ],
+    "thinking": 188,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     1629,
+     34960,
+     455
+    ],
+    "thinking": 262,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     567,
+     36589,
+     152
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     188,
+     37156,
+     153
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     466,
+     37344,
+     399
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     4,
+     475,
+     37810,
+     700
+    ],
+    "thinking": 438,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     889,
+     38285,
+     237
+    ],
+    "thinking": 60,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     410,
+     39174,
+     192
+    ],
+    "thinking": 42,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     286,
+     39584,
+     200
+    ],
+    "thinking": 0,
+    "lines": 2,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     374,
+     39870,
+     444
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     4,
+     450,
+     40244,
+     151
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": [
+     "Bash"
+    ]
+   },
+   {
+    "usage": [
+     2,
+     230,
+     40694,
+     72
+    ],
+    "thinking": 0,
+    "lines": 1,
+    "tools": []
+   }
+  ]
+ ]
+}

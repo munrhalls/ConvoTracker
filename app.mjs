@@ -431,7 +431,7 @@ function inspection(index) {
   const dialog = document.getElementById('inspection')
   dialog.innerHTML = `<header><h2 id="inspection-title">Calculation Accuracy Test</h2>
     <form method="dialog"><button class="cta" autofocus>Close</button></form></header>
-    <div class="inspection-body">${accuracy[index].provider==='Codex' ? `<p><button type="button" class="test-link" ${action('evidence')}>How do we know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
+    <div class="inspection-body">${accuracy[index].provider ? `<p><button type="button" class="test-link" ${action('evidence',accuracy[index].provider==='Codex'?'':'claude')}>How do we know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
   dialog.showModal()
   dialog.scrollTop = 0
 }
@@ -453,8 +453,9 @@ function showAbout() {
     <main class="about-page">
     <section class="ac know"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
     <section class="ac know"><div><h2>How do we know the numbers are right?</h2>
-      <p>Follow one real Codex conversation, step by step. No technical knowledge needed.</p></div>
-      <button type="button" class="cta" ${action('evidence')}>See the proof</button></section>
+      <p>Follow one real conversation, step by step. No technical knowledge needed.</p></div>
+      <div><button type="button" class="cta" ${action('evidence','claude')}>Claude Code proof</button>
+      <button type="button" class="cta" ${action('evidence')}>Codex proof</button></div></section>
     <div class="arow questions">${questions.map(([question,answer,link])=>`<section class="ac">
       <h2>${question}</h2><p>I flipped this question: how do I know it's wrong as soon as possible?</p>
       <p>${answer}</p>${accuracy.length ? `<a href="#example">${link} ↓</a>` : ''}</section>`).join('')}</div>
@@ -489,17 +490,18 @@ ${missingCallList()}
     </main>`)
 }
 
-async function showEvidence() {
+async function showEvidence(provider = '') {
   let page
   try {
-    const response = await fetch('/evidence')
+    const response = await fetch('/evidence'+(provider && '/'+provider))
     if (!response.ok) throw new Error('Evidence page unavailable')
     page = await response.text()
   } catch {
     page = '<main class="about-page"><p>Restart the local server and reload to see this page.</p></main>'
   }
   render('evidence', `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
-    <div class="date">How do we know?</div>${tabs()}</div>${page}`)
+    <div class="date">How do we know?</div>
+    <button type="button" class="test-link" ${action('evidence',provider ? '' : 'claude')}>${provider ? 'Codex' : 'Claude Code'} proof</button>${tabs()}</div>${page}`)
 }
 
 document.addEventListener('click', event => {
@@ -527,7 +529,7 @@ document.addEventListener('click', event => {
       break
     case 'evidence':
       scroll = document.querySelector('.col')?.scrollTop ?? scroll
-      showEvidence()
+      showEvidence(el.dataset.value)
       break
     case 'anatomy':
       // The link itself navigates. The browser's Back button then returns to this day.
@@ -644,7 +646,7 @@ try {
     .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)
   // The How it works page is a separate document and links back to one screen.
   const { location, history } = document.defaultView
-  const screen = { '#summary':showSummary, '#about':showAbout, '#evidence':showEvidence }[location?.hash]
+  const screen = { '#summary':showSummary, '#about':showAbout, '#evidence':()=>showEvidence(), '#evidence-claude':()=>showEvidence('claude') }[location?.hash]
   const back = Number(location?.hash?.match(/^#day-(\d+)$/)?.[1])
   if (back) selected = new Date(back)
   if (screen || back) history.replaceState(null,'','/')

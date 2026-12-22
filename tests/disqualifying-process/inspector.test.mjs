@@ -198,13 +198,13 @@ test('the evidence page opens from About and from a Codex test, and leads back',
   assert.match(dialog.innerHTML,/data-action="evidence"/)
 })
 
-test('a Claude test does not point to the Codex proof',async t=>{
+test('a Claude test points to the Claude proof',async t=>{
   const findings = []
   const entries = await readClaude(findings,fileURLToPath(new URL('claude/',fixtures)))
   const {click,dialog} = await mount(t,entries,findings)
   click('about')
   click('inspect',0)
-  assert.doesNotMatch(dialog.innerHTML,/data-action="evidence"/)
+  assert.match(dialog.innerHTML,/data-action="evidence" data-value="claude"/)
 })
 
 test('an old server gives a restart hint, not an empty page',async t=>{
