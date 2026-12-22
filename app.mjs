@@ -1,5 +1,5 @@
 import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
-import { callOutput, dayStats, periodStats, presets, resolveWindow, trend } from './summary.mjs'
+import { callOutput, dayStats, dayText, failedChecks, periodStats, presets, rankConversations, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -23,10 +23,9 @@ const span = e => clock(e.start) + ' – ' + clock(e.end)
 const swatch = (color,width) => width>0 ? `<i style="background:var(--${color});width:${width}%"></i>` : ''
 const providerColor = e => e.provider === 'Claude Code' ? 'claude' : 'codex'
 function parts(u, provider) {
-  const rows = [['in','input',u.fresh]]
-  if (provider !== 'Codex' || u.write) rows.push(['wr','cache write',u.write])
-  const cached = provider === 'Claude Code' ? 'cache read' : provider === 'Codex' ? 'cached input' : 'cached / read'
-  rows.push(['rd',cached,u.carried],['out','output',u.output])
+  const rows = [['in','New input',u.fresh]]
+  if (provider !== 'Codex' || u.write) rows.push(['wr','Cache write',u.write])
+  rows.push(['rd','Cached context',u.carried],['out','Output',u.output])
   return rows
 }
 const bar = (u, max = u.total) => parts(u).map(([color,,n]) => swatch(color,ratio(n,max))).join('')
@@ -46,14 +45,19 @@ function providerSplit(list,total) {
 }
 
 const windows = [['primary','5 h'],['secondary','week']]
+function limitGain(readings,key) {
+  const samples = readings.map(r => r[key]).filter(Boolean)
+  const a = samples[0], b = samples.at(-1)
+  // Reset times in one window can drift by a second between readings.
+  if (samples.length < 2 || !a.reset || samples.some((v,i) =>
+      !v.reset || Math.abs(v.reset-a.reset) > 1000 || (i && v.used < samples[i-1].used))) return
+  return { a, b, gain: +(b.used - a.used).toFixed(2) }
+}
 function quota(readings, inline = false) {
   return windows.map(([key,name]) => {
-    const samples = readings.map(r => r[key]).filter(Boolean)
-    const a = samples[0], b = samples.at(-1)
-    // Reset times in one window can drift by a second between readings.
-    if (samples.length < 2 || !a.reset || samples.some((v,i) =>
-        !v.reset || Math.abs(v.reset-a.reset) > 1000 || (i && v.used < samples[i-1].used))) return ''
-    const gain = +(b.used - a.used).toFixed(2)
+    const change = limitGain(readings,key)
+    if (!change) return ''
+    const { a, b, gain } = change
     if (inline) return `<b>+${gain}%</b> of the ${name}`
     return `<div class="qr" title="Observed change during activity"><span>${name}</span><div class="qb"><i class="a" style="width:${a.used}%"></i><i class="d" style="width:${gain}%"></i></div><em><u>+${gain}</u> → ${b.used}%</em></div>`
   }).filter(Boolean).join(inline ? ' · ' : '')
@@ -69,19 +73,38 @@ function providerQuota(provider, readings) {
   return rows ? `<div class="${provider==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${provider}</div>${rows}</div>` : ''
 }
 
+// The steps to turn the Claude Code limit on, where its reading would be.
+function limitSetup() {
+  if (!setup) return '<div class="nolim">no limit reading yet</div>'
+  const copy = `<button type="button" ${action('copy')}>Copy</button>`
+  const keep = `<pre>input=$(cat)   # keep this once, at the top
+printf %s "$input" | node ${html(setup.script)}</pre>${copy}<small>Your status line looks the same. The added command prints nothing.</small>`
+  const box = content => `<div class="setup">${content}</div>`
+  if (setup.state === 'on' || (setup.state === 'other' && claudeReadings.length)) {
+    return box(`<b>${claudeReadings.length ? 'No current reading' : 'Set up ✓ Waiting for the first reading'}</b>Send a prompt in Claude Code, then reload.`)
+  }
+  if (setup.state === 'other') return box(`<b>Turn on your Claude Code limit: keep your status line, add one line to its script</b>${keep}`)
+  const snippet = `"statusLine": {
+  "type": "command",
+  "command": ${JSON.stringify('node '+setup.script)}
+}`
+  return box(`<b>Turn on your Claude Code limit (once)</b><ol><li>Add this inside the outer { } of <code>~/.claude/settings.json</code><pre>${html(snippet)}</pre>${copy}</li><li>Send any prompt in Claude Code.</li><li>Reload this page.</li></ol>
+    <details><summary>I already have a status line</summary>${keep}</details><small>Needs a Pro, Max or Ultra plan. Saves only the session ID, time, percentages and reset times, on this computer.</small>`)
+}
+
 function currentQuota(list) {
   const present = new Set(list.map(e => e.provider))
   const rows = [['Claude Code',claudeReadings],['Codex',codexReadings]].map(([p,r]) => providerQuota(p,r) ||
-    (present.has(p) ? `<div class="${p==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${p}</div><div class="nolim">no limit reading yet</div></div>` : '')).join('')
+    (present.has(p) ? `<div class="${p==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${p}</div>${p==='Claude Code' ? limitSetup() : '<div class="nolim">no limit reading yet</div>'}</div>` : '')).join('')
   return rows ? `<div class="pan"><h3>Usage limits · all AI tools</h3>${rows}</div>` : ''
 }
 
-let entries, claudeReadings, codexReadings, selected = new Date(), calOpen = false, calMonth, open = -1, index = 0, scroll = 0
+let entries, setup, claudeReadings, codexReadings, selected = new Date(), calOpen = false, calMonth, open = -1, index = 0, scroll = 0
 let notes, saving = Promise.resolve()
 const unsaved = new Set()
 function noteField(entry) {
   const key = entry ? [entry.provider, entry.id, entry.start].join(':') :
-    [selected.getFullYear(), selected.getMonth()+1, selected.getDate()].map(n => String(n).padStart(2,'0')).join('-')
+    dayText(selected)
   const placeholder = entry ? '+ done' : '+ write what the day got done'
   return `<textarea data-note="${html(key)}" aria-label="${entry?'Done':'Done today'}" rows="1" placeholder="${placeholder}">\n${html(notes[key])}</textarea>`
 }
@@ -115,9 +138,9 @@ function coverageNotice() {
   return ''
 }
 
-function tabs(current) {
+function tabs(current, inside = false) {
   const buttons = ['Day','Summary','How it works','About'].map(label => {
-    const active = label === current ? 'class="on" aria-current="page"' : ''
+    const active = label !== current ? '' : inside ? 'class="on"' : 'class="on" aria-current="page"'
     return `<button type="button" ${action(label==='How it works'?'how':label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
   })
   const notice = coverageNotice()
@@ -125,13 +148,25 @@ function tabs(current) {
   return `${warning}<nav class="tabs">${buttons.join('')}</nav>`
 }
 
+// Screens are drawn again on every change. Keyboard focus goes back to the same control.
+let shown
+function focused() {
+  const el = document.activeElement
+  if (!el?.dataset?.action) return
+  const label = el.getAttribute('aria-label')
+  return label ? `[aria-label="${CSS.escape(label)}"]` : `[data-action="${el.dataset.action}"][data-value="${CSS.escape(el.dataset.value ?? '')}"]`
+}
+
 function render(view, content) {
+  const focus = view === shown && focused()
+  shown = view
   if (view !== 'day') calOpen = false
   document.defaultView.clearTimeout(summaryTimer)
   const style = view === 'about' || view === 'evidence' ? 'day' : view
   for (const id of ['day','turn','summary']) document.getElementById(id).media = id === style ? 'all' : 'not all'
   document.title = 'ConvoTracker · ' + view
   document.body.innerHTML = content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
+  if (focus) document.querySelector(focus)?.focus({preventScroll:true})
 }
 
 const TURN_LIMIT = 15
@@ -148,9 +183,9 @@ function turnList(e,turns) {
     const u = t.usage, prev = e.turns[i-1]?.usage.total
     const cue = compactions(t) ? 'compaction' : u.write/u.total >= .25 ? 'cache write' : u.output/u.total >= .25 ? 'long output' : u.fresh/u.total >= .25 ? 'new input' : 'cached context'
     const change = prev == null ? '<b>first turn</b>' : `<b>${u.total>=prev?'+':'−'}${short(Math.abs(u.total-prev))}</b> ${cue}`
-    return `<div class="tr${index===i?' h':''}" ${action('turn',i)}><span class="t">T${i+1}</span><span class="p" title="${html(summary)}">${html(summary)}</span>
+    return `<button type="button" class="tr${index===i?' h':''}" ${action('turn',i)}><span class="t">T${i+1}</span><span class="p" title="${html(summary)}">${html(summary)}</span>
       <span class="k" title="${html(text)}">${tools(t).length} tool call${tools(t).length===1?'':'s'}${text ? ' · '+html(text) : ''}</span>
-      <span class="b" title="${num(u.total)}"><span class="m">${bar(u,max)}</span><span>${short(u.total)}</span></span><span class="dl">${change}</span><span class="d">${duration(t.end-t.start)}</span><span class="c">›</span></div>`
+      <span class="b" title="${num(u.total)}"><span class="m">${bar(u,max)}</span><span>${short(u.total)}</span></span><span class="dl">${change}</span><span class="d">${duration(t.end-t.start)}</span><span class="c">›</span></button>`
   })
   return `<div class="turns"><div class="tr th"><span>#</span><span>Your prompt</span><span>AI tool calls</span><span>Tokens used</span><span>Change vs previous</span><span class="d" title="From your prompt to the last answer. It includes time spent waiting for you, for example to approve a plan.">Duration</span><span></span></div>
     <div class="rows">${(cut ? rows.slice(0,TURN_LIMIT) : rows).join('')}</div>
@@ -162,26 +197,43 @@ function backgroundLine(e) {
   if (!b || (b.status==='known' && !b.total)) return ''
   const text = b.status==='known' ? `<b title="${num(b.total)}">+ ${short(b.total)}</b> background tokens in the whole session, not included here`
     : b.status==='pending' ? 'Background tokens: not known until the session closes' : 'Background tokens: not known for this session'
-  return `<div class="background">${text} · <a href="/conversations/${encodeURIComponent(e.id)}/${e.start}#background" ${action('anatomy')}>What is this?</a></div>`
+  return `<div class="background">${text} · <a href="/conversations/${encodeURIComponent(e.id)}/${e.start}#background">What is this?</a></div>`
 }
+const REASONS = {
+  'invalid-json':'A line of the log is damaged and cannot be read.',
+  'invalid-record':'A record in the log is damaged and cannot be read.',
+  'orphan-usage':'The log has token use with no prompt before it.',
+  'unmatched-usage':'The log has token use that belongs to no AI call.',
+  'duplicate-id':'The log lists the same AI call twice.',
+  'conflicting-id':'The log lists the same AI call twice, with different numbers.',
+  'missing-observed-call':'An AI call that was here before is gone from the log.',
+  'output-overlap':'The log reports more thinking than output.',
+  'invalid-output-allocation':'The log reports thinking that does not fit its output.'
+}
+const reason = rule => REASONS[rule] ?? (/mismatch|counter|-sum$|-total$|-component$/.test(rule) ? 'The token counts do not add up.' : 'The log has a record that does not fit.')
+
+const traceOf = e => accuracy.findIndex(r => r.provider===e.provider && r.id===e.id)
+const failures = (e,turns) => failedChecks(accuracy[traceOf(e)],entries.indexOf(e),turns.map(t => e.turns.indexOf(t)))
+
 function card(view, max) {
   const {entry:e, turns, usage} = view
   const id = entries.indexOf(e)
-  const trace = accuracy.findIndex(r=>r.provider===e.provider && r.id===e.id)
+  const trace = traceOf(e), failed = failures(e,turns)
   const models = distinct(turns.map(t=>t.model)), efforts = distinct(turns.map(t=>t.effort))
   const q = quota(turns.flatMap(t => t.readings))
   const peak = Math.max(...turns.map(t => t.usage.total))
   const n = turns.length
   return `<div class="row"><div class="gut"><b>${clock(view.start)}</b></div>
-    <div class="card ${e.provider==='Claude Code'?'cl':'cx'}" data-trace="${html(e.id)}">
+    <div class="card ${e.provider==='Claude Code'?'cl':'cx'}${failed.length?' bad':''}" data-trace="${html(e.id)}">
     <div class="l1"><span class="name" title="${title(e)}">${title(e)}</span>
       ${view.start !== e.start ? '<span class="res">continued</span>' : e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
       <span class="span">${span(view)} · ${duration(view.end-view.start)}</span></div>
     <div class="meta"><b>${html(e.provider)}</b>${models ? ' · '+html(models) : ''}${efforts ? ` · effort <b>${html(efforts)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
+    ${failed.length ? `<div class="warn"><span><b>⚠ Check failed. These numbers may be wrong.</b> ${distinct(failed.map(i=>reason(i.rule))).replaceAll('., ','. ')}</span><button type="button" ${action('inspect',trace)}>See the check</button></div>` : ''}
     <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}${backgroundLine(e)}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
-    <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}" ${action('anatomy')}>Open conversation anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
-      ${trace<0 ? '' : `<button class="test-link" ${action('inspect',trace)}>Calculation Accuracy Test</button>`}</div>
+    <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}">Open conversation anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
+      ${trace<0 ? '' : `<button type="button" class="test-link" ${action('inspect',trace)}>Check these numbers</button>`}</div>
     ${open===id ? turnList(e,turns) : ''}<div class="done">${noteField(e)}</div></div></div>`
 }
 
@@ -200,6 +252,22 @@ function calPopup() {
     <div class="cg">${['Mo','Tu','We','Th','Fr','Sa','Su'].map(d => `<small>${d}</small>`).join('')}${cells.join('')}</div></div>`
 }
 
+// Only what the providers publish. Nobody publishes how tokens turn into a limit percentage.
+let publishedOpen = true
+function limitNote(u) {
+  if (!u.total) return ''
+  const most = u.carried > u.total/2
+  const link = (url,text) => `<a href="${url}" target="_blank" rel="noreferrer">${text} ↗</a>`
+  return `<div class="limit-note"><b>Token share is not limit share</b>
+    <p>Cached context is ${most ? 'most of your tokens, but it is ' : ''}charged at the cheapest rate. So it likely takes a smaller part of your limit than of this bar. How much smaller is not published.</p>
+    <details id="published"${publishedOpen?' open':''}><summary>What is published</summary><dl>
+    <dt>Claude Code</dt><dd>Cached history counts against the limit, at the cached rate. No weight is published for cache write, new input or output. ${link('https://code.claude.com/docs/en/costs#why-usage-climbs-in-a-long-session','Anthropic: costs')}</dd>
+    <dt>Codex</dt><dd>Credit rates, gpt-6.3-astra: cached context costs 1/20 of new input, output 5× new input. These are credit rates, not a stated limit formula. ${link('https://help.openai.com/en/articles/20001106-codex-rate-card','OpenAI: rate card')}</dd></dl>
+    <p>Your real limit reading is in “Usage limits” above.</p></details></div>`
+}
+document.addEventListener('toggle', event => { if (event.target.id==='published') publishedOpen = event.target.open }, true)
+
+let onlyFailed = false
 function showDay() {
   const {cards:list,count,active,usage:cost} = dayStats(entries,selected)
   const today = day(selected) === day(Date.now())
@@ -207,24 +275,27 @@ function showDay() {
   const activeTime = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
   const stats = [[count,'conversations started'],[activeTime,'conversation time'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.filter(t=>!t.continued).length,'conversation turns']]
   const dayMax = Math.max(...list.map(e => e.usage.total))
-  const rows = list.map((e,i) => {
+  const failed = list.filter(v => failures(v.entry,v.turns).length)
+  if (!failed.length) onlyFailed = false
+  const rows = onlyFailed ? failed.map(v => card(v,dayMax)).join('') : list.map((e,i) => {
     const idle = i ? Math.floor((list[i-1].start-e.end)/60000) : 0
     return (i ? `<div class="gap"><div class="gut">${idle>0?idle+' min idle':list[i-1].start<e.end?'overlaps':''}</div><div class="ln"></div></div>` : '') + card(e,dayMax)
   }).join('')
-  render('day', `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><div class="pill" ${action('today')}>Today</div>
+  render('day', `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><button type="button" class="pill" ${action('today')}>Today</button>
     ${calOpen ? calPopup() : ''}${tabs('Day')}</div>
     <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || 'No conversations'}</div><div class="side">${currentQuota(list)}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    ${failed.length ? `<div class="warn count"><span>⚠ ${failed.length} of ${list.length} conversation${list.length===1?' has':'s have'} a failed check.</span><button type="button" ${action('failed')} aria-pressed="${onlyFailed}">${onlyFailed?'Show all':'Show '+(failed.length===1?'it':'them')}</button></div>` : ''}
     <div class="sub">By provider</div>${providerSplit(list,cost.total)}
-    <div class="sub">By token type</div>${split(cost)}</div>
+    <div class="sub">By token type</div>${split(cost)}${limitNote(cost)}</div>
     <div class="pan"><h3>Done today</h3><div class="dn">${noteField()}</div></div></div></div>`)
   document.querySelector('.col').scrollTop = scroll
 }
 
 function costs(u) {
   const values = [u.carried, u.write, u.fresh, u.output]
-  const labels = [['Carried context','cached input','rd'],['New context','written to cache','wr'],['Fresh input','not cached','in'],['Output','reasoning, tool calls and the answer','out']]
+  const labels = [['Cached context','re-read from the cache','rd'],['Cache write','written to cache','wr'],['New input','not cached','in'],['Output','reasoning, tool calls and the answer','out']]
   const shares = values.map(v => ratio(v,u.total))
   const rounded = shares.map(Math.floor)
   const order = [0,1,2,3].sort((a,b) => (shares[b]-rounded[b]) - (shares[a]-rounded[a]))
@@ -256,38 +327,36 @@ function chart(turns) {
     ${i===index?'<em>this turn</em>':''}<div class="bar" style="height:${ratio(u.total,max)*1.1}px">
     <i style="height:${ratio(u.total-u.carried,u.total)}%;background:var(--wr)"></i>
     <i style="height:${ratio(u.carried,u.total)}%;background:var(--rd)"></i></div></div>`).join('')}</div>
-    <div class="lbl">${turns.map((t,i) => `<div class="${i===index?'cur':''}" ${action('turn',i)}>T${i+1}<small>${short(t.usage.total)}</small></div>`).join('')}</div></div>
-    <div class="leg"><span><s style="background:var(--rd)"></s>carried context</span><span><s style="background:var(--wr)"></s>new in this turn</span></div>`
+    <div class="lbl">${turns.map((t,i) => `<div class="${i===index?'cur':''}"><button type="button" ${action('turn',i)} aria-label="Turn ${i+1}, ${num(t.usage.total)} tokens"${i===index?' aria-pressed="true"':''}>T${i+1}<small>${short(t.usage.total)}</small></button></div>`).join('')}</div></div>
+    <div class="leg"><span><s style="background:var(--rd)"></s>Cached context</span><span><s style="background:var(--wr)"></s>new in this turn</span></div>`
 }
 
 function showTurn() {
   const e = entries[open], t = e.turns[index]
   const q = quota(t.readings,true)
   const stats = [[short(t.calls[0]?.usage.carried ?? 0),'context carried in'],[t.calls.length,'model calls'],[tools(t).length,'tool calls'],[duration(t.end-t.start),'duration']]
-  render('turn', `<div class="top" style="--c:var(--${providerColor(e)})"><div class="back" ${action('back')}>‹ Day</div>
+  render('turn', `<div class="top" style="--c:var(--${providerColor(e)})"><button type="button" class="back" ${action('back')}>‹ Day</button>
     <div class="crumb">${date(t.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
-    <div class="pager"><div class="nav" ${action('turn',index-1)}>‹</div><div class="t">Turn ${index+1} of ${e.turns.length}</div>
-    <div class="nav" ${action('turn',index+1)}>›</div><div class="w">${clock(t.start,true)} · ${duration(t.end-t.start)}</div></div></div>
+    <div class="pager"><button type="button" class="nav" ${action('turn',index-1)} aria-label="Previous turn" aria-disabled="${index===0}">‹</button><div class="t">Turn ${index+1} of ${e.turns.length}</div>
+    <button type="button" class="nav" ${action('turn',index+1)} aria-label="Next turn" aria-disabled="${index===e.turns.length-1}">›</button></div>${tabs('Day',true)}</div>
     <div class="main"><div class="left">
     <section class="pr"><div class="tag">PROMPT <span>${t.prompt?'you · ':''}${clock(t.promptTime ?? t.start,true)}</span></div>
     <p class="fold">${html(label(t))}</p></section>
     <section class="wk"><div class="tag">WORK <span>${t.calls.length} model calls · ${tools(t).length} tool calls · ${duration(t.end-t.start)}</span></div>${work(t)}</section>
     <section class="rs"><div class="tag">RESULT <span>as shown in the CLI</span></div><pre class="fold">${t.result?'<i>●</i> '+html(t.result):'—'}</pre></section></div>
     <div class="right"><div class="pan"><h3>Cost of this turn</h3><div class="big">${num(t.usage.total)}<span>tokens</span></div>
-    ${q ? `<div class="sub" title="Observed change during activity">quota ${q}</div>` : ''}
+    ${q ? `<div class="sub" title="Observed change during activity">limit ${q}</div>` : ''}
     <div class="st">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     ${costs(t.usage)}<div class="sum"><span>Total</span><span>${num(t.usage.total)}</span></div></div>
     <div class="pan"><h3>Every turn of this entry</h3>${chart(e.turns)}</div></div></div>`)
   for (const el of document.querySelectorAll('.fold')) {
-    if (el.scrollHeight>el.clientHeight+1) el.insertAdjacentHTML('afterend','<span data-action="more">show all</span>')
+    if (el.scrollHeight>el.clientHeight+1) el.insertAdjacentHTML('afterend','<button type="button" class="show-all" data-action="more">show all</button>')
   }
   document.querySelector('.chart .cur').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
 let preset = 'Overview', customRange = null, rangeOpen = false, summaryTimer
 const DAY = 86400000
-const pad2 = n => String(n).padStart(2,'0')
-const inputDate = time => { const d = new Date(time); return [d.getFullYear(), pad2(d.getMonth()+1), pad2(d.getDate())].join('-') }
 function lengthText(ms) {
   const minutes = Math.floor(ms/60000), days = Math.floor(minutes/1440), hours = Math.floor(minutes/60)%24
   return (days ? days + (days === 1 ? ' day ' : ' days ') : '') + (days || hours ? hours + ' h ' : '') + minutes%60 + ' m'
@@ -300,23 +369,22 @@ function smDates(name, {from,to}) {
   return `${date(from,false)} – ${date(to-1,false)}`
 }
 
-const assumptions = 'The logs don’t say how much unallocated output was answer text. For turns with a result, we assign the last call’s remainder to the answer if it reports detail and has no tools, compaction or known abort. This may include commentary. We estimate the rest as work.'
+const assumptions = 'Other output: the log does not say what it was. For turns with a result, we assign the last call’s remainder to the answer if it reports detail and has no tools, compaction or known abort. This may include commentary. We estimate the rest as work.'
 
-function allocation(provider,split,estimates=true) {
+function allocation(split,estimates=true) {
   if (split.unallocated==null) return '<p>Restart the local server to see output details.</p>'
-  const name = provider==='Codex' ? 'reasoning' : 'thinking'
   const value = split.measured==null ? 'unknown' : num(split.measured)
   const missing = split.unknown ? ' · '+num(split.unknown)+(split.unknown===1?' call':' calls')+' without usable detail' : ''
-  const estimate = estimates ? `<br>Estimated work ${num(split.work)} · Estimated answer ${num(split.answer)}` : ''
-  return `<div class="allocation">Reported ${name} ${value} · Unallocated ${num(split.unallocated)}${missing}${split.invalid ? '<br>Conflicting output counts' : estimate}</div>`
+  const estimate = estimates ? `<br>Of the other output: estimated work ${num(split.work)} · estimated answer ${num(split.answer)}` : ''
+  return `<div class="allocation">Of the output: thinking ${value} · <span title="The log does not say what it was">other ${num(split.unallocated)}</span>${missing}${split.invalid ? '<br>Conflicting output counts' : estimate}</div>`
 }
 
 function smCard(name, dates, s, change, single) {
   const active = s.active >= 3600000 ? Math.floor(s.active/3600000)+' h '+Math.floor(s.active/60000)%60+' m' : duration(s.active)
   const arrow = !change ? '' : change.ratio > 1.25 ? '↑' : change.ratio < 0.8 ? '↓' : '≈'
-  const trendLine = change
-    ? `<div class="sm-dl${change.ratio > 1.5 ? ' sm-up' : ''}">${arrow} <b>${change.ratio.toFixed(1)}×</b> ${change.unit}<i>${change.note} ${short(Math.round(change.avg))}</i></div>`
-    : '<div class="sm-dl"><i style="margin:0">no earlier data to compare with</i></div>'
+  const trendLine = change?.early ? '<div class="sm-dl">Too early to compare</div>' : change
+    ? `<div class="sm-dl${change.ratio > 1.5 ? ' sm-up' : ''}">${arrow} <b>${change.ratio.toFixed(1)}×</b> ${change.unit}<i class="sm-base">${change.note} ${short(Math.round(change.avg))}</i></div>`
+    : '<div class="sm-dl"><i style="margin:0">No earlier data to compare with</i></div>'
   const quota = Object.entries(s.quota).map(([p,v]) => `<b>${p}</b> ${v == null ? '<i>no reading</i>' : Math.round(v)+'%'}`).join('<em>·</em>')
   const row = (level, label, color, value, of, dot) => `<div class="sm-r sm-${level}"><span class="sm-n">${dot ? `<s style="background:var(--${color})"></s>` : ''}${label}</span><span class="sm-b"><i style="width:${ratio(value,of)}%;background:var(--${color})"></i></span><span class="sm-v">${short(value)}</span><span class="sm-p">${pct(ratio(value,of))}</span></div>`
   const lines = [row('l0', 'All AI tools', 'ink', s.total, s.total, false)]
@@ -325,13 +393,41 @@ function smCard(name, dates, s, change, single) {
     for (const [label,value,color] of [['Cached context',u.carried,'rd'],['Cache write',u.write,'wr'],['New input',u.fresh,'in'],['Output',u.output,'out']]) {
       if (value > 0) lines.push(row('l2', label, color, value, u.total, true))
     }
-    if (u.output) lines.push(allocation(p,output))
+    if (u.output) lines.push(allocation(output,false))
   }
   return `<section class="sm-sc${single ? ' sm-one' : ''}"><div class="sm-sh"><h2>${name}</h2><span>${dates}</span></div>
     <div class="sm-big"><b>${short(s.total)}</b><span>tokens used</span></div>${trendLine}
     <div class="sm-st"><div><b>${s.count}</b><span>conversations</span></div><div><b>${active}</b><span>conversation time</span></div><div><b>${s.tools}</b><span>AI tool calls</span></div><div><b>${s.turns}</b><span>conversation turns</span></div></div>
-    <div class="sm-qt"><span>Peak weekly quota used</span>${quota}</div>
+    <div class="sm-qt"><span>Highest weekly limit used</span>${quota}</div>
     <div class="sm-cap">Where the tokens go <i>each % is the share of the line above it</i></div>${lines.join('')}</section>`
+}
+
+const RANKED = 5
+let rankPeriod = 'This week', rankShown = RANKED
+function limitMoved(turns) {
+  const readings = turns.flatMap(t => t.readings)
+  for (const [key,name] of windows) {
+    const change = limitGain(readings,key)
+    if (change) return `+${change.gain}% of ${name}`
+  }
+  return `<span class="no">${readings.length > 1 ? 'not comparable' : 'no reading'}</span>`
+}
+function ranking(name, range) {
+  const list = rankConversations(entries,range), all = sum(list).total, max = list[0]?.usage.total
+  const pick = !customRange && preset === 'Overview'
+  const rows = list.slice(0,rankShown).map(({entry:e,turns,usage},i) => {
+    const prompted = list => list.filter(t => !t.continued).length
+    const n = prompted(turns), whole = turns.length === e.turns.length
+    return `<li><a class="rk-r" href="/conversations/${encodeURIComponent(e.id)}/${e.start}"><b>${i+1}</b>
+      <span class="rk-n"><span title="${title(e)}"><s style="background:var(--${providerColor(e)})"></s>${title(e)}</span><small>${date(e.start,false)} · ${whole ? n : `${n} of ${prompted(e.turns)}`} turn${(whole ? n : prompted(e.turns))===1?'':'s'}${whole ? '' : ' in this period'}${failures(e,turns).length ? ' · <em>⚠ check failed</em>' : ''}</small></span>
+      <span class="rk-b">${bar(usage,max)}</span><span class="rk-v" title="${num(usage.total)}">${short(usage.total)}</span><span class="rk-v">${pct(ratio(usage.total,all))}</span><span class="rk-v">${limitMoved(turns)}</span><span>›</span></a></li>`
+  }).join('')
+  const left = list.length-rankShown, next = Math.min(20,left)
+  return `<section class="rank-table"><div class="rk-h"><h2>Where your tokens went</h2>${pick ? `<div class="rk-seg" role="group" aria-label="Period">${['Today','This week','This month'].map(p =>
+      `<button type="button" ${action('rankperiod',p)} aria-pressed="${p===name}">${p}</button>`).join('')}</div>` : `<span>${name}</span>`}</div>
+    ${rows ? `<div class="rk-r rk-th"><b>#</b><span>Conversation · click to open its breakdown</span><span>Tokens by type</span><span class="rk-v">Tokens</span><span class="rk-v">Share</span><span class="rk-v">Limit moved</span><span></span></div>
+    <ol>${rows}</ol>${left>0 ? `<button type="button" class="rk-more" ${action('rankmore')}>Show ${next} more${left>next ? ` (${num(left)} left)` : ''}</button>` : ''}
+    <p>Sorted by tokens. “Limit moved” is the change seen on your account while the conversation ran; other sessions can add to it.</p>` : '<p>No conversations in this period.</p>'}</section>`
 }
 
 function showSummary() {
@@ -344,24 +440,27 @@ function showSummary() {
     const change = trend(entries, name, range, readings)
     return smCard(name, smDates(name, range), s, change, periods.length === 1)
   }).join('')
-  const chips = ['Overview', ...presets].map(name =>
-    `<span class="sm-chip${!customRange && name === preset ? ' sm-on' : ''}" ${action('sumpreset', name)}>${name}</span>`).join('')
-  const custom = `<span class="sm-chip sm-cu${rangeOpen ? ' sm-open' : ''}${customRange && !rangeOpen ? ' sm-on' : ''}" ${action('sumcustom')}>
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>Custom range ${rangeOpen ? '▴' : '▾'}</span>`
+  const table = preset === 'Overview' && !customRange ? [rankPeriod, resolveWindow(rankPeriod, entries)] : periods[0]
+  const chips = ['Overview', ...presets].map(name => {
+    const on = !customRange && name === preset
+    return `<button type="button" class="sm-chip${on ? ' sm-on' : ''}" ${action('sumpreset', name)} aria-pressed="${on}">${name}</button>`
+  }).join('')
+  const custom = `<button type="button" aria-expanded="${rangeOpen}" class="sm-chip sm-cu${rangeOpen ? ' sm-open' : ''}${customRange && !rangeOpen ? ' sm-on' : ''}" ${action('sumcustom')}>
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>Custom range ${rangeOpen ? '▴' : '▾'}</button>`
   const shown = customRange ? { from: customRange.from, to: customRange.to - 1 } : { from: Date.now() - 7*DAY, to: Date.now() }
   const field = (id, value, type) => `<input type="${type}" id="${id}" value="${value}">`
   const calIcon = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>'
   const strip = !rangeOpen ? '' : `<div class="sm-rng">
-      <div><label>From</label><div class="sm-f"><div>${calIcon}${field('sm-fd', inputDate(shown.from), 'date')}</div><div>${field('sm-ft', clock(shown.from), 'time')}</div></div></div>
+      <div role="group" aria-label="From"><label>From</label><div class="sm-f"><div>${calIcon}${field('sm-fd', dayText(shown.from), 'date')}</div><div>${field('sm-ft', clock(shown.from), 'time')}</div></div></div>
       <span class="sm-arr">→</span>
-      <div><label>To</label><div class="sm-f"><div>${calIcon}${field('sm-td', inputDate(shown.to), 'date')}</div><div>${field('sm-tt', clock(shown.to), 'time')}</div></div></div>
-      <div class="sm-quick">Quick: <span ${action('sumquick', 1)}>Last hour</span><span ${action('sumquick', 6)}>Last 6 hours</span><span ${action('sumquick', 24)}>Last 24 hours</span></div>
+      <div role="group" aria-label="To"><label>To</label><div class="sm-f"><div>${calIcon}${field('sm-td', dayText(shown.to), 'date')}</div><div>${field('sm-tt', clock(shown.to), 'time')}</div></div></div>
+      <div class="sm-quick">Quick: <button type="button" ${action('sumquick', 1)}>Last hour</button><button type="button" ${action('sumquick', 6)}>Last 6 hours</button><button type="button" ${action('sumquick', 24)}>Last 24 hours</button></div>
       <div class="sm-len">Length${customRange ? ` <b>${lengthText(customRange.to - customRange.from)}</b>` : ''}</div>
-      <div class="sm-act"><span ${action('sumcancel')}>Cancel</span><span class="sm-go" ${action('sumapply')}>Apply</span></div>
+      <div class="sm-act"><button type="button" ${action('sumcancel')}>Cancel</button><button type="button" class="sm-go" ${action('sumapply')}>Apply</button></div>
     </div>`
   render('summary', `<div class="top"><div class="date">Summaries</div>${tabs('Summary')}</div><main class="sm-page">
     <div class="sm-bar">${chips}${custom}</div>${strip}
-    <div class="sm-cards">${cards}</div><p class="allocation">${assumptions}</p></main>`)
+    ${ranking(...table)}<div class="sm-cards">${cards}</div></main>`)
   if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
 }
 
@@ -373,28 +472,33 @@ function missingCallList() {
 
 let accuracy = [], findings = [], example = 0, legacyScan = false
 
+// Shown words only. Code and logs keep the original values.
+const GRADES = { Verified:'Check passed', Partial:'Can’t fully check', Disqualified:'Check failed' }
+const gradeName = status => GRADES[status] ?? html(status)
+const COMPONENTS = { fresh:'New input', carried:'Cached context', write:'Cache write', output:'Output', reasoning:'Thinking', thinking:'Thinking', work:'Work', answer:'Answer' }
+
 function grade(status) {
-  return `<strong class="grade ${html(status)}">${html(status)}</strong>`
+  return `<strong class="grade ${html(status)}">${gradeName(status)}</strong>`
 }
 
 function checks(result) {
   const passed = [...new Set(result.passed)].map(rule=>html(rule)).join(' · ')
   const issues = result.issues.map(i => {
     const values = i.actual != null && i.expected != null ? ` · got ${html(i.actual)}, expected ${html(i.expected)}` : ''
-    return `<li>${grade(i.grade)} ${html(i.rule)} ${html(i.field)}${i.line ? ' · Line '+html(i.line) : ''}${values}</li>`
+    return `<li>${grade(i.grade)} ${i.grade==='Disqualified' ? reason(i.rule)+' ' : ''}<code>${html(i.rule)}${i.field ? ' '+html(i.field) : ''}</code>${i.line ? ' · Line '+html(i.line) : ''}${values}</li>`
   }).join('')
   return `${passed ? '<p>Passed · '+passed+'</p>' : ''}${issues ? '<ul>'+issues+'</ul>' : ''}`
 }
 
 function grades(r) {
-  return `<div class="grades">${Object.entries({Total:r.total, Anatomy:r.anatomy, Arithmetic:r.arithmetic, Coverage:r.coverage})
+  return `<div class="grades">${Object.entries({Totals:r.total, Breakdown:r.anatomy, Arithmetic:r.arithmetic, 'Missing calls':r.coverage})
     .map(([name,value])=>`<div>${name} ${grade(value)}</div>`).join('')}</div>
-    <div class="components">${Object.entries(r.components).map(([k,v])=>`<span>${html(k)} ${grade(v)}</span>`).join('')}</div>`
+    <div class="components">${Object.entries(r.components).map(([k,v])=>`<span>${COMPONENTS[k] ?? html(k)} ${grade(v)}</span>`).join('')}</div>`
 }
 
 function buckets(u) {
   const total = u.carried+u.write+u.fresh+u.output
-  return `<div class="equation">${num(u.carried)} cached + ${num(u.write)} written + ${num(u.fresh)} fresh + ${num(u.output)} output
+  return `<div class="equation">${num(u.carried)} cached context + ${num(u.write)} cache write + ${num(u.fresh)} new input + ${num(u.output)} output
     = <b>${num(total)}</b>${total!==u.total ? ' · recorded total '+num(u.total) : ''}</div>`
 }
 
@@ -406,7 +510,7 @@ function callEvidence(call,index,provider) {
   const lines = evidence?.lines ?? [evidence?.line].filter(Boolean)
   const source = lines.length ? (lines.length===1?'Line ':'Lines ')+lines.join(', ') : 'No source line'
   return `<details class="record"><summary>Call ${index+1} · ${html(source)} · ${num(call.usage.total)} tokens</summary>
-    ${buckets(call.usage)}${allocation(provider,callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre>${note}</details>`
+    ${buckets(call.usage)}${allocation(callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre>${note}</details>`
 }
 
 // About and the dialog render the same graded snapshot. Never infer a grade from the equation.
@@ -424,9 +528,9 @@ function proof(r) {
     ${r.turns.map((t,i)=>{
       const turn = turns[i]
       return `<details class="evidence-turn"${i===0?' open':''}>
-        <summary>Entry ${t.entryIndex+1} · Turn ${t.index+1} · ${num(turn.usage.total)} tokens · Total ${grade(t.total)} Anatomy ${grade(t.anatomy)}</summary>
+        <summary>Entry ${t.entryIndex+1} · Turn ${t.index+1} · ${num(turn.usage.total)} tokens · Totals ${grade(t.total)} Breakdown ${grade(t.anatomy)}</summary>
         ${grades(t)}${buckets(turn.usage)}
-        ${allocation(r.provider,t)}
+        ${allocation(t)}
         ${checks(t)}${turn.calls.map((c,j)=>callEvidence(c,j,r.provider)).join('')}</details>`
     }).join('')}</article>`
 }
@@ -438,7 +542,7 @@ const legend = `<div class="meaning">${grade('Verified')} Evidence supports this
 
 function inspection(index) {
   const dialog = document.getElementById('inspection')
-  dialog.innerHTML = `<header><h2 id="inspection-title">Calculation Accuracy Test</h2>
+  dialog.innerHTML = `<header><h2 id="inspection-title">Check these numbers</h2>
     <form method="dialog"><button class="cta" autofocus>Close</button></form></header>
     <div class="inspection-body">${accuracy[index].provider ? `<p><button type="button" class="test-link" ${action('evidence',accuracy[index].provider==='Codex'?'':'claude')}>How do we know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
   dialog.showModal()
@@ -454,7 +558,7 @@ document.addEventListener('change',event=>{
 function showAbout() {
   const questions = [
     ['How do I know the tracker always tells the truth about cost/tokens for any given trace?',
-      'Look for missing or repeated calls, then compare the reported totals with the sum of the calls.', 'Check totals and coverage'],
+      'Look for missing or repeated calls, then compare the reported totals with the sum of the calls.', 'Check totals and missing calls'],
     ['How do I know it breaks down token/cost anatomy accurately for any given trace?',
       'Move one token between two categories. The total stays the same, so compare each category with the original usage.', 'Check token categories']
   ]
@@ -467,7 +571,7 @@ function showAbout() {
       <button type="button" class="cta" ${action('evidence')}>Codex proof</button></div></section>
     <div class="arow questions">${questions.map(([question,answer,link])=>`<section class="ac">
       <h2>${question}</h2><p>I flipped this question: how do I know it's wrong as soon as possible?</p>
-      <p>${answer}</p>${accuracy.length ? `<a href="#example">${link} ↓</a>` : ''}</section>`).join('')}</div>
+      <p>${answer}</p>${accuracy.length ? `<a href="#example" ${action('example')}>${link} ↓</a>` : ''}</section>`).join('')}</div>
     <div class="arow stages">
       <section class="ac astep"><h2><span class="an">1</span>Read local logs</h2>
         <p>Claude Code · <code>~/.claude/projects</code></p><p>Codex CLI · <code>~/.codex/sessions</code></p>
@@ -476,12 +580,12 @@ function showAbout() {
         <p>Codex includes cached reads and writes in input. Claude reports them separately. Count each once.</p>
         <p>Reasoning and thinking already belong to output.</p></section>
       <section class="ac astep"><h2><span class="an">3</span>Follow the totals</h2>
-        <p>Calls add up to turns, then conversations. Day and Summary count tokens when the turn starts, even across midnight.</p>
+        <p>Calls add up to turns, then conversations. Day and Summaries count tokens when the turn starts, even across midnight.</p>
         <p>External checks have limits. ccusage counted repeated Claude messages and returned no comparable modern Codex totals in our fixture check.</p></section>
     </div>
-    <section class="ac inspector"><h2>Calculation Accuracy Test</h2>${legend}
+    <section class="ac inspector"><h2>Check these numbers</h2>${legend}
     ${accuracy.length ? `<div class="choose"><label>Trace <select id="trace-choice">${accuracy.map((r,i)=>
-      `<option value="${i}"${i===example?' selected':''}>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')} · Total ${html(r.total)} / Anatomy ${html(r.anatomy)}</option>`).join('')}</select></label>
+      `<option value="${i}"${i===example?' selected':''}>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')} · Totals: ${gradeName(r.total)} / Breakdown: ${gradeName(r.anatomy)}</option>`).join('')}</select></label>
       <button class="cta" ${action('inspectExample')}>Open full test</button></div>
       <div id="example" tabindex="-1">${proof(accuracy[example])}</div>` : legacyScan
         ? '<p>Restart the local server and reload to see accuracy checks.</p>'
@@ -494,12 +598,13 @@ function showAbout() {
 This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}</p>
 ${missingCallList()}
 <div class="arow questions">
-<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Quota changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Background use.</b> Claude Code also calls the AI in the background and logs only a sum per session. Each Claude conversation shows it separately; no total includes it.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
-<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it. Claude Code can also start one itself, for example when a background task ends.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer of each conversation, shorter pauses included.</dd></dl></section></div>
+<section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Limit changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Background use.</b> Claude Code also calls the AI in the background and logs only a sum per session. Each Claude conversation shows it separately; no total includes it.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li></ul></section>
+<section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>New input</dt><dd>Text sent for the first time, not cached.</dd><dt>Cache write</dt><dd>New text saved so it can be re-read cheaply.</dd><dt>Cached context</dt><dd>Earlier text re-read from the cache.</dd><dt>Output</dt><dd>What the model wrote, thinking included.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it. Claude Code can also start one itself, for example when a background task ends.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer of each conversation, shorter pauses included.</dd></dl></section></div>
     </main>`)
 }
 
 async function showEvidence(provider = '') {
+  const asked = address
   let page
   try {
     const response = await fetch('/evidence'+(provider && '/'+provider))
@@ -508,17 +613,88 @@ async function showEvidence(provider = '') {
   } catch {
     page = '<main class="about-page"><p>Restart the local server and reload to see this page.</p></main>'
   }
+  // The reader may have moved on while the page was loading.
+  if (address !== asked) return
   render('evidence', `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
     <div class="date">How do we know?</div>
     <button type="button" class="test-link" ${action('evidence',provider ? '' : 'claude')}>${provider ? 'Codex' : 'Claude Code'} proof</button>${tabs()}</div>${page}`)
+}
+
+// One address per screen, so the browser's Back button and reload follow it.
+let address
+const dayAddress = (time = selected) => day(time) === day(Date.now()) ? '/' : '/#day/'+dayText(time)
+const slug = name => name.toLowerCase().replaceAll(' ','-')
+const turnAddress = (e,i) => `/#turn/${encodeURIComponent(e.id)}/${e.start}/${i+1}`
+const summaryAddress = () => '/#summaries'+(customRange ? `/${customRange.from}-${customRange.to}` : preset === 'Overview' ? '' : '/'+slug(preset))
+
+function route(to) {
+  // Leaving a note saves it, also when the browser's Back button leaves it.
+  if (document.activeElement?.dataset?.note) document.activeElement.blur()
+  address = to
+  scroll = document.querySelector('.col')?.scrollTop ?? scroll
+  const [screen,...rest] = to.replace(/^\/?#?/,'').split('/')
+  if (screen === 'summaries') {
+    const [,from,until] = rest[0]?.match(/^(\d{1,15})-(\d{1,15})$/)?.map(Number) ?? []
+    customRange = until > from ? { from, to:until } : null
+    preset = presets.find(name => slug(name) === rest[0]) ?? 'Overview'
+    rangeOpen = false
+    rankShown = RANKED
+    return showSummary()
+  }
+  if (screen === 'about') return showAbout()
+  if (screen === 'evidence') return showEvidence(rest[0] === 'claude' ? 'claude' : '')
+  if (screen === 'turn') {
+    const e = entries.findIndex(e => encodeURIComponent(e.id) === rest[0] && String(e.start) === rest[1])
+    const turn = entries[e]?.turns[rest[2]-1]
+    if (turn) {
+      open = e
+      index = rest[2]-1
+      if (day(turn.start) !== day(selected)) scroll = 0
+      selected = new Date(turn.start)
+      if (index >= TURN_LIMIT) moreTurns.add(e)
+      return showTurn()
+    }
+  }
+  const [,y,m,d] = (screen === 'day' && rest[0]?.match(/^(\d{4})-(\d\d)-(\d\d)$/)) || []
+  const next = y ? new Date(y,m-1,d) : new Date()
+  if (day(next) !== day(selected)) {
+    scroll = 0
+    onlyFailed = false
+  }
+  selected = next
+  showDay()
+}
+
+function go(to, replace = to === address) {
+  document.defaultView.history[replace ? 'replaceState' : 'pushState'](null,'',to)
+  return route(to)
+}
+document.defaultView.addEventListener('popstate', () => route('/'+document.defaultView.location.hash))
+
+document.addEventListener('keydown', event => {
+  // An open dialog closes itself.
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (calOpen) {
+    calOpen = false
+    redrawDay()
+    document.querySelector('.cal').focus()
+  } else if (rangeOpen && shown === 'summary') {
+    rangeOpen = false
+    showSummary()
+    document.querySelector('.sm-cu').focus()
+  }
+})
+
+function redrawDay() {
+  scroll = document.querySelector('.col').scrollTop
+  showDay()
 }
 
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]')
   if (!el && calOpen && !event.target.closest('.calpop, dialog')) {
     calOpen = false
-    scroll = document.querySelector('.col').scrollTop
-    return showDay()
+    return redrawDay()
   }
   if (!el || el.hasAttribute('aria-current')) return
   const n = Number(el.dataset.value)
@@ -531,34 +707,58 @@ document.addEventListener('click', event => {
       inspection(example)
       break
     case 'summary':
+      go(summaryAddress())
+      break
     case 'about':
-      scroll = document.querySelector('.col')?.scrollTop ?? scroll
-      if (el.dataset.action === 'about') showAbout()
-      else showSummary()
+      go('/#about')
       break
     case 'evidence':
-      scroll = document.querySelector('.col')?.scrollTop ?? scroll
-      showEvidence(el.dataset.value)
-      break
-    case 'anatomy':
-      // The link itself navigates. The browser's Back button then returns to this day.
-      document.defaultView.history.replaceState(null,'','/#day-'+selected.getTime())
+      go('/#evidence'+(el.dataset.value && '/'+el.dataset.value))
       break
     case 'how':
       document.defaultView.location.assign('/how-it-works')
       break
     case 'checkOwn':
-      showAbout()
+      go('/#about')
       document.querySelector('.inspector').scrollIntoView()
       break
-    case 'day':
-      showDay()
+    case 'example':
+      // Scroll only: the address names the screen.
+      event.preventDefault()
+      document.getElementById('example').scrollIntoView()
+      document.getElementById('example').focus({preventScroll:true})
       break
+    case 'copy':
+      document.defaultView.navigator.clipboard.writeText(el.previousElementSibling.textContent)
+        .then(() => { el.textContent = 'Copied ✓' }, () => {
+          document.defaultView.getSelection().selectAllChildren(el.previousElementSibling)
+          el.textContent = 'Press Ctrl+C to copy'
+        })
+      break
+    case 'day':
+      go(dayAddress())
+      break
+    case 'failed':
+      onlyFailed = !onlyFailed
+      showDay()
+      document.querySelector('.col').scrollTop = 0
+      break
+    case 'rankperiod':
+      rankPeriod = el.dataset.value
+      rankShown = RANKED
+      showSummary()
+      break
+    case 'rankmore': {
+      const first = rankShown
+      rankShown += 20
+      showSummary()
+      document.querySelectorAll('.rank-table li a')[first]?.focus({preventScroll:true})
+      break
+    }
     case 'sumpreset':
       preset = el.dataset.value
       customRange = null
-      rangeOpen = false
-      showSummary()
+      go(summaryAddress())
       break
     case 'sumcustom':
       rangeOpen = !rangeOpen
@@ -567,19 +767,18 @@ document.addEventListener('click', event => {
     case 'sumcancel':
       rangeOpen = false
       showSummary()
+      document.querySelector('.sm-cu').focus()
       break
     case 'sumquick':
       customRange = { from: Date.now() - n*3600000, to: Date.now() + 1 }
-      rangeOpen = false
-      showSummary()
+      go(summaryAddress())
       break
     case 'sumapply': {
       const from = new Date(`${document.getElementById('sm-fd').value}T${document.getElementById('sm-ft').value}`).getTime()
       const to = new Date(`${document.getElementById('sm-td').value}T${document.getElementById('sm-tt').value}`).getTime()
       if (Number.isNaN(from) || Number.isNaN(to) || to <= from) break
       customRange = { from, to: to + 1 }
-      rangeOpen = false
-      showSummary()
+      go(summaryAddress())
       break
     }
     case 'more':
@@ -588,52 +787,38 @@ document.addEventListener('click', event => {
       break
     case 'moreTurns':
       moreTurns.add(n)
-      scroll = document.querySelector('.col').scrollTop
-      showDay()
+      redrawDay()
+      document.querySelectorAll('button.tr')[TURN_LIMIT]?.focus({preventScroll:true})
       break
     case 'cal':
+      calOpen = !calOpen
+      calMonth = new Date(selected.getFullYear(),selected.getMonth(),1)
+      redrawDay()
+      break
     case 'calmonth':
-      scroll = document.querySelector('.col').scrollTop
-      if (el.dataset.action === 'cal') { calOpen = !calOpen; calMonth = new Date(selected.getFullYear(),selected.getMonth(),1) }
-      else calMonth = new Date(calMonth.getFullYear(),calMonth.getMonth()+n,1)
-      showDay()
+      calMonth = new Date(calMonth.getFullYear(),calMonth.getMonth()+n,1)
+      redrawDay()
       break
     case 'pick':
-      selected = new Date(n)
-      calOpen = false
-      open = -1
-      scroll = 0
-      showDay()
-      break
     case 'today':
-    case 'date':
       calOpen = false
-      selected = n ? new Date(selected.getFullYear(),selected.getMonth(),selected.getDate()+n) : new Date()
       open = -1
-      scroll = 0
-      showDay()
+      go(dayAddress(n || Date.now()))
       break
     case 'expand':
-      scroll = document.querySelector('.col').scrollTop
       open = open === n ? -1 : n
       index = -1
-      showDay()
+      redrawDay()
       break
     case 'turn':
       if (n<0 || n>=entries[open].turns.length) return
-      scroll = document.querySelector('.col')?.scrollTop ?? scroll
-      index = n
-      const turn = entries[open].turns[n]
-      if (day(turn.start) !== day(selected)) {
-        selected = new Date(turn.start)
-        scroll = 0
-      }
-      if (n >= TURN_LIMIT) moreTurns.add(open)
-      showTurn()
+      // Turns share one history step, so Back always leads to the day.
+      go(turnAddress(entries[open],n), shown === 'turn')
       break
     case 'back':
-      showDay()
+      go(dayAddress())
       document.querySelector('.tr.h')?.scrollIntoView({block:'nearest'})
+      document.querySelector('.tr.h')?.focus?.({preventScroll:true})
   }
 })
 
@@ -650,16 +835,11 @@ try {
   missingCalls = findings.filter(f => f.rule === 'missing-observed-call')
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings
+  setup = snapshot.claudeSetup
   attachClaudeQuota(entries, claudeReadings)
   codexReadings = entries.filter(e => e.provider === 'Codex')
     .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)
-  // The How it works page is a separate document and links back to one screen.
-  const { location, history } = document.defaultView
-  const screen = { '#summary':showSummary, '#about':showAbout, '#evidence':()=>showEvidence(), '#evidence-claude':()=>showEvidence('claude') }[location?.hash]
-  const back = Number(location?.hash?.match(/^#day-(\d+)$/)?.[1])
-  if (back) selected = new Date(back)
-  if (screen || back) history.replaceState(null,'','/')
-  ;(screen ?? showDay)()
+  route('/'+(document.defaultView.location.hash))
 } catch (error) {
   document.body.textContent = error.message
 }

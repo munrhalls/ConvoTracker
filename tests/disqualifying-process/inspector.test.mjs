@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url'
 import { parseCodex } from '../../codex.mjs'
 import { readClaude } from '../../claude.mjs'
 import { verify } from '../../accuracy.mjs'
+import { dayText } from '../../summary.mjs'
+
+const words = { Verified:'Check passed', Partial:'Can’t fully check', Disqualified:'Check failed' }
+const names = { fresh:'New input', carried:'Cached context', write:'Cache write', output:'Output', reasoning:'Thinking', thinking:'Thinking', work:'Work', answer:'Answer' }
 
 const fixtures = new URL('./fixtures/',import.meta.url)
 const single = readFileSync(new URL('single.jsonl',fixtures),'utf8')
@@ -18,13 +22,13 @@ async function mount(t,entries,readFindings,legacy=false,evidence='<main class="
   const listeners = {}, body = {}, dialog = {showModal(){this.open=true}}
   const panel = {}
   globalThis.document = {
-    body, defaultView:{location:{hash,assign(url){ document.opened = url }},history:{replaceState(a,b,url){ document.address = url }},setTimeout(){},clearTimeout,addEventListener(){}},
+    body, defaultView:{location:{hash,assign(url){ document.opened = url }},history:{pushState(a,b,url){ document.address = url },replaceState(a,b,url){ document.address = url }},setTimeout(){},clearTimeout,addEventListener(){}},
     addEventListener(name,fn){ listeners[name]=fn },
     getElementById:id=>id==='inspection'?dialog:id==='example'?panel:{},
     querySelector:()=>({scrollTop:0,scrollIntoView(){ document.scrolled = true }})
   }
   t.after(()=>{ delete globalThis.document; assert.deepEqual(snapshot,before) })
-  t.mock.method(globalThis,'fetch',async url=>url==='/evidence' ? {ok:evidence!==null,text:async()=>evidence} : {ok:true,json:async()=>snapshot})
+  t.mock.method(globalThis,'fetch',async url=>url.startsWith('/evidence') ? {ok:evidence!==null,text:async()=>evidence} : {ok:true,json:async()=>snapshot})
   await import('../../app.mjs?'+encodeURIComponent(t.name))
   function click(action,value) {
     const el = {dataset:{action,value},hasAttribute:()=>false}
@@ -40,7 +44,7 @@ for (const corrupt of [false,true]) {
     const entries = parseCodex(corrupt ? single.replace('"cached_input_tokens":0','"cached_input_tokens":1') : single,findings)
     const {snapshot,click,dialog} = await mount(t,entries,findings)
     const day = click('pick',entries[0].start)
-    assert.match(day,/Calculation Accuracy Test/)
+    assert.match(day,/Check these numbers/)
     click('inspect',0)
     assert.ok(dialog.open)
     const about = click('about')
@@ -52,28 +56,28 @@ for (const corrupt of [false,true]) {
     const proof = dialog.innerHTML.match(/<article class="proof">[\s\S]*?<\/article>/)?.[0]
     assert.ok(proof && about.includes(proof))
     assert.ok(proof.includes(snapshot.accuracy[0].id))
-    assert.equal(proof.match(/Reported reasoning 0 · Unallocated 119/g)?.length,2)
+    assert.equal(proof.match(/Of the output: thinking 0 · <span[^>]*>other 119</g)?.length,2)
     assert.match(proof,/Line 3/)
     assert.match(proof,/&quot;total_tokens&quot;: 13484/)
     assert.match(proof,/13,484/)
     assert.match(proof,/source-total/)
-    assert.match(proof,/Partial/)
+    assert.match(proof,/Can’t fully check/)
     assert.equal(proof.match(/class="grades"/g)?.length,2)
     assert.equal(proof.match(/class="components"/g)?.length,2)
     for (const result of [snapshot.accuracy[0],...snapshot.accuracy[0].turns]) {
       for (const [key,value] of Object.entries(result.components)) {
-        assert.ok(proof.includes(key+' <strong class="grade '+value+'">'+value+'</strong>'))
+        assert.ok(proof.includes(names[key]+' <strong class="grade '+value+'">'+words[value]+'</strong>'))
       }
     }
     if (corrupt) {
       assert.match(proof,/Reader findings/)
-      assert.match(proof,/Disqualified<\/strong> thread-component-mismatch/)
+      assert.match(proof,/Check failed<\/strong> The token counts do not add up. <code>thread-component-mismatch/)
       assert.match(proof,/&quot;calculated&quot;: 1/)
-      assert.match(proof,/Disqualified/)
+      assert.match(proof,/Check failed/)
       assert.match(proof,/13,364/)
     } else {
-      assert.doesNotMatch(proof,/Disqualified/)
-      assert.match(proof,/Verified/)
+      assert.doesNotMatch(proof,/Check failed/)
+      assert.match(proof,/Check passed/)
       assert.match(proof,/13,365/)
     }
   })
@@ -91,7 +95,7 @@ test('Claude fragments and rejected-only records remain inspectable and escaped'
   assert.ok(dialog.innerHTML.includes(panel.innerHTML))
   assert.match(panel.innerHTML,/Lines 2, 3/)
   assert.match(panel.innerHTML,/&quot;thinking_tokens&quot;: 45843/)
-  assert.match(panel.innerHTML,/Reported thinking 45,843 · Unallocated 1,118/)
+  assert.match(panel.innerHTML,/thinking 45,843 · <span[^>]*>other 1,118</)
   assert.match(panel.innerHTML,/107,371/)
   select(snapshot.accuracy.findIndex(r=>r.id==='<img>'))
   assert.match(panel.innerHTML,/orphan-usage/)
@@ -122,7 +126,7 @@ test('selecting a different trace opens that exact proof and keeps raw markup in
   click('inspectExample')
   assert.ok(dialog.innerHTML.includes(panel.innerHTML))
   assert.match(panel.innerHTML,/other/)
-  assert.match(panel.innerHTML,/Estimated answer 119/)
+  assert.match(panel.innerHTML,/estimated answer 119/)
   assert.match(panel.innerHTML,/commentary/)
   assert.match(panel.innerHTML,/&lt;\/pre&gt;&lt;img&gt;/)
   assert.doesNotMatch(panel.innerHTML,/<img>|id-13/)
@@ -143,11 +147,9 @@ test('Summary and proof distinguish missing reasoning from reported zero',async 
   e.start = e.end = e.turns[0].start = e.turns[0].end = Date.now()-1
   const {click,dialog} = await mount(t,entries,findings)
   click('inspect',0)
-  for (const markup of [dialog.innerHTML,click('summary')]) {
-    assert.match(markup,/Reported reasoning unknown · Unallocated 119/)
-    assert.match(markup,/Estimated work 119 · Estimated answer 0/)
-    assert.match(markup,/commentary/)
-  }
+  for (const markup of [dialog.innerHTML,click('summary')]) assert.match(markup,/thinking unknown · <span[^>]*>other 119<\/span> · 1 call without usable detail/)
+  assert.match(dialog.innerHTML,/estimated work 119 · estimated answer 0/)
+  assert.match(dialog.innerHTML,/commentary/)
 })
 
 test('impossible thinking suppresses estimates and retains the original count',async t=>{
@@ -160,7 +162,7 @@ test('impossible thinking suppresses estimates and retains the original count',a
   click('inspect',0)
   assert.match(dialog.innerHTML,/Conflicting output counts/)
   assert.match(dialog.innerHTML,/&quot;thinking_tokens&quot;: 46962/)
-  assert.doesNotMatch(dialog.innerHTML,/Estimated answer/)
+  assert.doesNotMatch(dialog.innerHTML,/estimated answer/)
 })
 
 test('An adjacent Codex difference is visible in both proofs without changing grades', async t => {
@@ -186,7 +188,7 @@ test('the evidence page opens from About and from a Codex test, and leads back',
   const entries = parseCodex(single,findings)
   const {click,dialog} = await mount(t,entries,findings)
   assert.match(click('about'),/data-action="evidence"/)
-  click('evidence')
+  click('evidence','')
   await settle()
   const page = document.body.innerHTML
   assert.match(page,/<main class="ev">/)
@@ -209,7 +211,7 @@ test('a Claude test points to the Claude proof',async t=>{
 
 test('an old server gives a restart hint, not an empty page',async t=>{
   const {click} = await mount(t,[],[],false,null)
-  click('evidence')
+  click('evidence','')
   await settle()
   assert.match(document.body.innerHTML,/Restart the local server/)
 })
@@ -217,7 +219,6 @@ test('an old server gives a restart hint, not an empty page',async t=>{
 test('How it works sits before About, opens its own page, and leads back to a screen',async t=>{
   const {click} = await mount(t,[],[],false,undefined,'#about')
   assert.match(document.body.innerHTML,/About ConvoTracker/)
-  assert.equal(document.address,'/')
   assert.match(click('day'),/>Summaries<\/button><button[^>]*data-action="how"[^>]*>How it works<\/button><button[^>]*>About</)
   click('how')
   assert.equal(document.opened,'/how-it-works')
@@ -229,12 +230,11 @@ test('each Day card links to its own conversation, and the way back opens that d
   const later = structuredClone(first)
   const shift = 24*3600000
   for (const item of [later,...later.turns]) { item.start += shift; item.end += shift }
-  const {click} = await mount(t,[later,first],findings,false,undefined,'#day-'+first.start)
-  const link = e => `href="/conversations/${e.id}/${e.start}" data-action="anatomy"`
-  assert.equal(document.address,'/')
+  const {click} = await mount(t,[later,first],findings,false,undefined,'#day/'+dayText(first.start))
+  const link = e => `href="/conversations/${e.id}/${e.start}"`
   assert.ok(document.body.innerHTML.includes(link(first)))
   assert.ok(!document.body.innerHTML.includes(link(later)))
   assert.ok(click('pick',later.start).includes(link(later)))
-  click('anatomy')
-  assert.equal(document.address,'/#day-'+later.start)
+  // The address already names the day, so the browser's Back button returns to it.
+  assert.equal(document.address,'/#day/'+dayText(later.start))
 })

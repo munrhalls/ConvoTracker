@@ -183,27 +183,29 @@ export function periodStats(entries, range, readings) {
   }
 }
 
+// Each earlier period stops at the same point as the running one. Periods that
+// begin before the first log are left out: a missing log is not a quiet day.
 export function trend(entries, preset, range, readings) {
-  const DAY = 86400000
+  const running = ['Today','This week','This month'].includes(preset)
+  if (running && range.to-range.from < hour) return { early:true }
   const total = summarize(entries, range, readings).usage.total
-  const span = range.to - range.from
-  let base, divisor = 1, unit, note
-  if (preset === 'Today') {
-    base = [range.from-7*DAY, range.from]
-    divisor = 7
-    unit = 'a usual day'
-    note = 'avg per day, previous 7 days:'
-  } else if (preset === 'This week') {
-    base = [range.from-28*DAY, range.from]
-    divisor = 4
-    unit = 'a usual week'
-    note = 'avg per week, previous 4 weeks:'
+  const back = (time,days) => { const d = new Date(time); return d.setDate(d.getDate()-days) }
+  const span = range.to-range.from
+  let bases, unit, note
+  if (preset === 'Today' || preset === 'This week') {
+    const [step,most,name] = preset === 'Today' ? [1,7,'day'] : [7,4,'week']
+    const first = new Date(entries.reduce((n,e) => Math.min(n,e.start),Infinity)).setHours(0,0,0,0)
+    bases = Array.from({length:most},(_,i) => [back(range.from,step*(i+1)),back(range.to,step*(i+1))]).filter(([from]) => from >= first)
+    unit = 'your usual by '+new Date(range.to).toLocaleTimeString('en-GB',{...(step===7 && {weekday:'short'}),hour:'2-digit',minute:'2-digit'})
+    note = `avg of previous ${bases.length} ${name}${bases.length===1 ? '' : 's'} by this ${step===1 ? 'time' : 'point'}:`
   } else if (preset === 'This month') {
-    const f = new Date(range.from)
-    const p = new Date(f.getFullYear(), f.getMonth()-1, 1).getTime()
-    base = [p, p+span]
+    const f = new Date(range.from), to = new Date(range.to)
+    const first = new Date(entries.reduce((n,e) => Math.min(n,e.start),Infinity)).setHours(0,0,0,0)
+    const base = [f.setMonth(f.getMonth()-1), Math.min(to.setMonth(to.getMonth()-1),range.from)]
+    bases = base[0] >= first ? [base] : []
+    const last = new Date(base[1]-1).getDate()
     unit = 'last month, same days'
-    note = 'last month:'
+    note = `${last===1 ? '1' : '1–'+last} of last month:`
   } else {
     const units = {
       'Last 2 days': 'the 2 days before',
@@ -211,11 +213,36 @@ export function trend(entries, preset, range, readings) {
       'Last month': 'the month before',
       'Last 6 months': 'the 6 months before',
     }
-    base = [range.from-span, range.from]
+    bases = [[range.from-span, range.from]]
     unit = units[preset] ?? 'the span before'
     note = 'previous span:'
   }
-  const avg = summarize(entries, {from:base[0], to:base[1]}, readings).usage.total / divisor
-  if (avg === 0) return null
-  return { ratio: total/avg, avg, unit, note }
+  const avg = bases.reduce((n,[from,to]) => n+summarize(entries,{from,to},readings).usage.total,0)/bases.length
+  return avg > 0 ? { ratio: total/avg, avg, unit, note } : null
+}
+
+// Conversations by the tokens of their turns inside the range, largest first.
+export function rankConversations(entries, range) {
+  const inside = inWindow(range)
+  return entries.map(entry => {
+    const turns = entry.turns.filter(t => inside(t.start))
+    return { entry, turns, usage:sum(turns) }
+  }).filter(r => r.usage.total > 0).sort((a,b) => b.usage.total-a.usage.total)
+}
+
+// Failed checks that touch these turns. A failure that belongs to no turn, such
+// as a damaged log line, can affect any of them, so every conversation shows it.
+export function failedChecks(result, entryIndex, turns) {
+  if (!result) return []
+  const failed = list => list.filter(i => i.grade === 'Disqualified')
+  const key = i => [i.rule,i.field,i.line].join()
+  const placed = new Set(result.turns.flatMap(t => failed(t.issues).map(key)))
+  return [...result.turns.filter(t => t.entryIndex === entryIndex && (!turns || turns.includes(t.index))).flatMap(t => failed(t.issues)),
+    ...failed(result.issues).filter(i => !placed.has(key(i)))]
+}
+
+// Local calendar date, as used in addresses.
+export function dayText(time) {
+  const d = new Date(time)
+  return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n => String(n).padStart(2,'0')).join('-')
 }

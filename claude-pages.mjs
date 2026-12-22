@@ -40,7 +40,7 @@ export function facts(data = example) {
 }
 
 // Order of the parts everywhere: cached, write, new, output.
-const PARTS = [[2,'Cached context','#c9ced6','#1a1a1a','Accumulated context (cached)'],[1,'Cache write','#aab3c1','#8d6bc8','Cache write'],
+const PARTS = [[2,'Cached context','#c9ced6','#c9ced6','Cached context'],[1,'Cache write','#8d6bc8;color:#fff','#8d6bc8','Cache write'],
   [0,'New input','#2f6db5;color:#fff','#2f6db5','New input'],[3,'Output','#e0891e','#e0891e','Output']]
 const link = (id,name) => `<a href="#f-${id}">${name}</a>`
 const FIELDS = [link('read','cache_read_input_tokens'),link('write','cache_creation_input_tokens'),link('input','input_tokens'),link('output','output_tokens')]
@@ -79,7 +79,7 @@ const SOURCE = [
       pick('assistant · message.usage','Tokens of one AI call. One call can fill several lines with the same ID and the same counts: counted once','{usage:{input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens, output_tokens_details:{thinking_tokens}}}')],
     [land('which AI call',[['message','id','The call’s ID; repeated lines are counted once'],['assistant','timestamp','When the call was recorded'],['message','model','Which model ran it'],['assistant','effort','Which effort level it used']]),
       land('what the AI call did',[['content','type','That it was thinking, text or a tool call'],['content','name','Which tool it asked for'],['content','input','Command or path if any, first line'],['content','text','The answer, if the call asked for no tool']]),
-      land('the AI call’s token parts',[['usage','cache_read_input_tokens','Cached context','read','#c9ced6'],['usage','cache_creation_input_tokens','Cache write','write','#aab3c1'],['usage','input_tokens','New input: only what the cache did not handle','input','#2f6db5'],['usage','output_tokens','Output','output','#e0891e'],['output_tokens_details','thinking_tokens','Thinking, part of Output','thinking','#a8610a']])])
+      land('the AI call’s token parts',[['usage','cache_read_input_tokens','Cached context','read','#c9ced6'],['usage','cache_creation_input_tokens','Cache write','write','#8d6bc8'],['usage','input_tokens','New input: only what the cache did not handle','input','#2f6db5'],['usage','output_tokens','Output','output','#e0891e'],['output_tokens_details','thinking_tokens','Thinking, part of Output','thinking','#a8610a']])])
 ].join('')
 
 const ASIDE = `<aside><h3>Also in the trace, not part of the cost anatomy</h3><div class="a2"><div>
@@ -102,7 +102,7 @@ const sum = (terms,color,name,n,from) => `<div class="eq"><div class="terms">${t
 
 function anatomy(f) {
   const turn = f.turns[TURN], call = turn.calls[CALL], cost = total(call.usage), T = TURN+1, C = CALL+1
-  return `<div class="sec" id="derived"><div class="side">Derived cost anatomy</div><div>
+  return `<div class="sec" id="derived"><div class="side">Where the tokens went</div><div>
 <div class="key"><b>From the trace:</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds or divides trace numbers. Exact, not estimated.<br>Claude Code writes no total for a call, so every total and percentage is worked out.</div>
 ${level('#1a1a1a','Conversation',num(f.total)+' tokens',f.turns.map((t,i) => `<div class="seg ${i===TURN ? 'sel' : ''}" style="flex:${t.total} 1 0;min-width:200px;"><b>Conversation turn ${i+1}</b><span>${num(t.total)} · ${share(t.total,f.total)}</span></div>`).join(''),'Turns: worked out by adding their AI calls.')}
 ${wedge('.seg.sel','#d9ebe4','#1f7a5c')}
@@ -115,7 +115,7 @@ ${level('#c4572b','AI call '+C,`${num(cost)} tokens · ${share(cost,f.total)} of
 ${sum(PARTS.map(([i,name,color]) => term(name,call.usage[i],'','background:'+color)),'#c4572b','AI call '+C,cost,'The four parts are from the trace and do not overlap. The total is worked out.')}
 ${sum(turn.calls.map((c,i) => term('AI call '+(i+1),total(c.usage),'call')),'#1f7a5c','Conversation turn '+T,turn.total,'Worked out from the AI calls.')}
 <div class="terms all">${f.turns.map((t,i) => term('Turn '+(i+1),t.total,i===TURN ? 'sel' : '')).join(plus)}</div><div class="op down_eq">=</div>
-<div class="total"><span>Total conversation cost</span><b>${num(f.total)} tokens</b></div><p class="from">Worked out from the turns. It covers the calls that answered your prompts. Claude Code also makes background calls without leaving token counts: <a href="/#evidence-claude">see what is missing</a>.</p></div></div></div>`
+<div class="total"><span>Total conversation cost</span><b>${num(f.total)} tokens</b></div><p class="from">Worked out from the turns. It covers the calls that answered your prompts. Claude Code also makes background calls without leaving token counts: <a href="/#evidence/claude">see what is missing</a>.</p></div></div></div>`
 }
 
 const stack = (usage,scale) => `<div class="stk">${PARTS.map(([i,,,color]) => `<i style="width:${(100*usage[i]/scale).toFixed(3)}%;background:${color}"></i>`).join('')}</div>`
@@ -128,7 +128,7 @@ function growth(f) {
     return PARTS.map(([i,,,color]) => {
       const height = 260*c.usage[i]/peak
       y -= height
-      return `<rect x="${(23+(from+k)*step).toFixed(1)}" y="${y.toFixed(1)}" width="${(step*0.85).toFixed(1)}" height="${height.toFixed(1)}" fill="${color}" opacity="${t===now ? 1 : 0.2}"/>`
+      return `<rect x="${(23+(from+k)*step).toFixed(1)}" y="${y.toFixed(1)}" width="${(step*0.85).toFixed(1)}" height="${height.toFixed(1)}" fill="${color}" opacity="${t===now ? 1 : 0.4}"/>`
     }).join('')
   }).join('')).join('') + spans.map(([from,to],t) => { const a = 23+from*step, b = 23+to*step-step*0.15
     return `<path d="M${a.toFixed(1)} 302H${b.toFixed(1)}" stroke="#1a1a1a" stroke-width="${t===now ? 5 : 1.5}"/><text x="${((a+b)/2).toFixed(1)}" y="324" text-anchor="middle" font-size="18" font-weight="${t===now ? 700 : 400}">T${t+1}</text>` }).join('')
@@ -136,7 +136,7 @@ function growth(f) {
     const far = add(f.turns.slice(0,i+1).flatMap(x => x.calls)), sofar = total(far)
     return `<div class="turn"><div class="tl"><h4>Conversation turn ${i+1}<span>${num(t.total)} tokens · ${count(t.calls.length,'AI call')}</span></h4><svg width="1420" height="330" viewBox="0 0 1420 330" aria-hidden="true">${chart(i)}</svg></div>
 <div class="tr">${PARTS.map(([k,,,color,name],n) => `<div class="pl${n ? '' : ' main'}"><i style="background:${color}"></i><span>${name}</span><b>${num(t.usage[k])}</b><em>${share(t.usage[k],t.total)} of turn</em></div>`).join('')}</div>
-<div class="cum"><p>After turn ${i+1}: <b>${num(sofar)}</b> tokens so far, <b class="big">${num(far[2])}</b> of them accumulated context (${share(far[2],sofar)})</p><div style="width:${(100*sofar/f.total).toFixed(3)}%">${stack(far,sofar)}</div></div></div>`
+<div class="cum"><p>After turn ${i+1}: <b>${num(sofar)}</b> tokens so far, <b class="big">${num(far[2])}</b> of them cached context (${share(far[2],sofar)})</p><div style="width:${(100*sofar/f.total).toFixed(3)}%">${stack(far,sofar)}</div></div></div>`
   }).join('')
 }
 
@@ -144,7 +144,7 @@ function weigh(f) {
   const bar = (title,values,note='') => { const all = total(values)
     return `<div class="sh"><h5>${title}</h5>${stack(values,all)}<p>${PARTS.map(([i,,,color,name]) => `<span><i style="background:${color}"></i>${name} <b>${share(values[i],all)}</b></span>`).join('')}</p>${note}</div>` }
   const few = f.turns.at(-1), many = f.turns[TURN]
-  return `<h3 class="q">When is accumulated context cheap, and when is it expensive?</h3><div class="three">
+  return `<h3 class="q">When is cached context cheap, and when is it expensive?</h3><div class="three">
 <div><h4>Cheap: it is still cached</h4><strong>1/20</strong><p>A cached token costs 20 times less than new input.</p><p class="from">From Anthropic’s price list, for this model.</p></div>
 <div><h4>Expensive: the cache is gone</h4><strong>40×</strong><p>After a break of more than an hour, the whole context has to be stored again. Storing costs 40 times as much as re-reading. This did not happen here.</p><p class="from">Price list: storing for 1 hour costs 2× new input. One hour is Claude Code’s default on a subscription.</p></div>
 <div><h4>It grows with: size × AI calls</h4><strong>${(many.usage[2]/few.usage[2]).toFixed(1)}×</strong><p>Turn ${f.turns.length} had ${count(few.calls.length,'AI call')}: ${num(few.usage[2])} cached tokens. Turn ${TURN+1} had ${many.calls.length} calls on a context of similar size: ${num(many.usage[2])}.</p><p class="from">Worked out from ${link('read','cache_read_input_tokens')}.</p></div></div>
@@ -165,10 +165,10 @@ export async function howItWorksClaude() {
   const f = facts()
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · how it works · Claude Code</title>
 <style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><script type="module" src="/how-wedges.mjs"></script></head><body>
-${bar('How it works','How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude</span><a href="/#evidence-claude">How do we know?</a></nav>
+${bar('How it works','How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude</span><a href="/#evidence/claude">How do we know?</a></nav>
 <h1>Claude Code Conversation tokens cost anatomy</h1><main><div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: what the app reads. Long records are shortened.</p></div>
 ${SOURCE}${ASIDE}${BRACE}<div class="head"><h2>2. Conversation anatomy</h2></div>${anatomy(f)}${BRACE}
-<div class="head"><h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>${num(f.all[2])} of ${num(f.total)} tokens (${share(f.all[2],f.total)})</b> are accumulated context.</p>
+<div class="head"><h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>${num(f.all[2])} of ${num(f.total)} tokens (${share(f.all[2],f.total)})</b> are cached context.</p>
 <div class="leg">${PARTS.map(([,,,color,name]) => `<span><i style="background:${color}"></i>${name}</span>`).join('')}</div><p class="from" style="text-align:center;margin:0 0 18px">Every token count in this part is worked out by adding up AI calls:<br>${FIELDS.join(' · ')}</p></div>
 <div class="sec" id="growth"><div class="side">Growth trends of cost</div><div>${growth(f)}${weigh(f)}</div></div></main></body></html>`
 }

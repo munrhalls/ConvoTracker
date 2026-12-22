@@ -1,4 +1,5 @@
 import { sum } from './usage.mjs'
+import { dayText, failedChecks } from './summary.mjs'
 
 // The conversation page: one Day card's conversation, drawn from the same
 // snapshot as Day. Markup follows design/conversation-detail/.
@@ -13,8 +14,8 @@ export function percent(part,whole) {
   return value.toFixed(1)+'%'
 }
 
-const kinds = [['carried','#1a1a1a','Accumulated context (cached)'],['write','#8d6bc8','Cache write'],['fresh','#2f6db5','New input'],['output','#e0891e','Output']]
-const callParts = [['carried','#c9ced6','Cached context',90],['write','#aab3c1','Cache write',110],['fresh','#2f6db5;color:#fff','New input',90],['output','#e0891e','Output',150]]
+const kinds = [['carried','#c9ced6','Cached context'],['write','#8d6bc8','Cache write'],['fresh','#2f6db5','New input'],['output','#e0891e','Output']]
+const callParts = [['carried','#c9ced6','Cached context',90],['write','#8d6bc8;color:#fff','Cache write',110],['fresh','#2f6db5;color:#fff','New input',90],['output','#e0891e','Output',150]]
 export const biggest = (items,[from,to]=[0,items.length-1]) => {
   let best = from
   for (let i=from; i<=to; i++) if (items[i].usage.total>items[best].usage.total) best = i
@@ -99,11 +100,11 @@ function growth(entry,all) {
   let before = 0
   const rows = shown.map((turn,i)=>{
     const u = turn.usage, far = sum(entry.turns.slice(0,i+1)), end = before+turn.calls.length
-    const chart = `<g opacity="0.2">${bars.slice(0,before).join('')}</g>${bars.slice(before,end).join('')}`
+    const chart = `<g opacity="0.4">${bars.slice(0,before).join('')}</g>${bars.slice(before,end).join('')}`
     before = end
     return `<div class="turn"><div class="tl"><h4>Conversation turn ${i+1}<span>${num(u.total)} tokens · ${count(turn.calls.length,'AI call')}</span></h4><svg width="100%" viewBox="-6 0 692 176" aria-hidden="true">${chart}</svg></div>
 <div class="tr">${kinds.map(([key,color,name],k)=>`<div class="pl${k ? '' : ' main'}"><i style="background:${color}"></i><span>${name}</span><b>${num(u[key])}</b><em>${percent(u[key],u.total)} of turn</em></div>`).join('')}</div>
-<div class="cum"><p>After turn ${i+1}: <b>${num(far.total)}</b> tokens so far, <b class="big">${num(far.carried)}</b> of them accumulated context (${percent(far.carried,far.total)})</p><div class="stk">${kinds.map(([key,color])=>`<i style="width:${(100*far[key]/total).toFixed(2)}%;background:${color}"></i>`).join('')}</div></div></div>`
+<div class="cum"><p>After turn ${i+1}: <b>${num(far.total)}</b> tokens so far, <b class="big">${num(far.carried)}</b> of them cached context (${percent(far.carried,far.total)})</p><div class="stk">${kinds.map(([key,color])=>`<i style="width:${(100*far[key]/total).toFixed(2)}%;background:${color}"></i>`).join('')}</div></div></div>`
   }).join('')
   const left = entry.turns.length-shown.length
   return rows + (left ? `<button type="button" class="more" data-open="more">Show ${count(left,'more turn')}</button>` : '')
@@ -126,10 +127,10 @@ export function conversation(entry,state,failed=false) {
   const models = [...new Set(turns.map(t=>t.model).filter(Boolean))].join(', ')
   const facts = [entry.provider,models,count(calls.flatMap(c=>c.tools).length,'AI tool call'),count(turns.length,'turn'),count(calls.length,'AI call'),num(usage.total)+' tokens']
   const head = `<h1>${html(name(entry))}</h1><p class="meta"><b>${span(entry)}</b> · ${facts.filter(Boolean).map(html).join(' · ')}</p>${
-    failed ? '<p class="intro"><b>An accuracy check failed for this conversation’s log, so these numbers may be wrong.</b> Open Calculation Accuracy Test on its Day card for details.</p>' : ''}`
+    failed ? '<p class="intro"><b>An accuracy check failed for this conversation’s log, so these numbers may be wrong.</b> Open “Check these numbers” on its Day card for details.</p>' : ''}`
   if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'+background(entry)
-  return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Derived cost anatomy</div><div id="anatomy">${anatomy(entry,state)}</div></div>
-<div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are accumulated context.</p>
+  return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Where the tokens went</div><div id="anatomy">${anatomy(entry,state)}</div></div>
+<div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are cached context.</p>
 <div class="leg">${kinds.map(([,color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
 <div class="sec"><div class="side">Growth trends of cost</div><div id="growth">${growth(entry,state.all)}</div></div>`
 }
@@ -180,10 +181,10 @@ async function show() {
     const entry = find(snapshot.entries,location.pathname)
     if (!entry) throw new Error('This conversation is not in the current logs. Go back to Day and open it again.')
     const result = snapshot.accuracy?.find(r=>r.provider===entry.provider && r.id===entry.id)
-    const failed = [result?.total,result?.anatomy].includes('Disqualified')
+    const failed = failedChecks(result,snapshot.entries.indexOf(entry)).length>0
     let state = start(entry)
     document.title = 'ConvoTracker · ' + name(entry)
-    for (const link of document.querySelectorAll('[data-day]')) link.href = '/#day-'+entry.start
+    for (const link of document.querySelectorAll('[data-day]')) link.href = '/#day/'+dayText(entry.start)
     main.innerHTML = conversation(entry,state,failed)
     wedges()
     // The section is drawn after the browser looked for the link's target.

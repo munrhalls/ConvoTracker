@@ -1,5 +1,7 @@
-import { appendFile, mkdir, readFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 const directory = new URL('./data/', import.meta.url)
 const log = new URL('claude-quota.jsonl', directory)
@@ -53,4 +55,21 @@ export async function readClaudeQuota() {
     readings.push(result)
   }
   return readings.sort((a,b) => a.time-b.time)
+}
+
+// Is this logger already connected? Only the answer leaves this function, never
+// the user's settings or script. off: no status line. other: one without the logger.
+export async function claudeSetup(settings = homedir()+'/.claude/settings.json') {
+  const path = fileURLToPath(import.meta.url)
+  const script = /[^\w./-]/.test(path) ? "'"+path.replaceAll("'","'\\''")+"'" : path
+  let command
+  try { command = JSON.parse(await readFile(settings,'utf8')).statusLine?.command } catch {}
+  if (typeof command !== 'string' || !command.trim()) return { state:'off', script }
+  if (command.includes('claude-quota.mjs')) return { state:'on', script }
+  for (const word of command.split(/\s+/)) {
+    const file = word.replace(/^["']|["']$/g,'').replace(/^(~|\$HOME)(?=\/)/,homedir())
+    if (!file.startsWith('/')) continue
+    try { if ((await stat(file)).size < 1e6 && (await readFile(file,'utf8')).includes('claude-quota.mjs')) return { state:'on', script } } catch {}
+  }
+  return { state:'other', script }
 }
