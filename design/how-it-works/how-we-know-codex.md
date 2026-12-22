@@ -1,12 +1,12 @@
 # How we know: the Codex "How it works" page
 
-Basis for a future "How do we know" page. Checked 2026-12-22, adversarially: each claim was attacked with the smallest test that could prove it wrong.
+Basis for the "How do we know?" page (`../evidence/`). Checked 2026-12-22, adversarially: each claim was attacked with the smallest test that could prove it wrong.
 Example trace: Codex conversation `01a2796b`, 282 lines. Every check prints counts and field names only, never trace text.
 Re-run from the repo root: `node _project/working-memory/how-it-works-evidence/check-page.mjs <page-text>` and `check-probes.mjs`.
 
 ## Verdict
 
-Every number on the page is correct. Every record and field shown exists in the trace. One claim is misleading (cache write 0) and five labels are slightly off. Fixes: `_project/working-memory/how-it-works-evidence/todo-step2.md`.
+Every number on the page is correct. Every record and field shown exists in the trace. One claim was misleading (cache write 0) and four labels were slightly off. All five were corrected in the design in PR #10.
 
 ## Confirmed
 
@@ -23,6 +23,8 @@ Every number on the page is correct. Every record and field shown exists in the 
 | Credit shares 40.9 / 32.1 / 27.0 % | cached×10 + new×200 + output×1,000 | 40.87 / 32.13 / 27.01 |
 | Rates 200 / 10 / 1,000 credits per 1M; "1/20" | OpenAI Codex rate card, read 2026-12-22: "GPT-6.3 Astra … 200 credits, 10 credits, 1,000 credits" | Confirmed |
 | Reasoning is inside output, never added again | OpenAI reasoning guide: reasoning tokens "are billed as output tokens"; reasoning ≤ output in all records | Confirmed |
+| Our sums equal Codex's own running total (`thread_token_usage`) | Compared after every call, all six fields | 36 of 36 calls here; 2,721 of 2,721 in all local traces |
+| Cached context is the earlier conversation, read again | Cached input of each call against the full input of the call before it | 35 of 35 follow-up calls re-read all but 3 to 19 tokens |
 | "14×" | 309,632 / 21,562 | 14.36 |
 | The cache was not lost between turns | Cached share of each turn's first call; gaps between turns | Turns 2–7 start ≥96.6% cached; longest gap 3.6 min |
 | Cached context includes the instructions | Attack: the OpenAI caching guide says top-level `instructions` are not cached on GPT-6.2+. If true here, every call would pay the ~4,500-token base instructions as new input | Smallest new input of any call is 58 tokens, so the instructions are inside the cached part |
@@ -32,11 +34,11 @@ Every number on the page is correct. Every record and field shown exists in the 
 | Quota reading: 5-hour and weekly | `rate_limits` windows | Only `codex`, 300 and 10,080 minutes |
 | One conversation (no 15-minute gap) | Gaps between turns | Longest gap 3.6 min |
 
-## Wrong or misleading
+## Wrong or misleading (as found; corrected in PR #10)
 
 | # | Page says | The truth | Weight |
 |---|---|---|---|
-| 1 | "Cache write 0", shown as a fact from the trace; New input = input − cached − write | Codex writes 0 in all 2,721 local records, in every conversation. OpenAI says GPT-5.6+ models do write caches and report them "when available". The Codex rate card says "Codex does not charge for cache writes." So the 0 most likely means "not reported", and any written tokens sit inside New input | Medium |
+| 1 | "Cache write 0", shown as a fact from the trace; New input = input − cached − write | Codex writes 0 in all 2,721 local records, in every conversation. OpenAI says GPT-5.6+ models do write caches and report them "when available". The Codex rate card says "Codex does not charge for cache writes." Each call re-reads what the previous call sent, so that text was stored. The 0 means "not reported", and the stored tokens sit inside New input | Medium |
 | 2 | `task_started` timestamp → "When the turn started" | The app uses your prompt's time when there is one. `task_started` is only the fallback. In this trace they differ by 0.1 s at most | Low |
 | 3 | Reasoning record: "Data: Only that it happened" | The record holds encrypted reasoning (15 of 15) and an empty summary (15 of 15). Only the app's reading is "that it happened" | Low |
 | 4 | `function_call` arguments → "The command or path, first line only" | Here the 3 function calls are ask-the-user and sleep. Their arguments hold questions and a duration, which the app does not show. Only `exec` (a custom tool call) carries a command | Low |
@@ -51,4 +53,4 @@ Every number on the page is correct. Every record and field shown exists in the 
 
 ## Still unknown
 
-- Whether Codex would ever record a non-zero cache write, and whether "does not charge for cache writes" means free or charged at the input rate. It changes the credit estimate only if writes are not 0.
+- Whether Codex would ever record a non-zero cache write. Whether "does not charge for cache writes" means free or charged at the input rate. If free, the credit estimate counts New input too high.
