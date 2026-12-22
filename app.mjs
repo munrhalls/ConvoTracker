@@ -155,6 +155,14 @@ function turnList(e,turns) {
     <div class="rows">${(cut ? rows.slice(0,TURN_LIMIT) : rows).join('')}</div>
     ${cut ? `<div class="mt"><button type="button" ${action('moreTurns',id)}>Show ${turns.length-TURN_LIMIT} more turns</button></div>` : ''}</div>`
 }
+// Background use belongs to a whole session, so it never enters a card's totals.
+function backgroundLine(e) {
+  const b = e.background
+  if (!b || (b.status==='known' && !b.total)) return ''
+  const text = b.status==='known' ? `<b title="${num(b.total)}">+ ${short(b.total)}</b> background tokens in the whole session, not included here`
+    : b.status==='pending' ? 'Background tokens: not known until the session closes' : 'Background tokens: not known for this session'
+  return `<div class="background">${text} · <a href="/conversations/${encodeURIComponent(e.id)}/${e.start}#background" ${action('anatomy')}>What is this?</a></div>`
+}
 function card(view, max) {
   const {entry:e, turns, usage} = view
   const id = entries.indexOf(e)
@@ -169,7 +177,7 @@ function card(view, max) {
       ${view.start !== e.start ? '<span class="res">continued</span>' : e.gap ? `<span class="res">resumed after ${Math.floor(e.gap/60000)} min</span>` : ''}
       <span class="span">${span(view)} · ${duration(view.end-view.start)}</span></div>
     <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
-    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}</div>
+    <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}${backgroundLine(e)}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
     <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}" ${action('anatomy')}>Open conversation anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
       ${trace<0 ? '' : `<button class="test-link" ${action('inspect',trace)}>Calculation Accuracy Test</button>`}</div>

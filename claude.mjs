@@ -61,7 +61,7 @@ function* messages(buffer, report) {
     start += bytes.length + 1
     line++
     const head = bytes.subarray(0, 512).toString()
-    if (!/"(?:role|type)"\s*:\s*"(?:user|assistant|ai-title|custom-title|system)"/.test(head) && !bytes.includes('"usage"')) continue
+    if (!/"(?:role|type)"\s*:\s*"(?:user|assistant|ai-title|custom-title|system|cost-state)"/.test(head) && !bytes.includes('"usage"')) continue
     let row
     try { row = JSON.parse(bytes) }
     catch {
@@ -73,6 +73,40 @@ function* messages(buffer, report) {
   }
 }
 
+const parts = ['fresh','carried','write','output']
+// A lost or rejected call would look like background use.
+const lossy = /^(?:invalid-|incomplete-|conflicting-id|missing-id|unmatched-usage)/
+
+// Claude Code calls the AI on its own too (recaps, prompt suggestions) and logs no
+// usage for those calls. Its session counter includes them, so the difference is
+// their sum. The counter has no times: never assign the difference to a turn or day.
+export function backgroundUse(counter, turns, problems = []) {
+  if (!counter) return { status: 'pending' }
+  const listed = new Map(), counted = new Map()
+  const add = (map, model, values) => map.set(model, (map.get(model) ?? [0,0,0,0]).map((n,i) => n+values[i]))
+  for (const turn of turns) for (const { usage } of turn.calls) add(listed, turn.model, parts.map(k => usage[k]))
+  for (const [model, u] of Object.entries(counter)) {
+    const values = [u?.inputTokens, u?.cacheReadInputTokens, u?.cacheCreationInputTokens, u?.outputTokens]
+    if (!values.every(validCount)) return { status: 'unclear' }
+    add(counted, model.replace(/\[1m\]$/, '').replace(/-\d{8}$/, ''), values)
+  }
+  const total = map => [...map.values()].flat().reduce((a,b) => a+b, 0)
+  const result = { status: 'known', counted: total(counted), listed: total(listed), helper: 0, usage: { fresh: 0, carried: 0, write: 0, output: 0 } }
+  for (const [model, values] of listed) {
+    const own = counted.get(model.replace(/-\d{8}$/, ''))
+    if (!own || own.some((n,i) => n < values[i])) return { status: 'unclear' }
+  }
+  if (problems.some(p => lossy.test(p.rule))) return { status: 'unclear' }
+  const answering = new Set([...listed.keys()].map(m => m.replace(/-\d{8}$/, '')))
+  for (const [model, values] of counted) {
+    parts.forEach((k,i) => { result.usage[k] += values[i] })
+    if (!answering.has(model)) result.helper += values.reduce((a,b) => a+b)
+  }
+  for (const values of listed.values()) parts.forEach((k,i) => { result.usage[k] -= values[i] })
+  result.total = result.counted-result.listed
+  return result
+}
+
 export function transcript(buffer, id, findings = []) {
   const trace = { id, provider: 'Claude Code' }
   const turns = []
@@ -81,7 +115,8 @@ export function transcript(buffer, id, findings = []) {
   }
   const calls = new Map()
   const fragments = new Set()
-  let turn, customTitle, previous
+  let turn, customTitle, previous, counter
+  const known = findings.length
   function begin(time, prompt = '') {
     turn = { start: time, end: time, prompt, result: '', calls: [], readings: [] }
     turns.push(turn)
@@ -89,6 +124,9 @@ export function transcript(buffer, id, findings = []) {
   for (const r of messages(buffer, report)) {
     if (r.type === 'ai-title') trace.title = r.aiTitle
     if (r.type === 'custom-title') customTitle = r.customTitle
+    if (r.type === 'cost-state') counter = r.modelUsage
+    // The counter is written when the session closes. A later call makes it old.
+    if (r.type === 'assistant') counter = undefined
     if (r.type === 'missing-prompt' || r.subtype === 'turn_duration') turn = null
     if (r.type !== 'assistant' && r.message?.usage) report(r.line, 'unmatched-usage')
     if (r.type !== 'user' && r.type !== 'assistant') continue
@@ -179,6 +217,7 @@ export function transcript(buffer, id, findings = []) {
     }
   }
   trace.title = customTitle || trace.title || turns.find(t => t.prompt)?.prompt.split('\n')[0].slice(0,90) || id
+  trace.background = backgroundUse(counter, turns, findings.slice(known))
   return { trace, turns }
 }
 
