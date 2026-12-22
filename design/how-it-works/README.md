@@ -79,7 +79,7 @@ AI call 12 of turn 4: 30,780 cached + 0 write + 7,590 new + 1,013 output = 39,38
 | Shown | Comes from |
 |---|---|
 | Cached context, "Accumulated context (cached)" | `cached_input_tokens`. Includes instructions and tool definitions, not only earlier turns. |
-| Cache write | `cache_write_input_tokens` |
+| Cache write | `cache_write_input_tokens`. Codex records 0 in all 2,721 local records checked: likely not reported, so any writes sit inside New input. The page says so (see how-we-know-codex.md). |
 | New input | **App computes:** `input_tokens − cached_input_tokens − cache_write_input_tokens` |
 | Output, Reasoning | `output_tokens`, `reasoning_output_tokens` |
 | Call total | `total_tokens`, checked against the parts |

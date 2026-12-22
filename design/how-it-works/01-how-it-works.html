@@ -135,7 +135,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="chunk" style="border-color:#c4572b">
 <h3 style="background:#c4572b">Chunk C. Each AI call</h3>
 <section class="rec "><b>response_item · reasoning</b>
-<div><em><strong>A reasoning step</strong><span>Data: Only that it happened</span><span>Anatomy: AI call. Its cost is in the usage record</span></em>{"timestamp": …, "ordinal": …, "type": "response_item", "payload": {<u>"type"</u>: "reasoning", "id": …, "summary": […], "encrypted_content": …, "internal_chat_message_metadata_passthrough": {"turn_id": …}}, "metadata": {"history_sequence": …, "sampled_through_sequence": …, "client_authored": …}}</div></section>
+<div><em><strong>A reasoning step</strong><span>Data: Encrypted reasoning, unreadable</span><span>Anatomy: AI call. Its cost is in the usage record</span></em>{"timestamp": …, "ordinal": …, "type": "response_item", "payload": {<u>"type"</u>: "reasoning", "id": …, "summary": […], "encrypted_content": …, "internal_chat_message_metadata_passthrough": {"turn_id": …}}, "metadata": {"history_sequence": …, "sampled_through_sequence": …, "client_authored": …}}</div></section>
 <section class="rec "><b>response_item · function_call</b>
 <div><em><strong>A tool request</strong><span>Data: Tool name and arguments</span><span>Anatomy: AI call. What it did; no token counts</span></em>{"timestamp": …, "ordinal": …, "type": "response_item", "payload": {"type": "function_call", "status": …, "id": …, <u>"name"</u>: …, <u>"arguments"</u>: …, "call_id": …, "internal_chat_message_metadata_passthrough": {"turn_id": …, "create_time": …}, "namespace": …}, "metadata": {"history_sequence": …, "sampled_through_sequence": …, "client_authored": …, "user_input_order": …}}</div></section>
 <section class="rec "><b>response_item · custom_tool_call</b>
@@ -220,7 +220,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="land">
 <h4>Lands in: the turn’s identity and time</h4>
 <div class="it"><code><small>task_started</small>turn_id</code><span class="ar">→</span><p>Which turn this is</p></div>
-<div class="it"><code><small>task_started</small>timestamp</code><span class="ar">→</span><p>When the turn started</p></div>
+<div class="it"><code><small>task_started</small>timestamp</code><span class="ar">→</span><p>When the turn started, if the prompt has no time</p></div>
 <div class="it"><code><small>task_complete</small>timestamp</code><span class="ar">→</span><p>When the turn ended</p></div></div>
 <div class="land">
 <h4>Lands in: the turn’s settings</h4>
@@ -247,14 +247,14 @@ aside .off>div{height:74px;overflow:hidden}
 <h4>Lands in: what the AI call did</h4>
 <div class="it"><code><small>reasoning</small>type</code><span class="ar">→</span><p>That the AI reasoned</p></div>
 <div class="it"><code><small>function_call</small>name</code><span class="ar">→</span><p>Which tool it asked for</p></div>
-<div class="it"><code><small>function_call</small>arguments</code><span class="ar">→</span><p>The command or path, first line only</p></div>
+<div class="it"><code><small>function_call</small>arguments</code><span class="ar">→</span><p>A command, path or search, first line only, if any</p></div>
 <div class="it"><code><small>custom_tool_call</small>name</code><span class="ar">→</span><p>Which tool it asked for</p></div>
 <div class="it"><code><small>custom_tool_call</small>input</code><span class="ar">→</span><p>What it sent, first line only</p></div></div>
 <div class="land">
 <h4>Lands in: the AI call’s token parts</h4>
 <div class="it"><code><small>usage</small>input_tokens</code><span class="ar">→</span><p><i style="background:#2f6db5"></i>All input; minus the next two = New input</p></div>
 <div class="it"><code><small>usage</small>cached_input_tokens</code><span class="ar">→</span><p><i style="background:#c9ced6"></i>Cached context</p></div>
-<div class="it"><code><small>usage</small>cache_write_input_tokens</code><span class="ar">→</span><p><i style="background:#aab3c1"></i>Cache write</p></div>
+<div class="it"><code><small>usage</small>cache_write_input_tokens</code><span class="ar">→</span><p><i style="background:#aab3c1"></i>Cache write (always 0 in Codex logs)</p></div>
 <div class="it"><code><small>usage</small>output_tokens</code><span class="ar">→</span><p><i style="background:#e0891e"></i>Output</p></div>
 <div class="it"><code><small>usage</small>reasoning_output_tokens</code><span class="ar">→</span><p><i style="background:#a8610a"></i>Reasoning, part of Output</p></div>
 <div class="it"><code><small>usage</small>total_tokens</code><span class="ar">→</span><p><i style="background:#1a1a1a"></i>The call’s total; checked against the parts</p></div></div></div></div></div></div>
@@ -296,7 +296,7 @@ aside .off>div{height:74px;overflow:hidden}
 <div class="seg " style="flex:1 1 0;min-width:250px;background:#aab3c1"><b>Cache write</b><span>0 · 0.0% of this call</span></div>
 <div class="seg " style="flex:7590 1 0;min-width:0px;background:#2f6db5;color:#fff"><b>New input</b><span>7,590 · 19.3% of this call</span></div>
 <div class="seg " style="flex:1013 1 0;min-width:330px;background:#e0891e"><b>Output</b><span>1,013 · 2.6% of this call</span>
-<div class="reason">Reasoning (part of output)<br>42 tokens</div></div></div><p class="from">From the trace, except New input: worked out as input − cached − write.</p></div><p class="intro wide">Box widths follow tokens. Very small parts are widened so they can be read.</p><svg class="brace" width="2200" height="190" viewBox="0 0 2200 190"><path d="M8 8C8 70.0 132.0 88.0 352.0 88.0H950.0C1040.0 88.0 1094.0 112.0 1100.0 172.0C1106.0 112.0 1160.0 88.0 1250.0 88.0H1848.0C2068.0 88.0 2192 70.0 2192 8" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-linecap="round"/></svg>
+<div class="reason">Reasoning (part of output)<br>42 tokens</div></div></div><p class="from">From the trace, except New input: worked out as input − cached − write. Codex logs always show Cache write 0; any writes are likely inside New input.</p></div><p class="intro wide">Box widths follow tokens. Very small parts are widened so they can be read.</p><svg class="brace" width="2200" height="190" viewBox="0 0 2200 190"><path d="M8 8C8 70.0 132.0 88.0 352.0 88.0H950.0C1040.0 88.0 1094.0 112.0 1100.0 172.0C1106.0 112.0 1160.0 88.0 1250.0 88.0H1848.0C2068.0 88.0 2192 70.0 2192 8" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-linecap="round"/></svg>
 <div class="calc">
 <h3>How the total is calculated</h3>
 <div class="eq">
@@ -411,7 +411,7 @@ aside .off>div{height:74px;overflow:hidden}
 <h3 class="q">When is accumulated context cheap, and when is it expensive?</h3>
 <div class="three">
 <div>
-<h4>Cheap: it is still cached</h4><strong>1/20</strong><p>A cached token counts 20 times less than a new input token.</p><p class="from">From OpenAI’s rate card.</p></div>
+<h4>Cheap: it is still cached</h4><strong>1/20</strong><p>A cached token costs 20 times fewer credits than a new input token.</p><p class="from">From OpenAI’s rate card.</p></div>
 <div>
 <h4>Expensive: the cache is gone</h4><strong>20×</strong><p>After a long enough break, the same context can be counted as new input again. This did not happen between the turns of this conversation.</p><p class="from">20×: from OpenAI’s rate card.</p></div>
 <div>
