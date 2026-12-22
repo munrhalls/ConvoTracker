@@ -44,6 +44,7 @@ for (const corrupt of [false,true]) {
     click('inspect',0)
     assert.ok(dialog.open)
     const about = click('about')
+    assert.match(about,/<main class="about-page">\s*<section[^>]*><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same/)
     assert.equal(questions.length,2)
     for (const q of questions) assert.ok(about.includes(q.slice(3)))
     assert.equal(about.split("I flipped this question: how do I know it's wrong as soon as possible?").length,3)
