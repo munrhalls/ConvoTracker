@@ -115,9 +115,9 @@ function coverageNotice() {
 }
 
 function tabs(current) {
-  const buttons = ['Day','Summary','About'].map(label => {
+  const buttons = ['Day','Summary','How it works','About'].map(label => {
     const active = label === current ? 'class="on" aria-current="page"' : ''
-    return `<button type="button" ${action(label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
+    return `<button type="button" ${action(label==='How it works'?'how':label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
   })
   const notice = coverageNotice()
   const warning = notice ? `<button class="coverage-warning" ${action('about')}>${notice} · All logs</button>` : ''
@@ -529,6 +529,9 @@ document.addEventListener('click', event => {
       scroll = document.querySelector('.col')?.scrollTop ?? scroll
       showEvidence()
       break
+    case 'how':
+      document.defaultView.location.assign('/how-it-works')
+      break
     case 'checkOwn':
       showAbout()
       document.querySelector('.inspector').scrollIntoView()
@@ -635,7 +638,11 @@ try {
   attachClaudeQuota(entries, claudeReadings)
   codexReadings = entries.filter(e => e.provider === 'Codex')
     .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)
-  showDay()
+  // The How it works page is a separate document and links back to one screen.
+  const { location, history } = document.defaultView
+  const screen = { '#summary':showSummary, '#about':showAbout, '#evidence':showEvidence }[location?.hash]
+  if (screen) history.replaceState(null,'','/')
+  ;(screen ?? showDay)()
 } catch (error) {
   document.body.textContent = error.message
 }

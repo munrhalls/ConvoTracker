@@ -6,6 +6,7 @@ import { readClaude } from './claude.mjs'
 import { readClaudeQuota } from './claude-quota.mjs'
 import { checkObservedCalls } from './observed-calls.mjs'
 import { readNotes, saveNote } from './notes.mjs'
+import { howItWorks } from './how-it-works.mjs'
 
 // Read the UI on request so a refresh picks up local edits. Only these files
 // are public, never the transcripts or the app's data directory.
@@ -16,7 +17,7 @@ for (const name of ['01-day', '02-turn', '03-summary']) {
 // The evidence page is its own design file: its first style block and its <main>.
 routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
 routes.set('/evidence', ['text/html','design/evidence/01-evidence.html',/<main[\s\S]*<\/main>/])
-for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs']) routes.set('/' + path, ['text/javascript', path])
+for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 let pendingScan
 async function scan() {
@@ -65,6 +66,9 @@ export const server = createServer(async (req, res) => {
       pendingScan ??= scan().finally(() => { pendingScan = undefined })
       const snapshot = { ...await pendingScan, notes: readNotes() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
+    }
+    if (req.url === '/how-it-works') {
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await howItWorks())
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()

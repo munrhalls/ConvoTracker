@@ -12,13 +12,13 @@ const spec = readFileSync(new URL('../disqualifying-process.md',import.meta.url)
 const questions = spec.split('\n').filter(line=>/^\d\. How do I know/.test(line))
 
 // Exercise the real event handlers with a local snapshot and no network or private files.
-async function mount(t,entries,readFindings,legacy=false,evidence='<main class="ev"></main>') {
+async function mount(t,entries,readFindings,legacy=false,evidence='<main class="ev"></main>',hash='') {
   const snapshot = {entries,readFindings,accuracy:legacy ? undefined : verify(entries,readFindings),notes:{},claudeReadings:[]}
   const before = structuredClone(snapshot)
   const listeners = {}, body = {}, dialog = {showModal(){this.open=true}}
   const panel = {}
   globalThis.document = {
-    body, defaultView:{setTimeout(){},clearTimeout,addEventListener(){}},
+    body, defaultView:{location:{hash,assign(url){ document.opened = url }},history:{replaceState(a,b,url){ document.address = url }},setTimeout(){},clearTimeout,addEventListener(){}},
     addEventListener(name,fn){ listeners[name]=fn },
     getElementById:id=>id==='inspection'?dialog:id==='example'?panel:{},
     querySelector:()=>({scrollTop:0,scrollIntoView(){ document.scrolled = true }})
@@ -212,4 +212,13 @@ test('an old server gives a restart hint, not an empty page',async t=>{
   click('evidence')
   await settle()
   assert.match(document.body.innerHTML,/Restart the local server/)
+})
+
+test('How it works sits before About, opens its own page, and leads back to a screen',async t=>{
+  const {click} = await mount(t,[],[],false,undefined,'#about')
+  assert.match(document.body.innerHTML,/About ConvoTracker/)
+  assert.equal(document.address,'/')
+  assert.match(click('day'),/>Summaries<\/button><button[^>]*data-action="how"[^>]*>How it works<\/button><button[^>]*>About</)
+  click('how')
+  assert.equal(document.opened,'/how-it-works')
 })
