@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transcript } from '../../claude.mjs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readClaude, transcript } from '../../claude.mjs'
+import { encode } from '../helpers.mjs'
 
 // Each case is a record order found in real Claude Code logs. No text is real.
 const at = s => new Date(Date.UTC(2026,0,1,10,0,s)).toISOString()
@@ -12,7 +16,7 @@ const answer = (id,s,more={}) => ({ type:'assistant', uuid:'u'+id, timestamp:at(
 const done = s => ({ type:'system', subtype:'turn_duration', timestamp:at(s) })
 function read(...rows) {
   const findings = []
-  const { turns } = transcript(Buffer.from(rows.map(r=>JSON.stringify(r)).join('\n')),'s',findings)
+  const { turns } = transcript(Buffer.from(encode(rows)),'s',findings)
   return { turns:turns.map(t=>[t.prompt,(t.start-Date.parse(at(0)))/1000,(t.end-Date.parse(at(0)))/1000,t.calls.length,Boolean(t.continued)]), rules:findings.map(f=>f.rule) }
 }
 
@@ -50,4 +54,43 @@ test('an old !command or pause never explains a later answer without a prompt',(
   assert.deepEqual(read(bash,typed(20,'next'),user(2000,'x',{ isMeta:true }),answer('a',2003)).rules,['orphan-usage'])
   const summary = user(2000,'x',{ isCompactSummary:true })
   assert.deepEqual(read(typed(0,'hi'),answer('a',1),summary,done(2001),answer('b',2002)).rules,['orphan-usage'])
+})
+
+const says = (id,s,content,more={}) => { const row = answer(id,s,more); row.message.content = content; return row }
+const text = t => ({ type:'text', text:t })
+async function scan(t,logs) {
+  const folder = mkdtempSync(join(tmpdir(),'claude-'))
+  t.after(()=>rmSync(folder,{ recursive:true }))
+  for (const [id,rows] of Object.entries(logs)) writeFileSync(join(folder,id+'.jsonl'),encode(rows)+'\n')
+  return readClaude([],folder)
+}
+
+test('a turn keeps its project, title, tools and answer',async t=>{
+  const [entry] = await scan(t,{ s:[typed(0,'Fix it\nplease'),says('a',1,[{ type:'thinking', thinking:'' },{ type:'tool_use', name:'Read', input:{ file_path:'/x/a.js\nmore' } }],{ cwd:'/x/shop', effort:'high' }),
+    result(2),says('b',3,[text('Do')]),{ ...says('b',4,[text('ne')]), uuid:'second' }] })
+  const [turn] = entry.turns
+  assert.deepEqual([entry.project,entry.title,turn.result,turn.model,turn.effort],['shop','Fix it','Done','m',undefined])
+  assert.deepEqual(turn.calls.map(c=>[c.tools,c.thinking]),[[[{ name:'Read', argument:'/x/a.js' }],true],[[],false]])
+  // A message in two pieces is one call.
+  assert.equal(entry.usage.total,20)
+})
+
+test('your own title wins over the written one, and that over the prompt',async t=>{
+  const written = { type:'ai-title', aiTitle:'Written' }, own = { type:'custom-title', customTitle:'Own' }
+  const titles = await scan(t,{ a:[typed(0,'x'),answer('a',1),written], b:[typed(5,'x'),own,answer('b',6),written] })
+  assert.deepEqual(titles.map(e=>[e.id,e.title]),[['a','Written'],['b','Own']])
+})
+
+test('automatic work counts without a prompt, and the program’s own messages are no prompt',()=>{
+  const auto = user(0,'x',{ promptSource:'system', turnOrigin:'task_notification' })
+  assert.deepEqual(read(auto,answer('a',1)),{ turns:[['',0,1,1,false]], rules:[] })
+  const interrupted = user(5,[text('Stopped')],{ interruptedMessageId:'a' })
+  for (const own of [user(5,'x',{ isMeta:true }),user(5,'x',{ isCompactSummary:true }),interrupted])
+    assert.equal(read(typed(0,'hi'),answer('a',1),own,answer('b',6)).turns.length,1)
+})
+
+test('a message Claude Code wrote itself is not an AI call',()=>{
+  const own = answer('x',2)
+  own.message.model = '<synthetic>'
+  assert.deepEqual(read(typed(0,'hi'),answer('a',1),own),{ turns:[['hi',0,1,1,false]], rules:[] })
 })

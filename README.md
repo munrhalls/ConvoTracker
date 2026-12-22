@@ -22,7 +22,7 @@ A Claude card can show **background tokens**. Claude Code also calls the AI on i
 
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 
-Run `node --test` to check accounting, Summary presets, rankings, chart totals and note persistence against local data. The restart test uses a temporary directory.
+Run `node --test` for all checks. The logs are the source of truth: [the tests](tests/README.md) compare what the app shows with the raw log lines, on small examples and on every log on this computer. Without local logs that last part is skipped.
 
 ## Turn on the Claude Code limit
 
@@ -34,7 +34,7 @@ Day shows these steps with your own file path and a copy button. If you already 
 
 Start a Claude Code session, get a response and reload ConvoTracker. The [Claude Code status line](https://code.claude.com/docs/en/statusline) can supply either or both quota windows. The script runs silently and saves only the session ID, timestamp, percentages and reset times in `data/claude-quota.jsonl`. It works while the app is closed.
 
-Usage limits shows the latest unexpired reading for each window. Entries and turns need two comparable readings from the same session. A one-second allowance after a turn accommodates delayed updates. Older activity has no Claude bars. Run `node claude.test.mjs` to see how many readings match recorded turns.
+Usage limits shows the latest unexpired reading for each window. Entries and turns need two comparable readings from the same session. A one-second allowance after a turn accommodates delayed updates. Older activity has no Claude bars.
 
 Start with the [desktop design](design/desktop/README.md) and [build notes](design/desktop/build-notes.md).
 

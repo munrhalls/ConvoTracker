@@ -7,7 +7,7 @@ import { readClaude } from '../../claude.mjs'
 import { readCodex } from '../../codex.mjs'
 import { parsed } from '../../file-cache.mjs'
 
-const fixture = name => new URL('fixtures/'+name,import.meta.url)
+const fixture = name => new URL('../fixtures/'+name,import.meta.url)
 function folder(t) {
   const dir = mkdtempSync(join(tmpdir(),'reload-'))
   t.after(()=>rmSync(dir,{recursive:true}))

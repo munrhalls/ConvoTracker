@@ -8,7 +8,10 @@ const example = JSON.parse(readFileSync(new URL('../../claude-example.json',impo
 const how = await howItWorksClaude(), proof = evidenceClaude()
 
 test('the example totals are the ones Claude Code recorded',()=>{
-  const f = facts()
+  const f = facts(), sum = list => list.reduce((a,b)=>a+b,0)
+  const turns = example.turns.map(calls=>sum(calls.flatMap(c=>c.usage)))
+  assert.deepEqual([f.total,f.turns.map(t=>t.total)],[sum(turns),turns])
+  assert.equal(sum(f.gap),sum(example.counter[example.model])-sum(turns))
   assert.equal(f.total,633630)
   assert.deepEqual(f.turns.map(t=>t.total),[167466,185375,198942,81847])
   assert.deepEqual(f.gap,[96,72,40924,78])
