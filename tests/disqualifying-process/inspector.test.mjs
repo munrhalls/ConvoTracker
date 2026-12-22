@@ -126,6 +126,11 @@ for (const failed of [false,true]) {
   })
 }
 
+test('About lists calls that went missing, where the Day warning leads',async t=>{
+  const {click} = await mount(t,[],[{provider:'Codex',trace:'gone',id:'call-9',rule:'missing-observed-call'}])
+  assert.match(click('about'),/Previously seen calls missing[^<]*\(1\)[\s\S]*call-9/)
+})
+
 test('each proof opens in the dialog and keeps raw markup inert',async t=>{
   const findings = []
   const entries = parseCodex(single,findings)
