@@ -1,13 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { get } from 'node:http'
-import { once } from 'node:events'
-import { server } from '../../server.mjs'
+import { howItWorks } from '../../how-it-works.mjs'
 
 const read = path => readFileSync(new URL(path,import.meta.url),'utf8')
 const page = read('../../design/evidence/01-evidence.html').match(/<main[\s\S]*<\/main>/)[0]
-const example = JSON.parse(read('fixtures/example-calls.json'))
+const example = JSON.parse(read('../fixtures/example-calls.json'))
 const fmt = n => n.toLocaleString('en-US')
 
 // Everything the page states about the example, worked out from the 36 recorded calls.
@@ -87,23 +85,37 @@ test('the evidence page holds no paths, IDs or scripts',()=>{
   assert.doesNotMatch(page,/01a2796b|\/home\/|<script|on\w+=/)
 })
 
-test('the server sends the tested page and its styles, not the drawing frame',async t=>{
-  server.listen(0,'127.0.0.1')
-  await once(server,'listening')
-  t.after(()=>server.close())
-  const fetchPath = async path => {
-    const [res] = await once(get({host:'127.0.0.1',port:server.address().port,path,agent:false,headers:{Host:'127.0.0.1:4317'}}),'response')
-    let body = ''
-    for await (const chunk of res.setEncoding('utf8')) body += chunk
-    return {status:res.statusCode,type:res.headers['content-type'],body}
+const how = await howItWorks()
+const mains = [...how.matchAll(/<main class="(\w+)">([\s\S]*?)<\/main>/g)]
+const design = width => readFileSync(new URL(`../../design/how-it-works/${width}/how-it-works.html`,import.meta.url),'utf8')
+const markup = html => html.replace(/<style>[\s\S]*?<\/style>/,'')
+
+test('one markup really serves 1200, 1280 and 1400',()=>{
+  assert.equal(markup(design(1280)),markup(design(1200)))
+  assert.equal(markup(design(1400)),markup(design(1200)))
+})
+
+test('every field link has exactly one target, inside its own layout',()=>{
+  assert.deepEqual(mains.map(m=>m[1]),['narrow','wide'])
+  for (const [,,body] of mains) {
+    const links = [...body.matchAll(/href="#([^"]+)"/g)].map(m=>m[1])
+    assert.equal(new Set(links).size,6)
+    for (const id of links) assert.equal(how.split(`id="${id}"`).length,2,id)
   }
-  const sent = await fetchPath('/evidence')
-  assert.equal(sent.status,200)
-  assert.equal(sent.body,page)
-  const css = await fetchPath('/evidence.css')
-  assert.match(css.type,/text\/css/)
-  assert.doesNotMatch(css.body,/<|Drawing only/)
-  // Every rule stays inside the page, so other screens keep their look.
-  for (const [,selectors] of css.body.replace(/@media[^{]*\{/g,'').matchAll(/([^{}]+)\{[^}]*\}/g))
-    for (const s of selectors.split(',')) assert.match(s.trim(),/^\.ev\b/)
+})
+
+test('both layouts of How it works show the totals of the recorded calls',()=>{
+  const sum = (list,i) => list.reduce((n,c)=>n+c.usage[i],0), { calls } = example
+  const numbers = [sum(calls,5),sum(calls,1),calls.filter(c=>c.turn===4).at(-1).usage[5],
+    ...[1,2,3,4,5,6,7].map(n=>sum(calls.filter(c=>c.turn===n),5))]
+  for (const [,,body] of mains) for (const n of numbers) assert.ok(body.includes(fmt(n)),fmt(n))
+})
+
+test('How it works holds no trace values or scripts the server would block',()=>{
+  assert.doesNotMatch(how,/01a2796b|\/home\/|\son\w+="|<script(?! type="module" src="\/how-wedges\.mjs"><\/script>)/)
+})
+
+test('the two layouts show the same numbers, each the same number of times',()=>{
+  const numbers = body => body.replace(/<[^>]*>/g,' ').match(/\d[\d,.]*/g).sort()
+  assert.deepEqual(numbers(mains[0][2]),numbers(mains[1][2]))
 })

@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseCodex } from '../../codex.mjs'
 import { transcript } from '../../claude.mjs'
+import { fixture } from '../helpers.mjs'
 import { checkObservedCalls } from '../../observed-calls.mjs'
 
-const fixture = name => readFileSync(new URL('./fixtures/'+name+'.jsonl',import.meta.url),'utf8')
 function setup(t) {
   const dir = pathToFileURL(mkdtempSync(join(tmpdir(),'call-history-'))+'/')
   t.after(() => rmSync(dir,{ recursive:true, force:true }))

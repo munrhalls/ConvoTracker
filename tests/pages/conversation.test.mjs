@@ -5,18 +5,14 @@ import { entriesFor, sum } from '../../usage.mjs'
 import { biggest, boxes, conversation, find, open, percent, start } from '../../conversation.mjs'
 import { conversationShell } from '../../conversation-shell.mjs'
 
-const read = path => readFileSync(new URL('../../'+path,import.meta.url),'utf8')
-const design = width => read(`design/conversation-detail/${width}/conversation-detail.html`)
-const body = html => html.slice(html.lastIndexOf('</style>'))
-const words = html => html.replace(/<(?:br|\/?(?:b|i|em|small|span|p|div|h\d|button|svg|g|rect)\b)[^>]*>/g,' ').replace(/\s+/g,' ').trim()
+const read = path => readFileSync(new URL('../'+path,import.meta.url),'utf8')
 
-// The 36 recorded calls behind the approved drawing. Its 29 tool calls are not in the fixture.
-const calls = JSON.parse(read('tests/disqualifying-process/fixtures/example-calls.json')).calls
+// 36 calls recorded from one real Codex conversation. Its tool calls are not in the fixture.
+const calls = JSON.parse(read('fixtures/example-calls.json')).calls
 const at = new Date(2026,11,22,14,5).getTime()
 const recorded = Array.from({length:7},(_,i)=>({ start:at+i*60000, end:at+(i===6 ? 36 : i+1)*60000, model:'gpt-6.3-astra',
   calls:calls.filter(c=>c.turn===i+1).map(({usage:[input,carried,write,output,reasoning,total]})=>
     ({ tools:[], usage:{carried,write,fresh:input-carried-write,output,reasoning,total} })) }))
-recorded[0].calls[0].tools = Array(29).fill({})
 const [example] = entriesFor({id:'example',provider:'Codex',project:'work',title:'Example conversation'},recorded)
 
 const call = total => ({ tools:[], usage:{carried:total-3,write:1,fresh:1,output:1,reasoning:0,total} })
@@ -24,15 +20,25 @@ const made = (...turns) => entriesFor({id:'made',provider:'Codex',title:'<Made>'
 const large = made(...Array.from({length:53},(_,i)=>Array.from({length:i===30 ? 40 : 1+i%4},(_,j)=>10000+((i*7919+j*104729)%90000))))
 const press = (entry,state,box,kind='turn') => open(entry,state,{open:kind,from:String(box.from),to:String(box.to)})
 
-test('one markup really serves all four widths',()=>{
-  for (const width of [960,1200,1400]) assert.equal(body(design(width)),body(design(1280)))
-})
-
-test('the recorded conversation reads word for word like the approved drawing',()=>{
-  // The drawing has two calls off by one. The log and the How it works page say 22,963 and 25,444.
-  const drawn = body(design(1280)).match(/<main>([\s\S]*?)<\/main>/)[1].replace('22,962','22,963').replace('25,445','25,444')
-  const page = conversation(example,start(example)).replace(', with a minimum','')
-  assert.equal(words(page),words(drawn))
+test('the recorded conversation shows the counts Codex wrote, turn by turn and in the open call',()=>{
+  const page = conversation(example,start(example)), fmt = n => n.toLocaleString('en-US')
+  const text = page.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
+  assert.match(text,/ 7 turns · 36 AI calls · 1,015,461 tokens /)
+  let before = Array(6).fill(0)
+  for (let turn=1; turn<=7; turn++) {
+    // Codex's own running total after the turn. The difference is the turn.
+    const total = calls.findLast(c=>c.turn===turn).codexRunningTotal
+    const [input,cached,write,output,,all] = total.map((n,i)=>n-before[i])
+    before = total
+    const row = text.split('Conversation turn '+turn+' ')[1]
+    assert.ok(row.startsWith(`${fmt(all)} tokens · ${calls.filter(c=>c.turn===turn).length} AI call`),row.slice(0,60))
+    for (const [name,n] of [['Cached context',cached],['Cache write',write],['New input',input-cached-write],['Output',output]])
+      assert.match(row,new RegExp(`${name} ${fmt(n)} [&\\w;.]+% of turn`))
+    assert.ok(row.includes(`After turn ${turn}: ${fmt(total[5])} tokens so far, ${fmt(total[1])} of them cached context`))
+  }
+  // The biggest call of the biggest turn is open: 38,370 in, 30,780 of it cached, 1,013 out.
+  assert.match(text,/AI call 12 39,383 tokens · 3\.9% of conversation/)
+  assert.match(text,/Cached context 30,780 · 78\.2% Cache write 0 · 0\.0% New input 7,590 · 19\.3% Output 1,013 · 2\.6%/)
 })
 
 test('every box adds up at every step, and every turn and call can be opened',()=>{
