@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="/01-day.css" id="day">
 <link rel="stylesheet" href="/02-turn.css" id="turn" media="not all">
 <link rel="stylesheet" href="/03-summary.css" id="summary" media="not all">
+<link rel="stylesheet" href="/evidence.css">
 <style>
 [data-action] { cursor:pointer }
 .missing-calls { margin:0 24px;overflow-wrap:anywhere }
@@ -101,6 +102,11 @@ textarea[data-note]::placeholder { color:var(--g2);opacity:1 }
 .test-link{margin-left:14px;background:none;border:0;font-size:13px}
 .about-page .arow{display:grid;gap:20px;padding:18px 24px 0}
 .about-page .questions{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:6px}
+button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;color:var(--g1);background:none;cursor:pointer}
+#inspection .test-link{margin-left:0}
+.about-page .know{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:18px 24px 0}
+.about-page .know p{margin:0}
+.about-page .know button{flex:none}
 .about-page .stages{grid-template-columns:repeat(3,minmax(0,1fr))}
 .about-page .ac{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;position:relative;overflow-wrap:anywhere}
 .about-page .astep:not(:last-child)::after{content:"→";position:absolute;right:-18px;top:45%;font-size:18px;color:var(--g1)}

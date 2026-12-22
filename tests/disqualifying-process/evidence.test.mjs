@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { get } from 'node:http'
+import { once } from 'node:events'
+import { server } from '../../server.mjs'
 
 const read = path => readFileSync(new URL(path,import.meta.url),'utf8')
 const page = read('../../design/evidence/01-evidence.html').match(/<main[\s\S]*<\/main>/)[0]
@@ -82,4 +85,25 @@ test('a lost, repeated or altered call breaks the proof',()=>{
 
 test('the evidence page holds no paths, IDs or scripts',()=>{
   assert.doesNotMatch(page,/01a2796b|\/home\/|<script|on\w+=/)
+})
+
+test('the server sends the tested page and its styles, not the drawing frame',async t=>{
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const fetchPath = async path => {
+    const [res] = await once(get({host:'127.0.0.1',port:server.address().port,path,agent:false,headers:{Host:'127.0.0.1:4317'}}),'response')
+    let body = ''
+    for await (const chunk of res.setEncoding('utf8')) body += chunk
+    return {status:res.statusCode,type:res.headers['content-type'],body}
+  }
+  const sent = await fetchPath('/evidence')
+  assert.equal(sent.status,200)
+  assert.equal(sent.body,page)
+  const css = await fetchPath('/evidence.css')
+  assert.match(css.type,/text\/css/)
+  assert.doesNotMatch(css.body,/<|Drawing only/)
+  // Every rule stays inside the page, so other screens keep their look.
+  for (const [,selectors] of css.body.replace(/@media[^{]*\{/g,'').matchAll(/([^{}]+)\{[^}]*\}/g))
+    for (const s of selectors.split(',')) assert.match(s.trim(),/^\.ev\b/)
 })
