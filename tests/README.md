@@ -1,6 +1,19 @@
-# Checking the readers
+# Tests
 
-Run `node tests/disqualifying-process/read.test.mjs` from the repository root with Node 22.23 or later. Each test names the failure it detects. No account, dependencies or private logs are required.
+**The trace is the source of truth.** Every expected number comes from the raw log lines. [raw.mjs](raw.mjs) reads them on its own and uses nothing from the app, so the app never checks itself. Official docs and other tools can confirm what a log field means. They never supply an expected number.
+
+Run `node --test` from the repository root with Node 22.23 or later. No dependencies or account are needed.
+
+| Folder | What it checks |
+| --- | --- |
+| `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
+| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. Also grades, summaries, notes, call history and reload. |
+| `pages/` | What each page shows, and who may ask the server for it. |
+| `local/` | The same comparison over every log on this computer. Skipped without logs, so CI skips it. Safe while a session is writing its log. |
+
+A new log shape gets a small made-up trace in `claude/` or `codex/`, never a copy of private text.
+
+## Fixtures
 
 The four JSONL files are reduced extracts of local CLI sessions. The extraction kept the original usage objects and available Codex counters, replaced identifiers consistently, shifted timestamps, removed unrelated events and stripped prompts, replies, paths, tool names and arguments. Line numbers refer to the files being parsed, starting at 1. Mutations exist only in memory.
 
@@ -19,7 +32,7 @@ A cumulative mismatch can indicate missing history or a truncated extract. The h
 
 ## Missing calls across reloads
 
-Run `node tests/disqualifying-process/observed.test.mjs` to exercise deletion, replacement, recovery, copied history and invalid storage in temporary directories. The tests leave your logs and call history alone.
+Run `node tests/shared/observed.test.mjs` to exercise deletion, replacement, recovery, copied history and invalid storage in temporary directories. The tests leave your logs and call history alone.
 
 After a successful scan, ConvoTracker remembers the provider, trace ID and call ID in `data/observed-calls.json` on this computer. The file is outside Git and contains no prompts, answers or token counts. Claude message IDs are checked across copies. Codex response IDs are checked within their trace.
 
@@ -29,7 +42,7 @@ Coverage is partial. The first scan establishes a baseline. Calls never seen, le
 
 ## Codex component counters
 
-Run `node tests/disqualifying-process/read.test.mjs`. In [the one-token test](read.test.mjs#L153-L162), the total stays at 13,484 and two findings identify the disputed cached input. The frozen [source line](fixtures/single.jsonl#L3) stays unchanged.
+Run `node tests/codex/read.test.mjs`. In [the one-token test](codex/read.test.mjs), the total stays at 13,484 and two findings identify the disputed cached input. The frozen [source line](fixtures/single.jsonl#L3) stays unchanged.
 
 For each matched modern record, the reader accumulates accepted calls in two scopes. A new task resets the turn. The thread continues across tasks. Each scope compares input (fresh + cached + cache writes), cached input, cache writes, output, reasoning and total against the corresponding provider counters. Reasoning is included in output.
 
@@ -43,45 +56,13 @@ The reader checks the first accepted usage per message and keeps all matching fr
 
 Thinking is part of output. An excess raises `invalid-split` and stays in raw evidence only. Missing thinking raises `missing-count`. Neither case changes reported output or proves an answer count. Even measured thinking leaves an inferred split between tool use and answers. These checks cover message usage, without assuming that iterations are additive or issuing grades.
 
-## Independent fixture comparison
+## Confirmation from another tool
 
-One-time replay with ccusage 20.1.4 on Node 22.23.2. CI checks the [frozen Claude differences](reference.test.mjs) without installing a CLI. Run from the repository root in Bash to refresh the comparison. Each offline process sees a temporary home populated only with sanitized fixtures.
-
-```bash
-set -eu
-d=$(mktemp -d)
-npm install --prefix "$d/cli" --ignore-scripts --no-audit --no-fund ccusage@20.1.4
-f=tests/disqualifying-process/fixtures
-mkdir -p "$d/.claude/projects/sample" "$d/.codex/sessions/2020/01/01" "$d/unique/.claude/projects/sample"
-cp "$f"/claude/{stream,fork}.jsonl "$d/.claude/projects/sample/"
-head -2 "$f/claude/stream.jsonl" > "$d/unique/.claude/projects/sample/stream.jsonl"
-for name in single tools; do
-  cp "$f/$name.jsonl" "$d/.codex/sessions/2020/01/01/rollout-$name.jsonl"
-done
-cd "$d"
-replay_usage() {
-  env -i HOME="$1" PATH="$PATH" "$d/cli/node_modules/.bin/ccusage" "$2" daily --offline --timezone UTC --json
-}
-replay_usage "$d/unique" claude
-replay_usage "$d" claude
-replay_usage "$d" codex
-```
-
-Claude values below are fresh input, cache creation, cache read, output and total. Differences subtract ConvoTracker from the CLI.
-
-| Sample | CLI | ConvoTracker | Difference |
-| --- | --- | --- | --- |
-| Stream lines 1–2 alone | 2 / 51160 / 9248 / 46961 / 107371 | 2 / 51160 / 9248 / 46961 / 107371 | 0 / 0 / 0 / 0 / 0 |
-| Jan 1 stream | 4 / 102320 / 18496 / 93922 / 214742 | 2 / 51160 / 9248 / 46961 / 107371 | +2 / +51160 / +9248 / +46961 / +107371 |
-| Jan 2 fork | 6 / 51371 / 227067 / 54557 / 333001 | 4 / 211 / 217819 / 7596 / 225630 | +2 / +51160 / +9248 / +46961 / +107371 |
-
-The full CLI total is 547743 versus 333001 (+214742). Each excess equals one repeated message. ConvoTracker merges the stream fragments and excludes the copied fork history by message ID. The sanitized rows lack request IDs. This difference cannot establish behavior on original logs.
-
-Codex returned an empty daily array for both modern `token_usage_record` files. ConvoTracker reads 13484 and 272312 respectively. A separate ten-token legacy `event_msg` / `token_count` control in the same directory returned ten. Modern Codex parity remains unresolved. Empty output supplies no comparable measurement. Neither comparison establishes completeness, thinking or answer attribution, or monetary cost.
+On 21 Dec 2026 ccusage 20.1.4 read the same Claude fixtures. It agreed on a single message and counted a repeated one twice (+107,371 tokens per copy). It returned nothing for modern Codex records. This confirms how the fields are read. No test depends on it.
 
 ## Token conservation and grades
 
-Run `node tests/disqualifying-process/conservation.test.mjs` for the Warsaw midnight and DST probes, navigation, all 120 balanced one-token transfers, aggregate mutations, missing evidence and output splits. The Day test uses a stub document and sanitized data. Day and Summary assign calls and tools to the start of their turn, including the lower bound and excluding the upper bound. Day ends at the next local midnight. Entry counts and full active durations belong to the day the entry started. A continuation shares the original entry note and turn numbers.
+Run `node tests/shared/grades.test.mjs` for all 120 balanced one-token transfers, aggregate mutations, missing evidence and output splits, and `node tests/shared/summary.test.mjs` for midnight, clock changes, presets and rankings. Day and Summary assign calls and tools to the start of their turn, including the lower bound and excluding the upper bound. Day ends at the next local midnight. Entry counts and full active durations belong to the day the entry started. A continuation shares the original entry note and turn numbers.
 
 The local `/entries` snapshot includes `accuracy` grouped by provider and trace ID. Each turn points to `entries[entryIndex].turns[index]` in that snapshot. Its lines refer to the original call evidence, including merged fragments. `passed` records successful checks and `issues` retains exceptions. Check `readFindings` for the full reader diagnostics, including records without an entry.
 
@@ -91,7 +72,7 @@ The local `/entries` snapshot includes `accuracy` grouped by provider and trace 
 
 ## Comparing repeated counts
 
-Run `node tests/disqualifying-process/redundancy.test.mjs` to exercise both readers.
+See the iteration tests in `claude/read.test.mjs` and the adjacent-event tests in `codex/read.test.mjs`.
 
 For Claude Code, a single complete `message` iteration and its enclosing usage describe the same message. A difference in input, output, cache read or cache creation raises `iteration-component-mismatch` on the first accepted fragment. Inspect both values in Original usage. The affected component and anatomy are Disqualified. The tracker keeps the enclosing counts and grades arithmetic separately. Missing, unfamiliar or multiple iterations supply no comparison. Existing count validation still applies.
 

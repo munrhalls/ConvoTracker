@@ -1,0 +1,145 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { dayText } from '../../summary.mjs'
+import { entriesFor } from '../../usage.mjs'
+import { mount } from './stub.mjs'
+
+const usage = total => ({ carried:total-3, write:1, fresh:1, output:1, reasoning:0, total })
+
+const turn = (start,total,extra) => ({ start, end:start+1000, prompt:'p', calls:[{ time:start, tools:[], usage:usage(total) }], readings:[], ...extra })
+
+const entry = (id,...turns) => entriesFor({ id, provider:'Claude Code', project:'shop', title:id },turns)
+
+const at = (day,hour,minute=0) => +new Date(2026,11,day,hour,minute)
+
+const issue = (rule,line,grade='Disqualified') => ({ rule, line, grade })
+
+const show = (t,entries,extra,options) => mount(t,{ entries, accuracy:[], ...extra },options)
+const conversations = () => [...entry('log a',turn(at(1,9),50),turn(at(1,9,5),60)),...entry('log a',turn(at(1,15),70))]
+
+test('Back returns from a turn to its day, and through every screen',async t=>{
+  const { click, back, stack, page } = await show(t,conversations())
+  click('pick',at(1,0))
+  assert.equal(stack.at(-1),'/#day/2026-12-01')
+  click('expand',0)
+  click('turn',0)
+  assert.match(click('turn',1),/Turn 2 of 2[\s\S]*<nav class="tabs">/)
+  assert.equal(stack.at(-1),`/#turn/log%20a/${at(1,9)}/2`)
+  assert.match(back(),/aria-expanded="true">▾ Hide 2/)
+  click('summary')
+  click('sumpreset','Last 7 days')
+  assert.equal(stack.at(-1),'/#summaries/last-7-days')
+  click('about')
+  back()
+  assert.match(page(),/data-value="Last 7 days" aria-pressed="true"/)
+  assert.match(back(),/data-value="Overview" aria-pressed="true"/)
+  assert.match(back(),/Tue 1 Dec 2026/)
+})
+
+test('reload opens the same screen, and an address of a lost turn opens Day',async t=>{
+  for (const [hash,text] of [[`#turn/log%20a/${at(1,15)}/1`,/Turn 1 of 1/],['#summaries/this-week',/data-value="This week" aria-pressed="true"/],
+    [`#summaries/${at(1,8)}-${at(1,20)}`,/<h2>Custom range<\/h2>/],['#about',/About ConvoTracker/],['#day/2026-12-01',/Tue 1 Dec 2026/],
+    ['#turn/gone/1/1',/<h2 class="ch">Conversations/],['#nonsense',/<h2 class="ch">Conversations/]]) {
+    await t.test(hash,async t=>assert.match((await show(t,conversations(),{},{ hash })).page(),text))
+  }
+})
+
+test('today has the plain address, so a reload tomorrow shows tomorrow',async t=>{
+  const { click, stack } = await show(t,conversations())
+  click('pick',at(1,0))
+  click('today')
+  assert.equal(stack.at(-1),'/')
+})
+
+test('everything clickable is a button or link, and Escape closes popups',async t=>{
+  const { click, key, page } = await show(t,conversations())
+  const screens = [click('pick',at(1,0)),click('expand',0),click('cal'),click('turn',0),click('summary'),click('sumcustom'),click('about')]
+  for (const [tag,name,attributes] of screens.join('').matchAll(/<(\w+)([^>]*data-action[^>]*)>/g)) {
+    // The bars repeat the buttons under them.
+    if (attributes?.includes('class="c ') || name.includes('class="c ')) continue
+    assert.match(tag,/^<(button|a) /)
+  }
+  click('day')
+  assert.match(click('cal'),/class="calpop"/)
+  assert.doesNotMatch(key('Escape'),/class="calpop"/)
+  click('summary')
+  assert.match(click('sumcustom'),/class="sm-rng"/)
+  assert.doesNotMatch(key('Escape'),/class="sm-rng"/)
+  assert.ok(page())
+})
+
+test('a failed check is on the card with its reason and can be filtered',async t=>{
+  const entries = [...entry('bad',turn(at(1,9),50)),...entry('good',turn(at(1,9),50))]
+  const accuracy = entries.map((e,i)=>({ provider:e.provider, id:e.id, turns:[{ entryIndex:i, index:0, issues:[] }], issues:i ? [] : [issue('invalid-json',3)] }))
+  const { click } = await show(t,entries,{ accuracy })
+  const day = click('pick',at(1,0))
+  assert.equal(day.split('⚠ Check failed').length,2)
+  assert.match(day,/A line of the log is damaged/)
+  assert.match(day,/1 of 2 conversations have a failed check/)
+  assert.doesNotMatch(click('failed'),/data-trace="good"/)
+  assert.match(click('failed'),/data-trace="good"/)
+})
+
+test('the limit box follows the setup, and an old server shows no steps',async t=>{
+  const script = '/app/claude-quota.mjs', old = { session:'s', time:1, primary:{ used:5, reset:2 } }
+  for (const [name,extra,text] of [
+    ['off',{ claudeSetup:{ state:'off', script } },/Turn on your Claude Code limit \(once\)[\s\S]*node \/app\/claude-quota\.mjs/],
+    ['other',{ claudeSetup:{ state:'other', script } },/keep your status line/],
+    ['on',{ claudeSetup:{ state:'on', script } },/Waiting for the first reading/],
+    ['expired',{ claudeSetup:{ state:'on', script }, claudeReadings:[old] },/No current reading/],
+    ['old',{},/no limit reading yet/]
+  ]) await t.test(name,async t=>{
+    const { click } = await show(t,conversations(),extra)
+    assert.match(click('pick',at(1,0)),text)
+  })
+})
+
+test('one name per token type, and no old words',async t=>{
+  const { click } = await show(t,conversations())
+  const all = [click('pick',at(1,0)),click('expand',0),click('turn',0),click('summary'),click('about')].join('').replace(/<[^>]+>/g,' ')
+  assert.doesNotMatch(all,/cache read|cached input|cached \/ read|carried context|accumulated context|fresh input|unallocated|disqualified|quota|accuracy test/i)
+  for (const name of ['New input','Cache write','Cached context','Output']) assert.ok(all.includes(name),name)
+  assert.equal(dayText(at(1,0)),'2026-12-01')
+})
+
+test('leaving with Back saves a note, and a redraw keeps keyboard focus',async t=>{
+  t.after(()=>{ delete globalThis.CSS })
+  const { click, back } = await show(t,conversations())
+  click('pick',at(1,0))
+  click('summary')
+  let left = 0, asked
+  document.activeElement = { dataset:{ note:'k' }, blur(){ left++ } }
+  back()
+  assert.equal(left,1)
+  document.activeElement = null
+  click('summary')
+  globalThis.CSS = { escape:text=>text }
+  document.activeElement = { dataset:{ action:'sumpreset', value:'Today' }, getAttribute:()=>null, blur(){ left++ } }
+  document.querySelector = s => { if (s.includes('data-action')) asked = s; return s==='dialog[open]' ? null : { focus(){}, scrollTop:0 } }
+  click('sumpreset','Today')
+  assert.equal(asked,'[data-action="sumpreset"][data-value="Today"]')
+  assert.equal(left,1)
+})
+
+test('a page that loads late does not replace the screen opened since',async t=>{
+  const { click, page } = await show(t,conversations())
+  click('evidence')
+  click('summary')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(page(),/class="rank-table"/)
+})
+
+test('a conversation that goes on after midnight keeps its note, turn numbers and share',async t=>{
+  const midnight = +new Date(2026,0,2)
+  const entries = entriesFor({ id:'night', provider:'Codex' },[turn(midnight-60000,1000,{ prompt:'before' }),turn(midnight,11,{ prompt:'after' })])
+  const { click, back } = await show(t,entries)
+  const day = click('pick',midnight)
+  assert.ok(day.includes('data-note="Codex:night:'+(midnight-60000)+'"'))
+  assert.match(day,/Codex 11 · 100%/)
+  const open = click('expand',0)
+  assert.match(open,/data-action="turn" data-value="1"/)
+  assert.doesNotMatch(open,/before/)
+  assert.match(click('turn',1),/Turn 2 of 2/)
+  click('turn',0)
+  assert.match(back(),/data-action="turn" data-value="1"/)
+})

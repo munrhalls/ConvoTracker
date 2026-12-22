@@ -1,39 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { parseCodex } from '../../codex.mjs'
-import { readClaude } from '../../claude.mjs'
 import { verify } from '../../accuracy.mjs'
 import { dayText } from '../../summary.mjs'
+import { claudeFixtures, fixture } from '../helpers.mjs'
+import { mount as page } from './stub.mjs'
 
 const words = { Verified:'Check passed', Partial:'Can’t fully check', Disqualified:'Check failed' }
 const names = { fresh:'New input', carried:'Cached context', write:'Cache write', output:'Output', reasoning:'Thinking', thinking:'Thinking', work:'Work', answer:'Answer' }
 
-const fixtures = new URL('./fixtures/',import.meta.url)
-const single = readFileSync(new URL('single.jsonl',fixtures),'utf8')
-
-// Exercise the real event handlers with a local snapshot and no network or private files.
-async function mount(t,entries,readFindings,legacy=false,evidence='<main class="ev"></main>',hash='') {
-  const snapshot = {entries,readFindings,accuracy:legacy ? undefined : verify(entries,readFindings),notes:{},claudeReadings:[]}
-  const before = structuredClone(snapshot)
-  const listeners = {}, body = {}, dialog = {showModal(){this.open=true}}
-  globalThis.document = {
-    body, defaultView:{location:{hash,assign(url){ document.opened = url }},history:{pushState(a,b,url){ document.address = url },replaceState(a,b,url){ document.address = url }},setTimeout(){},clearTimeout,addEventListener(){}},
-    addEventListener(name,fn){ listeners[name]=fn },
-    getElementById:id=>id==='inspection'?dialog:{},
-    querySelector:()=>({scrollTop:0,scrollIntoView(){ document.scrolled = true }})
-  }
-  t.after(()=>{ delete globalThis.document; assert.deepEqual(snapshot,before) })
-  t.mock.method(globalThis,'fetch',async url=>url.startsWith('/evidence') ? {ok:evidence!==null,text:async()=>evidence} : {ok:true,json:async()=>snapshot})
-  await import('../../app.mjs?'+encodeURIComponent(t.name))
-  function click(action,value) {
-    const el = {dataset:{action,value},hasAttribute:()=>false}
-    listeners.click({target:{closest:()=>el}})
-    return body.innerHTML
-  }
-  return {snapshot,click,dialog}
-}
+const single = fixture('single')
+// `accuracy` is what the server adds. An old server sends none.
+const mount = (t,entries,readFindings,{ old, ...options } = {}) =>
+  page(t,{ entries, readFindings, accuracy:old ? undefined : verify(entries,readFindings) },options)
 
 for (const corrupt of [false,true]) {
   test('About leads with the privacy notice and Day opens the proof, corrupt='+corrupt, async t => {
@@ -80,7 +59,7 @@ for (const corrupt of [false,true]) {
 
 test('Claude fragments and rejected-only records remain inspectable and escaped', async t => {
   const findings = []
-  const entries = await readClaude(findings,fileURLToPath(new URL('claude/',fixtures)))
+  const entries = await claudeFixtures(findings)
   findings.push({provider:'Codex',trace:'<img>',rule:'orphan-usage',line:9})
   const {click,dialog,snapshot} = await mount(t,entries,findings)
   const about = click('about')
@@ -151,7 +130,7 @@ test('each proof opens in the dialog and keeps raw markup inert',async t=>{
 })
 
 test('old server without accuracy data cannot be mistaken for an empty scan',async t=>{
-  const {click} = await mount(t,parseCodex(single),[],true)
+  const {click} = await mount(t,parseCodex(single),[],{ old:true })
   assert.match(click('about'),/Restart the local server/)
 })
 
@@ -168,7 +147,7 @@ test('Summary and proof distinguish missing reasoning from reported zero',async 
 })
 
 test('impossible thinking suppresses estimates and retains the original count',async t=>{
-  const entries = await readClaude([],fileURLToPath(new URL('claude/',fixtures)))
+  const entries = await claudeFixtures([])
   const e = entries.find(e=>e.id==='stream')
   const call = e.turns[0].calls[0]
   call.evidence.usage.output_tokens_details.thinking_tokens = 46962
@@ -214,7 +193,7 @@ test('the evidence page opens from About and from a Codex test, and leads back',
 
 test('a Claude test points to the Claude proof',async t=>{
   const findings = []
-  const entries = await readClaude(findings,fileURLToPath(new URL('claude/',fixtures)))
+  const entries = await claudeFixtures(findings)
   const {click,dialog} = await mount(t,entries,findings)
   click('about')
   click('inspect',0)
@@ -222,14 +201,14 @@ test('a Claude test points to the Claude proof',async t=>{
 })
 
 test('an old server gives a restart hint, not an empty page',async t=>{
-  const {click} = await mount(t,[],[],false,null)
+  const {click} = await mount(t,[],[],{ evidence:null })
   click('evidence','')
   await settle()
   assert.match(document.body.innerHTML,/Restart the local server/)
 })
 
 test('How it works sits before About, opens its own page, and leads back to a screen',async t=>{
-  const {click} = await mount(t,[],[],false,undefined,'#about')
+  const {click} = await mount(t,[],[],{ hash:'#about' })
   assert.match(document.body.innerHTML,/About ConvoTracker/)
   assert.match(click('day'),/>Summaries<\/button><button[^>]*data-action="how"[^>]*>How it works<\/button><button[^>]*>About</)
   click('how')
@@ -242,11 +221,11 @@ test('each Day card links to its own conversation, and the way back opens that d
   const later = structuredClone(first)
   const shift = 24*3600000
   for (const item of [later,...later.turns]) { item.start += shift; item.end += shift }
-  const {click} = await mount(t,[later,first],findings,false,undefined,'#day/'+dayText(first.start))
+  const {click,stack} = await mount(t,[later,first],findings,{ hash:'#day/'+dayText(first.start) })
   const link = e => `href="/conversations/${e.id}/${e.start}"`
   assert.ok(document.body.innerHTML.includes(link(first)))
   assert.ok(!document.body.innerHTML.includes(link(later)))
   assert.ok(click('pick',later.start).includes(link(later)))
   // The address already names the day, so the browser's Back button returns to it.
-  assert.equal(document.address,'/#day/'+dayText(later.start))
+  assert.equal(stack.at(-1),'/#day/'+dayText(later.start))
 })

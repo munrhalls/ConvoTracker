@@ -20,7 +20,7 @@ Steps 1 to 5 each show a picture, what we would see if it were wrong, and what w
 
 ## Rules
 - Plain words first, the app's own term in brackets once.
-- Every number must follow from `tests/disqualifying-process/fixtures/example-calls.json` (token counts of the 36 calls, no text or IDs) or be listed as an outside fact in `evidence.test.mjs`. The test fails on any other number.
+- Every number must follow from `tests/fixtures/example-calls.json` (token counts of the 36 calls, no text or IDs) or be listed as an outside fact in `tests/pages/codex-pages.test.mjs`. The test fails on any other number.
 - Bar widths follow tokens. Only Output is widened, to fit its label.
 - One layout from 960px up, at most 1220px wide. Colours follow `../how-it-works/README.md`.
 - Never show prompt text, replies, paths or IDs.

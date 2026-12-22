@@ -1,48 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { parseCodex } from '../../codex.mjs'
-import { readClaude } from '../../claude.mjs'
-import { entriesFor, sum } from '../../usage.mjs'
-import { summarize, dayStats } from '../../summary.mjs'
 import { verify } from '../../accuracy.mjs'
+import { entriesFor, sum } from '../../usage.mjs'
+import { periodStats, summarize } from '../../summary.mjs'
+import { claudeFixtures as claude, encode, fixture, rows } from '../helpers.mjs'
 
-process.env.TZ = 'Europe/Warsaw'
 const empty = {claude:[],codex:[]}
-function midnight(from,to) {
-  return entriesFor({provider:'Codex',id:'night'}, [from-60000,from,to-60000,to].map((start,i) => {
-    const total = [7,11,13,17][i]
-    const usage = {fresh:total,carried:0,write:0,output:0,reasoning:0,total}
-    return {start,end:start+1000,readings:[],prompt:'prompt '+i,calls:[{usage,tools:[]}]}
-  }))
-}
-
-for (const [month,date,hours] of [[0,2,24],[2,29,23],[9,25,25]]) {
-  test('Day and Summary conserve turn starts across '+hours+' hours', () => {
-    const from = +new Date(2026,month,date), to = +new Date(2026,month,date+1)
-    assert.equal(to-from,hours*3600000)
-    const entries = midnight(from,to)
-    const s = summarize(entries,{from,to},empty)
-    assert.equal(s.usage.total,24)
-    const d = dayStats(entries,from+12345)
-    assert.equal(d.usage.total,24)
-    assert.deepEqual(d.usage,s.usage)
-    assert.equal(d.active,61000)
-    assert.equal(d.count,1)
-    assert.deepEqual(d.cards.map(c=>c.usage.total),[11,13])
-    assert.equal(d.cards[0].entry,entries[0])
-    assert.equal(d.cards[0].turns[0],entries[0].turns[1])
-    assert.equal(s.providers[0].total,24)
-    assert.equal(s.traces[0].usage.total,24)
-    assert.equal(s.buckets.reduce((n,b)=>n+b.total,0),24)
-    assert.equal(s.parts.reduce((n,p)=>n+p[3],0),24)
-  })
-}
-
-const fixtures = new URL('./fixtures/', import.meta.url)
-const codex = (name='single') => parseCodex(readFileSync(new URL(name+'.jsonl',fixtures),'utf8'))
-const claude = (findings=[]) => readClaude(findings,fileURLToPath(new URL('claude/',fixtures)))
+const codex = (name='single') => parseCodex(fixture(name))
 const buckets = ['fresh','carried','write','output']
 
 test('all one-token transfers preserve total but contradict raw components', async () => {
@@ -110,6 +75,7 @@ test('omission, repetition, drift and rejected records survive aggregation', () 
   }
   const [rejected] = verify([],[{...finding,rule:'orphan-usage'}])
   assert.equal(rejected.coverage,'Disqualified')
+  assert.equal(rejected.arithmetic,'Partial')
   assert.equal(rejected.issues[0].line,3)
   turn.calls.push(turn.calls[0])
   turn.usage = entry.usage = sum(turn.calls)
@@ -136,40 +102,6 @@ test('reasoning and thinking shifts cannot create negative answer or work', asyn
       assert.equal(s.parts.reduce((n,p)=>n+p[3],0),s.usage.total)
     }
   }
-})
-
-test('continuation-only day keeps calendar, provider, note and turn identity', async t => {
-  const from = +new Date(2026,0,2)
-  const entries = midnight(from,from+86400000).slice(0,1)
-  const listeners = {}
-  const body = {}
-  const stub = {scrollTop:0,scrollIntoView(){}}
-  globalThis.document = {
-    body, defaultView:{location:{hash:''},history:{pushState(){},replaceState(){}},clearTimeout,addEventListener(){}},
-    addEventListener(name,fn) { listeners[name]=fn },
-    getElementById:()=>stub, querySelector:()=>stub, querySelectorAll:()=>[]
-  }
-  t.after(()=>{ delete globalThis.document })
-  t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>({entries,notes:{},claudeReadings:[]})}))
-  await import('../../app.mjs')
-  function click(action,value) {
-    const el = {dataset:{action,value},hasAttribute:()=>false}
-    listeners.click({target:{closest:()=>el}})
-    return body.innerHTML
-  }
-  const day = click('pick',from)
-  assert.ok(day.includes('data-note="Codex:night:'+(from-60000)+'"'))
-  assert.match(day,/Codex 11 · 100%/)
-  assert.match(day,/title="11">11/)
-  assert.ok(click('cal').includes('data-action="pick" data-value="'+from+'"'))
-  const expanded = click('expand',0)
-  assert.match(expanded,/data-action="turn" data-value="1"/)
-  assert.doesNotMatch(expanded,/prompt 0/)
-  assert.match(click('turn',1),/Turn 2 of 2/)
-  assert.match(click('back'),/class="tr h"/)
-  click('turn',1)
-  click('turn',0)
-  assert.match(click('back'),/prompt 0/)
 })
 
 test('incomplete splits, counter contradictions and empty turns stay scoped', async () => {
@@ -227,24 +159,90 @@ test('exclusive sum and output overlap catch contradictions even with matching s
   assert.equal(r.components.reasoning,'Disqualified')
 })
 
-test('both providers conserve raw calls through cards, traces, providers and chart', async () => {
-  const findings = []
-  const entries = [...codex(),...codex('tools'),...await claude(findings)]
-  const before = structuredClone(entries)
-  const results = verify(entries,findings)
-  assert.deepEqual(entries,before)
-  assert.ok(results.every(r=>r.arithmetic==='Verified'))
-  for (const card of entries) {
-    const from = new Date(card.start).setHours(0,0,0,0), to = new Date(from).setHours(24,0,0,0)
-    const s = summarize(entries,{from,to},empty)
-    const d = dayStats(entries,from)
-    const calls = entries.flatMap(e=>e.turns.filter(t=>t.start>=from && t.start<to).flatMap(t=>t.calls))
-    const usage = sum(calls)
-    assert.deepEqual(d.usage,usage)
-    assert.deepEqual(s.usage,usage)
-    assert.deepEqual(sum(s.traces),usage)
-    assert.equal(s.providers.reduce((n,p)=>n+p.total,0),usage.total)
-    assert.equal(s.buckets.reduce((n,b)=>n+b.claude+b.codex,0),usage.total)
-    assert.equal(s.parts.reduce((n,p)=>n+p[3],0),usage.total)
+test('commentary and an aborted result cannot establish an answer count',()=>{
+  const list = rows('single')
+  const message = phase => ({type:'response_item',timestamp:list[1].timestamp,
+    payload:{type:'message',role:'assistant',phase,content:[{text:'redacted'}]}})
+  for (const aborted of [false,true]) {
+    if (aborted) list.at(-1).payload.type = 'turn_aborted'
+    const events = [...list.slice(0,2),message('commentary'),message('final_answer'),...list.slice(2)]
+    const entries = parseCodex(encode(events))
+    const [t] = verify(entries,[])[0].turns
+    assert.equal(t.unallocated,119)
+    assert.equal(t.components.answer,'Partial')
+    assert.equal(t.answer,aborted ? 0 : 119)
   }
+})
+
+function entry(provider,details,last={}) {
+  const codex = provider==='Codex'
+  const calls = details.map((n,i)=>{
+    const usage = {fresh:0,carried:0,write:0,output:5,total:5,reasoning:codex ? n??0 : 0}
+    const raw = {input_tokens:0,output_tokens:5,...(codex
+      ? {cached_input_tokens:0,cache_write_input_tokens:0,total_tokens:5,reasoning_output_tokens:n}
+      : {cache_read_input_tokens:0,cache_creation_input_tokens:0,output_tokens_details:{thinking_tokens:n}})}
+    return {tools:[],usage,thinkingTokens:codex ? undefined : n,evidence:{line:i+1,lines:[i+1],usage:raw}}
+  })
+  Object.assign(calls.at(-1),last)
+  return entriesFor({provider,id:'test'},[{start:1,end:2,result:'text',calls}])[0]
+}
+
+const range = {from:0,to:10}
+
+for (const provider of ['Codex','Claude Code']) {
+  test(provider+' distinguishes unknown, zero and mixed measurements through Summary',()=>{
+    for (const n of [undefined,0,3,5]) {
+      const [r] = verify([entry(provider,[n])],[])
+      const [t] = r.turns
+      assert.equal(t.measured,n??null)
+      assert.equal(t.unallocated,5-(n??0))
+      assert.equal(t.answer,n==null ? 0 : 5-n)
+      assert.equal(r.components[provider==='Codex'?'reasoning':'thinking'],n==null?'Partial':'Verified')
+    }
+    const e = entry(provider,[3,undefined,2])
+    const [t] = verify([e],[])[0].turns
+    assert.deepEqual([t.measured,t.unknown,t.unallocated,t.work,t.answer],[5,1,10,7,3])
+    const [p] = periodStats([e],range,empty).prov
+    assert.deepEqual([p.output.measured,p.output.unknown,p.output.unallocated],[5,1,10])
+    assert.equal(p.u.output,15)
+    for (const last of [{tools:[{}]},{compaction:true}]) {
+      assert.equal(verify([entry(provider,[2],last)],[])[0].turns[0].answer,0)
+    }
+  })
+
+  test(provider+' rejects impossible subsets even when another call could absorb them',()=>{
+    for (const n of [-1,0.5,6]) {
+      const e = entry(provider,[n,2])
+      const [r] = verify([e],[])
+      assert.equal(r.components.answer,'Disqualified')
+      assert.equal(r.turns[0].measured,2)
+      assert.equal(r.turns[0].unallocated,8)
+      const s = summarize([e],range,empty)
+      assert.equal(s.parts.reduce((n,p)=>n+p[3],0),10)
+    }
+  })
+}
+
+test('mixed providers conserve output independently and exclude turns outside the range',()=>{
+  const a = entry('Claude Code',[4,1]), b = entry('Codex',[3])
+  const outside = entry('Codex',[5])
+  outside.turns[0].start = range.to
+  const entries = [a,b,outside]
+  const s = summarize(entries,range,empty)
+  assert.deepEqual([s.output.measured,s.output.unallocated,s.output.answer,s.output.work],[8,7,6,1])
+  assert.deepEqual(s.parts.slice(0,2).map(p=>p[3]),[8,7])
+  assert.deepEqual(periodStats(entries,range,empty).prov.map(({output:o})=>[o.measured,o.unallocated]),[[5,5],[3,2]])
+  a.turns[0].usage.output--
+  assert.equal(verify([a],[])[0].components.answer,'Disqualified')
+  b.turns[0].calls[0].usage.reasoning++
+  assert.equal(verify([b],[])[0].components.answer,'Disqualified')
+})
+
+test('missing parsed thinking cannot support a measured subset',()=>{
+  const e = entry('Claude Code',[3])
+  delete e.turns[0].calls[0].thinkingTokens
+  const [t] = verify([e],[])[0].turns
+  assert.equal(t.measured,null)
+  assert.equal(t.components.thinking,'Partial')
+  assert.equal(t.unallocated,5)
 })
