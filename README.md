@@ -16,6 +16,8 @@ Choose **Calculation Accuracy Test** on a Day card to inspect the full trace acr
 
 Open **How it works**, before About, to see one real Codex trace and where each token count comes from. It is laid out for windows 960px and wider.
 
+On a Day card, choose **Open conversation anatomy** to open that conversation's own page: its turns, the AI calls in a turn, the token parts of a call, and how accumulated context grows. It covers the whole conversation, even when a card shows only the part after midnight. If the link gives an empty page, restart the server once.
+
 Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 
 Run `node --test` to check accounting, Summary presets, rankings, chart totals and note persistence against local data. The restart test uses a temporary directory.

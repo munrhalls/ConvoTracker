@@ -1,0 +1,189 @@
+import { sum } from './usage.mjs'
+
+// The conversation page: one Day card's conversation, drawn from the same
+// snapshot as Day. Markup follows design/conversation-detail/.
+const html = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const num = n => n.toLocaleString('en-US')
+const count = (n,name) => num(n) + ' ' + name + (n===1 ? '' : 's')
+// Never round a real amount to nothing, or a part to the whole.
+export function percent(part,whole) {
+  const value = whole ? 100*part/whole : 0
+  if (part>0 && value<0.05) return '&lt;0.1%'
+  if (part<whole && value>=99.95) return '&gt;99.9%'
+  return value.toFixed(1)+'%'
+}
+
+const kinds = [['carried','#1a1a1a','Accumulated context (cached)'],['write','#8d6bc8','Cache write'],['fresh','#2f6db5','New input'],['output','#e0891e','Output']]
+const callParts = [['carried','#c9ced6','Cached context',90],['write','#aab3c1','Cache write',110],['fresh','#2f6db5;color:#fff','New input',90],['output','#e0891e','Output',150]]
+export const biggest = (items,[from,to]=[0,items.length-1]) => {
+  let best = from
+  for (let i=from; i<=to; i++) if (items[i].usage.total>items[best].usage.total) best = i
+  return best
+}
+
+// Boxes that fit the narrowest bar (860px at a 960px window). The biggest items
+// in range keep their own box; the rest merge with their neighbours.
+const BAR = 860
+export function boxes(items,picked,[from,to]=[0,items.length-1]) {
+  function layout(own) {
+    const list = []
+    for (let i=0; i<items.length; i++) {
+      const last = list.at(-1)
+      if (last && !own.has(i) && !own.has(i-1) && i!==from && i!==to+1) {
+        last.to = i
+        last.total += items[i].usage.total
+      } else list.push({ from:i, to:i, total:items[i].usage.total })
+    }
+    for (const box of list) {
+      // Room for the whole number on one line. The open box has a thicker border.
+      const extra = box.from===picked && box.to===picked ? 7 : 0
+      box.min = Math.max(box.from===box.to ? 71 : 95, 9*num(box.total).length+9)+extra
+    }
+    return list
+  }
+  const own = new Set([picked])
+  let result = layout(own)
+  const order = items.map((_,i)=>i).slice(from,to+1).sort((a,b)=>items[b].usage.total-items[a].usage.total)
+  for (const i of order) {
+    own.add(i)
+    const next = layout(own)
+    if (next.reduce((n,box)=>n+box.min,0)>BAR) break
+    result = next
+  }
+  return result
+}
+
+function bar(items,picked,range,total,name) {
+  const lower = name.toLowerCase()
+  return boxes(items,picked,range).map(({from,to,total:n,min})=>{
+    const group = from!==to
+    const on = from===picked && !group
+    const kind = (group ? ' grp' : name==='Call' ? ' call' : '') + (on ? name==='Call' ? ' pick' : ' sel' : '')
+    const label = group ? `${name}s ${from+1}–${to+1}` : `${name} ${from+1}`
+    return `<button type="button" class="seg${kind}" data-open="${lower}" data-from="${from}" data-to="${to}" aria-pressed="${on}" style="flex:${Math.max(n,1)} 1 0;min-width:${min}px!important"><b>${label}</b><span>${num(n)}<br>${percent(n,total)}</span></button>`
+  }).join('')
+}
+const level = (color,name,detail,content) => `<div class="lvl"><div class="name" style="background:${color}">${name}<small>${detail}</small></div><div class="bar_h">${content}</div></div>`
+const wedge = (from,fill,line) => `<svg class="wedge" data-from="${from}" data-fill="${fill}" data-line="${line}"></svg>`
+
+function anatomy(entry,state) {
+  const { turns, usage } = entry, turn = turns[state.turn], call = turn.calls[state.call]
+  const grouped = boxes(turns,state.turn,state.turns).some(b=>b.from!==b.to) || (call && boxes(turn.calls,state.call,state.calls).some(b=>b.from!==b.to))
+  const third = !call ? '' : wedge('.pick','#f6ddd2','#c4572b') +
+    level('#c4572b','AI call '+(state.call+1),`${num(call.usage.total)} tokens · ${percent(call.usage.total,usage.total)} of conversation`,
+      callParts.map(([key,color,name,min])=>`<div class="seg" style="flex:${Math.max(call.usage[key],1)} 1 0;min-width:${min}px!important;background:${color}"><b>${name}</b><span>${num(call.usage[key])} · ${percent(call.usage[key],call.usage.total)}</span></div>`).join(''))
+  return level('#1a1a1a','Conversation',num(usage.total)+' tokens',bar(turns,state.turn,state.turns,usage.total,'Turn')) +
+    wedge('.sel','#d9ebe4','#1f7a5c') +
+    level('#1f7a5c','Turn '+(state.turn+1),`${num(turn.usage.total)} tokens · ${count(turn.calls.length,'AI call')}`,
+      call ? bar(turn.calls,state.call,state.calls,turn.usage.total,'Call') : '<div class="seg" style="flex:1">The log has no AI calls for this turn.</div>') + third +
+    `<p class="intro wide">Opens on the biggest turn and its biggest AI call. Click any box to open that one instead.${grouped ? ' Click a grey box to see inside it.' : ''} Box widths follow tokens, with a minimum.${
+      state.turns || state.calls ? ' <button type="button" class="all" data-open="start">Back to the first view</button>' : ''}</p>`
+}
+
+const TURNS = 8
+function growth(entry,all) {
+  const total = entry.usage.total
+  const shown = all ? entry.turns : entry.turns.slice(0,TURNS)
+  const calls = shown.flatMap(t=>t.calls)
+  const step = 680/Math.max(36,calls.length), width = (step*0.82).toFixed(1)
+  const peak = Math.max(1,...entry.turns.flatMap(t=>t.calls.map(c=>c.usage.total)))
+  // One bar per call so far. Calls of earlier turns are faded.
+  const bars = calls.map((c,i)=>{
+    let y = 170
+    return kinds.map(([key,color])=>{
+      const height = 160*c.usage[key]/peak
+      y -= height
+      return height ? `<rect x="${(i*step).toFixed(1)}" y="${y.toFixed(1)}" width="${width}" height="${height.toFixed(1)}" fill="${color}"/>` : ''
+    }).join('')
+  })
+  let before = 0
+  const rows = shown.map((turn,i)=>{
+    const u = turn.usage, far = sum(entry.turns.slice(0,i+1)), end = before+turn.calls.length
+    const chart = `<g opacity="0.2">${bars.slice(0,before).join('')}</g>${bars.slice(before,end).join('')}`
+    before = end
+    return `<div class="turn"><div class="tl"><h4>Conversation turn ${i+1}<span>${num(u.total)} tokens · ${count(turn.calls.length,'AI call')}</span></h4><svg width="100%" viewBox="-6 0 692 176" aria-hidden="true">${chart}</svg></div>
+<div class="tr">${kinds.map(([key,color,name],k)=>`<div class="pl${k ? '' : ' main'}"><i style="background:${color}"></i><span>${name}</span><b>${num(u[key])}</b><em>${percent(u[key],u.total)} of turn</em></div>`).join('')}</div>
+<div class="cum"><p>After turn ${i+1}: <b>${num(far.total)}</b> tokens so far, <b class="big">${num(far.carried)}</b> of them accumulated context (${percent(far.carried,far.total)})</p><div class="stk">${kinds.map(([key,color])=>`<i style="width:${(100*far[key]/total).toFixed(2)}%;background:${color}"></i>`).join('')}</div></div></div>`
+  }).join('')
+  const left = entry.turns.length-shown.length
+  return rows + (left ? `<button type="button" class="more" data-open="more">Show ${count(left,'more turn')}</button>` : '')
+}
+
+const clock = time => new Date(time).toTimeString().slice(0,5)
+function span({start,end}) {
+  const day = time => new Date(time).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '
+  return day(start)===day(end) ? clock(start)+' – '+clock(end) : day(start)+clock(start)+' – '+day(end)+clock(end)
+}
+export const start = entry => {
+  const turn = biggest(entry.turns)
+  return { turn, call:biggest(entry.turns[turn].calls), all:false }
+}
+export const name = entry => [entry.project,entry.title].filter(Boolean).join(' · ')
+
+export function conversation(entry,state,failed=false) {
+  const { turns, usage } = entry
+  const calls = turns.flatMap(t=>t.calls)
+  const models = [...new Set(turns.map(t=>t.model).filter(Boolean))].join(', ')
+  const facts = [entry.provider,models,count(calls.flatMap(c=>c.tools).length,'AI tool call'),count(turns.length,'turn'),count(calls.length,'AI call'),num(usage.total)+' tokens']
+  const head = `<h1>${html(name(entry))}</h1><p class="meta"><b>${span(entry)}</b> · ${facts.filter(Boolean).map(html).join(' · ')}</p>${
+    failed ? '<p class="intro"><b>An accuracy check failed for this conversation’s log, so these numbers may be wrong.</b> Open Calculation Accuracy Test on its Day card for details.</p>' : ''}`
+  if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'
+  return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Derived cost anatomy</div><div id="anatomy">${anatomy(entry,state)}</div></div>
+<div class="rule"></div><h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are accumulated context.</p>
+<div class="leg">${kinds.map(([,color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
+<div class="sec"><div class="side">Growth trends of cost</div><div id="growth">${growth(entry,state.all)}</div></div>`
+}
+
+// What a click on a box, a grey box or "Show more" changes.
+export function open(entry,state,{open:kind,from,to}) {
+  const a = Number(from), b = Number(to), range = [a,b]
+  if (kind==='more') return { ...state, all:true }
+  if (kind==='start') return { ...start(entry), all:state.all }
+  if (kind==='call') return { ...state, call:biggest(entry.turns[state.turn].calls,range), calls:a===b ? state.calls : range }
+  const turn = biggest(entry.turns,range)
+  return { ...state, turn, turns:a===b ? state.turns : range, call:biggest(entry.turns[turn].calls), calls:undefined }
+}
+
+export function find(entries,path) {
+  const [,id,time] = path.match(/^\/conversations\/([^/]+)\/(\d+)$/) ?? []
+  return entries.find(e=>encodeURIComponent(e.id)===id && String(e.start)===time)
+}
+
+async function show() {
+  const { wedges } = await import('/how-wedges.mjs')
+  const main = document.querySelector('main')
+  try {
+    const response = await fetch('/entries')
+    if (!response.ok) throw new Error('Unable to read local sessions')
+    const snapshot = await response.json()
+    const entry = find(snapshot.entries,location.pathname)
+    if (!entry) throw new Error('This conversation is not in the current logs. Go back to Day and open it again.')
+    const result = snapshot.accuracy?.find(r=>r.provider===entry.provider && r.id===entry.id)
+    const failed = [result?.total,result?.anatomy].includes('Disqualified')
+    let state = start(entry)
+    document.title = 'ConvoTracker · ' + name(entry)
+    for (const link of document.querySelectorAll('[data-day]')) link.href = '/#day-'+entry.start
+    main.innerHTML = conversation(entry,state,failed)
+    wedges()
+    main.addEventListener('click',event=>{
+      const box = event.target.closest('[data-open]')
+      if (!box) return
+      state = open(entry,state,box.dataset)
+      if (box.dataset.open==='more') {
+        const panel = document.getElementById('growth')
+        panel.innerHTML = growth(entry,true)
+        const next = panel.children[TURNS]
+        next.tabIndex = -1
+        next.focus({preventScroll:true})
+      } else {
+        const panel = document.getElementById('anatomy')
+        panel.innerHTML = anatomy(entry,state)
+        wedges()
+        ;(box.dataset.open==='call' && panel.querySelector('.pick') || panel.querySelector('.sel')).focus({preventScroll:true})
+      }
+    })
+  } catch (error) {
+    main.innerHTML = `<p class="lead" role="alert">${html(error.message)}</p>`
+  }
+}
+if (globalThis.document) show()

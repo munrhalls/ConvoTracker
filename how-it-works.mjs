@@ -12,8 +12,10 @@ const WIDTHS = [
 const part = (source, pattern) => source.match(pattern)[1]
 const STYLE = /<style>([\s\S]*?)<\/style>/
 
-const BAR = `<header class="appbar"><b>How it works</b><nav aria-label="Screens"><a href="/">Day</a><a href="/#summary">Summaries</a><a href="/how-it-works" aria-current="page">How it works</a><a href="/#about">About</a></nav></header>`
-const BAR_STYLE = `
+const SCREENS = [['Day','/'],['Summaries','/#summary'],['How it works','/how-it-works'],['About','/#about']]
+export const bar = (title, current, back = '') => `<header class="appbar">${back}<b>${title}</b><nav aria-label="Screens">${SCREENS.map(([name, href]) =>
+  `<a href="${href}"${name === current ? ` aria-current="${back ? 'true' : 'page'}"` : ''}${name === 'Day' && back ? ' data-day' : ''}>${name}</a>`).join('')}</nav></header>`
+export const BAR_STYLE = `
 .appbar{box-sizing:border-box;height:56px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #e6e6e1;background:#fff;color:#1a1a1a;font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
 .appbar b{font-size:18px;font-weight:650}
 .appbar nav{margin-left:auto;display:flex;border:1px solid #e6e6e1;border-radius:7px;overflow:hidden}
@@ -24,10 +26,14 @@ const BAR_STYLE = `
 @media (max-width:1199.98px){main.wide{display:none!important}}
 @media (min-width:1200px){main.narrow{display:none!important}}`
 
+const read = name => Promise.all(WIDTHS.map(([width]) =>
+  readFile(new URL(`design/${name}/${width}/${name}.html`, import.meta.url), 'utf8')))
+const media = files => files.map((file, i) => `@media ${WIDTHS[i][1]}{${part(file, STYLE)}}`).join('\n')
+export const styles = async name => media(await read(name))
+
 export async function howItWorks() {
-  const files = await Promise.all(WIDTHS.map(([width]) =>
-    readFile(new URL(`design/how-it-works/${width}/how-it-works.html`, import.meta.url), 'utf8')))
-  const css = files.map((file, i) => `@media ${WIDTHS[i][1]}{${part(file, STYLE)}}`).join('\n')
+  const files = await read('how-it-works')
+  const css = media(files)
   // Both layouts are in the page, so the narrow one needs its own link targets.
   const narrow = part(files[0], /<main>([\s\S]*)<\/main>/).replace(/(id="|href="#)f-/g, '$1n-f-')
   const wide = part(files[1], /<main>([\s\S]*)<\/main>/)
@@ -35,5 +41,5 @@ export async function howItWorks() {
     .replace('</nav>', '<a href="/#evidence">How do we know?</a></nav>')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · how it works</title>
 <style>${css}${BAR_STYLE}</style><script type="module" src="/how-wedges.mjs"></script></head><body>
-${BAR}${head}<main class="narrow">${narrow}</main><main class="wide">${wide}</main></body></html>`
+${bar('How it works', 'How it works')}${head}<main class="narrow">${narrow}</main><main class="wide">${wide}</main></body></html>`
 }
