@@ -222,3 +222,19 @@ test('How it works sits before About, opens its own page, and leads back to a sc
   click('how')
   assert.equal(document.opened,'/how-it-works')
 })
+
+test('each Day card links to its own conversation, and the way back opens that day',async t=>{
+  const findings = []
+  const [first] = parseCodex(single,findings)
+  const later = structuredClone(first)
+  const shift = 24*3600000
+  for (const item of [later,...later.turns]) { item.start += shift; item.end += shift }
+  const {click} = await mount(t,[later,first],findings,false,undefined,'#day-'+first.start)
+  const link = e => `href="/conversations/${e.id}/${e.start}" data-action="anatomy"`
+  assert.equal(document.address,'/')
+  assert.ok(document.body.innerHTML.includes(link(first)))
+  assert.ok(!document.body.innerHTML.includes(link(later)))
+  assert.ok(click('pick',later.start).includes(link(later)))
+  click('anatomy')
+  assert.equal(document.address,'/#day-'+later.start)
+})

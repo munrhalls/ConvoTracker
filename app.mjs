@@ -171,7 +171,7 @@ function card(view, max) {
     <div class="meta"><b>${html(e.provider)}</b> · ${html(last.model)}${last.effort ? ` · effort <b>${html(last.effort)}</b>` : ''} · <b>${turns.flatMap(tools).length}</b> AI tool calls</div>
     <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
-    <div class="cta-row"><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
+    <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}" ${action('anatomy')}>Open conversation anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
       ${trace<0 ? '' : `<button class="test-link" ${action('inspect',trace)}>Calculation Accuracy Test</button>`}</div>
     ${open===id ? turnList(e,turns) : ''}<div class="done">${noteField(e)}</div></div></div>`
 }
@@ -529,6 +529,10 @@ document.addEventListener('click', event => {
       scroll = document.querySelector('.col')?.scrollTop ?? scroll
       showEvidence()
       break
+    case 'anatomy':
+      // The link itself navigates. The browser's Back button then returns to this day.
+      document.defaultView.history.replaceState(null,'','/#day-'+selected.getTime())
+      break
     case 'how':
       document.defaultView.location.assign('/how-it-works')
       break
@@ -641,7 +645,9 @@ try {
   // The How it works page is a separate document and links back to one screen.
   const { location, history } = document.defaultView
   const screen = { '#summary':showSummary, '#about':showAbout, '#evidence':showEvidence }[location?.hash]
-  if (screen) history.replaceState(null,'','/')
+  const back = Number(location?.hash?.match(/^#day-(\d+)$/)?.[1])
+  if (back) selected = new Date(back)
+  if (screen || back) history.replaceState(null,'','/')
   ;(screen ?? showDay)()
 } catch (error) {
   document.body.textContent = error.message
