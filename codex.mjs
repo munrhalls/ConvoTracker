@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { codexFields, checkUsage, validId, validCount } from './read-evidence.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor } from './usage.mjs'
+import { parsed } from './file-cache.mjs'
 
 function usage(u) {
   const carried = u.cached_input_tokens ?? 0
@@ -226,7 +227,10 @@ export async function readCodex(findings = []) {
   for (const path of await readdir(root, { recursive: true })) {
     if (!/^rollout-.*\.jsonl$/.test(basename(path))) continue
     try {
-      entries.push(...parseCodex(await readFile(join(root, path), 'utf8'), findings, basename(path)))
+      const file = join(root, path)
+      const log = await parsed(file, async found => parseCodex(await readFile(file, 'utf8'), found, basename(path)))
+      entries.push(...log.value)
+      findings.push(...log.findings)
     } catch (error) {
       throw new Error('Could not read ' + basename(path), { cause: error })
     }
