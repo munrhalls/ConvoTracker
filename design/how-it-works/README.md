@@ -135,6 +135,7 @@ The drawing does not decide these. Each has a **default so the build can start**
 | The brief wants each token count to link to its trace fields. The page shows the field-to-meaning map (part 3) but no per-count links. | Build as drawn. No links until designed. |
 | Fixed example, or the user's own trace? | Fixed example, as `../about/` does. Several texts only fit this trace (turn 4 selected, turn 3 vs 4 "14×", "did not happen between the turns"). |
 | Where the page sits in the app's navigation | A "How it works" tab after About (`tabs()` in `app.mjs`). |
+| Link to the evidence page | "How do we know?" next to the page title, opening `../evidence/` (`data-action="evidence"`). Not in the drawing. |
 | Claude tab content | Not designed. Show the tab inactive; no click action. |
 | "Conversation" means one activity burst split by a 15-minute gap (`../desktop/README.md`); the page calls the trace's conversation by that name. | Same thing for this example (one burst). |
 | Credits bar vs the "tokens only, never money" rule | Keep: credits are not money, and it is marked as an estimate. |
