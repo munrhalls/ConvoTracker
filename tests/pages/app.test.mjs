@@ -23,7 +23,7 @@ test('Back returns from a turn to its day, and through every screen',async t=>{
   assert.equal(stack.at(-1),'/#day/2026-12-01')
   click('expand',0)
   click('turn',0)
-  assert.match(click('turn',1),/Turn 2 of 2[\s\S]*<nav class="tabs">/)
+  assert.match(click('turn',1),/<nav class="tabs"[\s\S]*Turn 2 of 2/)
   assert.equal(stack.at(-1),`/#turn/log%20a/${at(1,9)}/2`)
   assert.match(back(),/aria-expanded="true">▾ Hide 2/)
   click('summary')

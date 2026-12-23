@@ -1,4 +1,5 @@
 import { sum, attachClaudeQuota, groupBy, IDLE_GAP } from './usage.mjs'
+import { topbar } from './topbar.mjs'
 import { callOutput, dayStats, dayText, failedChecks, periodStats, presets, rankConversations, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -143,9 +144,12 @@ function tabs(current, inside = false) {
     const active = label !== current ? '' : inside ? 'class="on"' : 'class="on" aria-current="page"'
     return `<button type="button" ${action(label==='How it works'?'how':label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
   })
+  return `<nav class="tabs" aria-label="Screens">${buttons.join('')}</nav>`
+}
+
+function coverageWarning() {
   const notice = coverageNotice()
-  const warning = notice ? `<button class="coverage-warning" ${action('about')}>${notice} · All logs</button>` : ''
-  return `${warning}<nav class="tabs">${buttons.join('')}</nav>`
+  return notice ? `<button class="coverage-warning" ${action('about')}>${notice} · All logs</button>` : ''
 }
 
 // Older browsers cannot grow a note with its text in CSS (field-sizing).
@@ -165,7 +169,7 @@ function focused() {
   return label ? `[aria-label="${CSS.escape(label)}"]` : `[data-action="${el.dataset.action}"][data-value="${CSS.escape(el.dataset.value ?? '')}"]`
 }
 
-function render(view, content) {
+function render(view, nav, content) {
   const focus = view === shown && focused()
   shown = view
   if (view !== 'day') calOpen = false
@@ -179,7 +183,7 @@ function render(view, content) {
     else link.media = media
   }
   document.title = 'TokenCostLens · ' + view
-  document.body.innerHTML = content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
+  document.body.innerHTML = topbar(nav) + content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
   if (fitNotes) document.querySelectorAll(NOTE).forEach(fit)
   if (focus) document.querySelector(focus)?.focus({preventScroll:true})
 }
@@ -296,8 +300,8 @@ function showDay() {
     const idle = i ? Math.floor((list[i-1].start-e.end)/60000) : 0
     return (i ? `<div class="gap"><div class="gut">${idle>0?idle+' min idle':list[i-1].start<e.end?'overlaps':''}</div><div class="ln"></div></div>` : '') + card(e,dayMax)
   }).join('')
-  render('day', `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><button type="button" class="pill" ${action('today')}>Today</button>
-    ${calOpen ? calPopup() : ''}${tabs('Day')}</div>
+  render('day', tabs('Day'), `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><button type="button" class="pill" ${action('today')}>Today</button>
+    ${calOpen ? calPopup() : ''}${coverageWarning()}</div>
     <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || 'No conversations'}</div><div class="side">${currentQuota(list)}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
@@ -350,10 +354,10 @@ function showTurn() {
   const e = entries[open], t = e.turns[index]
   const q = quota(t.readings,true)
   const stats = [[short(t.calls[0]?.usage.carried ?? 0),'context carried in'],[t.calls.length,'model calls'],[tools(t).length,'tool calls'],[duration(t.end-t.start),'duration']]
-  render('turn', `<div class="top" style="--c:var(--${providerColor(e)})"><button type="button" class="back" ${action('back')}>‹ Day</button>
+  render('turn', tabs('Day',true), `<div class="top" style="--c:var(--${providerColor(e)})"><button type="button" class="back" ${action('back')}>‹ Day</button>
     <div class="crumb">${date(t.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
     <div class="pager"><button type="button" class="nav" ${action('turn',index-1)} aria-label="Previous turn" aria-disabled="${index===0}">‹</button><div class="t">Turn ${index+1} of ${e.turns.length}</div>
-    <button type="button" class="nav" ${action('turn',index+1)} aria-label="Next turn" aria-disabled="${index===e.turns.length-1}">›</button></div>${tabs('Day',true)}</div>
+    <button type="button" class="nav" ${action('turn',index+1)} aria-label="Next turn" aria-disabled="${index===e.turns.length-1}">›</button></div>${coverageWarning()}</div>
     <div class="main"><div class="left">
     <section class="pr"><div class="tag">PROMPT <span>${t.prompt?'you · ':''}${clock(t.promptTime ?? t.start,true)}</span></div>
     <p class="fold">${html(label(t))}</p></section>
@@ -473,7 +477,7 @@ function showSummary() {
       <div class="sm-len">Length${customRange ? ` <b>${lengthText(customRange.to - customRange.from)}</b>` : ''}</div>
       <div class="sm-act"><button type="button" ${action('sumcancel')}>Cancel</button><button type="button" class="sm-go" ${action('sumapply')}>Apply</button></div>
     </div>`
-  render('summary', `<div class="top"><div class="date">Summaries</div>${tabs('Summary')}</div><main class="sm-page">
+  render('summary', tabs('Summary'), `<div class="top"><div class="date">Summaries</div>${coverageWarning()}</div><main class="sm-page">
     <div class="sm-bar">${chips}${custom}</div>${strip}
     ${ranking(...table)}<div class="sm-cards">${cards}</div></main>`)
   if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
@@ -678,7 +682,7 @@ function showAbout() {
   const untracked = coverage?.untracked ? ` ${num(coverage.untracked)} calls have no stable ID, so this page cannot notice if they disappear.` : ''
   // Records with no accepted turn have no Day card, so this is the only way to them.
   const unread = accuracy.map((r,i)=>[r,i]).filter(([r])=>!r.turns.length)
-  render('about', `<div class="top"><div class="date">About TokenCostLens</div>${tabs('About')}</div>
+  render('about', tabs('About'), `<div class="top"><div class="date">About TokenCostLens</div>${coverageWarning()}</div>
     <main class="about-page">
     <section class="privacy">${localDrawing}<h2>TokenCostLens never sends your data off your computer. You can turn your internet off and it works the same.</h2></section>
     ${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
@@ -728,9 +732,9 @@ async function showEvidence(provider = '') {
   }
   // The reader may have moved on while the page was loading.
   if (address !== asked) return
-  render('evidence', `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
+  render('evidence', tabs(), `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
     <div class="date">How do you know?</div>
-    <button type="button" class="test-link" ${action('evidence',provider ? '' : 'claude')}>${provider ? 'Codex' : 'Claude Code'} proof</button>${tabs()}</div>${page}`)
+    <button type="button" class="test-link" ${action('evidence',provider ? '' : 'claude')}>${provider ? 'Codex' : 'Claude Code'} proof</button>${coverageWarning()}</div>${page}`)
 }
 
 // One address per screen, so the browser's Back button and reload follow it.
@@ -943,5 +947,6 @@ try {
     .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)
   route('/'+(document.defaultView.location.hash))
 } catch (error) {
-  document.body.textContent = error.message
+  document.body.innerHTML = topbar() + '<p></p>'
+  document.querySelector('p').textContent = error.message
 }
