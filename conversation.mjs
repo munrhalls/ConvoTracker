@@ -151,6 +151,7 @@ export function background(entry) {
   if (!b) return ''
   const box = content => `<section id="background" tabindex="-1">${BACKGROUND}${content}</section>`
   const what = '<p>Claude Code also calls the AI <b>in the background</b>, apart from the calls that answer you. For example, it shortens a long conversation, writes a recap while you are away, suggests your next prompt, or sums up a web page. These calls use tokens too. An answer you stopped early can also be in here.</p>'
+  if (b.status==='subagents') return box(what+'<p><b>Not known for this session.</b> It used subagents, which have their own logs and are listed as their own conversations. We could not check whether Claude Code’s own count includes them, so we show no number instead of counting tokens twice.</p>')
   if (b.status==='pending') return box(what+'<p><b>Not known yet for this session.</b> Claude Code writes its own token count into the log when the session closes. Close the session, then reload this page.</p>')
   if (b.status==='unclear') return box(what+'<p><b>Not known for this session.</b> Its log and Claude Code’s own token count do not fit together, so we show no number instead of guessing.</p>')
   if (!b.total) return box(what+`<p><b>None in this session.</b> Claude Code’s own count, ${num(b.counted)} tokens, equals the calls listed in the log.</p>`)

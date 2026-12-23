@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { backgroundUse, readClaude, transcript } from '../../claude.mjs'
@@ -82,4 +82,18 @@ test('a continued session starts from the earlier counter and never counts it as
   // Without copied calls the link in the earlier log is enough.
   const linked = await scan(t,{ old, new:[ask,answer('b',2),closed({ 'm-1':count(10,350,20,14) })] })
   assert.equal(linked.entries.find(e=>e.id==='new').background.total,102)
+})
+
+test('subagent tokens never show as background too, and give no number we cannot prove',async t=>{
+  const directory = await mkdtemp(join(tmpdir(),'convotracker-'))
+  t.after(()=>rm(directory,{recursive:true}))
+  await mkdir(join(directory,'p/main/subagents'),{recursive:true})
+  await writeFile(join(directory,'p/main.jsonl'),encode([ask,answer('a',1),closed({ 'm-1':count(8,200,20,12) })]))
+  await writeFile(join(directory,'p/main/subagents/agent-x.jsonl'),encode([ask,answer('b',2)]))
+  await writeFile(join(directory,'p/other.jsonl'),encode([ask,answer('c',3),closed({ 'm-1':count(5,100,10,6) })]))
+  const entries = await readClaude([],directory), of = id => entries.find(e=>e.id===id)
+  assert.deepEqual(['main','agent-x','other'].map(id=>of(id).usage.total),[120,120,120])
+  assert.deepEqual(['main','agent-x','other'].map(id=>of(id).background?.status),['subagents',undefined,'known'])
+  assert.match(page(of('main').background),/used subagents[\s\S]*no number/)
+  assert.doesNotMatch(page(of('main').background),/\d/)
 })
