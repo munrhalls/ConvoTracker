@@ -158,6 +158,6 @@ test('the status line commands on the page work when pasted, in every shell Clau
     writeFileSync(ps1,'\uFEFF'+scripts[0])
     runs('settings in PowerShell','powershell',['-NoProfile','-Command',command])
     runs('script in PowerShell','powershell',['-NoProfile','-ExecutionPolicy','Bypass','-File',ps1])
-    assert.equal(await connected('powershell -NoProfile -File '+ps1.replaceAll('\\','/')),'on')
+    assert.equal(await connected(`powershell -NoProfile -File "${ps1.replaceAll('\\','/')}"`),'on')
   }
 })
