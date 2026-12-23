@@ -146,30 +146,47 @@ button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font
 .about-page .privacy h2{margin:0;font-size:24px;color:#155641}
 .about-page > p.lead{max-width:860px;margin:0 auto;text-align:center;font-size:18px}
 .about-page .lead b{color:var(--ink)}
-.about-page .stages{grid-template-columns:repeat(4,minmax(0,1fr))}
+.about-page .stages{grid-template-columns:minmax(0,3fr) minmax(0,3fr) minmax(0,5fr) minmax(0,4fr)}
 .about-page .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
-.about-page .split,.about-page .split dd{margin-top:0}
-.about-page .split{grid-template-columns:1fr auto;gap:3px 12px}
-.about-page .split dt{font-weight:400}
-.about-page .split dd{text-align:right;font-weight:600;color:var(--ink)}
-.about-page .split s{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px}
+.about-page .answer{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.about-page h2.part{font-size:19px;margin:28px 24px -6px}
+.about-page .big{color:var(--g1)}
+.about-page .big b{font-size:30px;color:var(--ink)}
+.about-page .where{width:100%;border-collapse:collapse;font-size:13.5px;margin:4px 0 10px}
+.about-page .where :is(th,td){text-align:left;vertical-align:top;padding:7px 12px 7px 0;border-bottom:1px solid #f0f0ec;line-height:1.4}
+.about-page .where th{white-space:nowrap;font-weight:600}
+.about-page .where td{color:var(--g1)}
+.about-page .where .n{text-align:right;color:var(--ink);white-space:nowrap}
+.about-page .where tr>:last-child{padding-right:0}
+.about-page .where s{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px}
+.about-page .by{margin-bottom:14px}
+.about-page .results{list-style:none;padding:0}
+.about-page ol:not(.ladder){margin:0 0 12px;padding-left:20px;color:var(--g1);line-height:1.5}
+.about-page dl.words{grid-template-columns:1fr;gap:2px}
+.about-page .words dd{margin-bottom:8px}
 .about-page .bar{margin:8px 0}
 .about-page ol.ladder{list-style:none;margin:0;padding:0;color:var(--g1)}
 .about-page .ladder li{border:1px solid var(--line);border-radius:7px;background:#faf9f6;padding:6px 10px;margin:0;font-size:13px}
-.about-page .ladder li+li{margin-top:22px;position:relative}
-.about-page .ladder li+li::before{content:"↓ add up";position:absolute;top:-19px;left:10px;font-size:11px}
-.about-page .ladder b{color:var(--ink);display:block}
-.about-page .astep .test-link{margin:0;padding:0}
+.about-page .ladder li+li{margin-top:18px;position:relative}
+.about-page .ladder li+li::before{content:"↓ add up";position:absolute;top:-17px;left:10px;font-size:11px}
+.about-page .ladder b{color:var(--ink);margin-right:6px}
+.about-page .ac .test-link{margin:0;padding:0}
 .about-page .grow{display:flex;gap:8px;margin:10px 0}
 .about-page .grow>div{flex:1;text-align:center}
-.about-page .grow span{display:flex;flex-direction:column;justify-content:flex-end;height:110px}
+.about-page .grow span{display:flex;flex-direction:column;justify-content:flex-end;height:132px}
+.about-page .grow em{font-style:normal;font-size:12px;color:var(--ink);margin-bottom:3px;white-space:nowrap}
 .about-page .grow i{display:block}
 .about-page .unread{margin:18px 24px 0;overflow-wrap:anywhere}
+#inspection .verdict{padding:12px 14px;border-radius:8px;color:var(--ink)}
+.verdict b{display:block;font-size:16px}
+#inspection .verdict.ok{background:#e4f4eb}
+#inspection .verdict.part{background:#fff1d6}
+#inspection .verdict.bad{background:#ffe8e5}
 .technical{font-size:13px;color:var(--g1)}
 .proof .technical{border:0;margin-top:4px}
 .proof .technical summary{font-weight:400;padding:4px 0}
 .about-page .ac{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;position:relative;overflow-wrap:anywhere}
-.about-page .astep:not(:last-child)::after{content:"→";position:absolute;right:-18px;top:45%;font-size:18px;color:var(--g1)}
+.about-page .astep:has(+.astep)::after{content:"→";position:absolute;right:-18px;top:45%;font-size:18px;color:var(--g1)}
 .about-page .an{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;margin-right:8px;flex:none}
 .about-page h2,#inspection h2{font-size:16px;margin:0 0 8px;line-height:1.35}
 .about-page .astep h2{display:flex;align-items:center}
@@ -183,7 +200,7 @@ button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font
 .inspection-body{padding:18px 22px}
 .meaning{color:var(--g1);font-size:13px;line-height:2}
 .meaning p{margin-top:5px}
-.proof{overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:16px}
+.proof{overflow-wrap:anywhere}
 .proof summary{cursor:pointer;padding:10px 0;font-weight:600}
 .proof details{border-top:1px solid var(--line);margin-top:8px}
 .proof .record{margin-left:16px}
@@ -199,8 +216,7 @@ button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font
 .equation{margin:12px 0;padding:10px 12px;border-left:3px solid #28735b;background:#f1f6f3}
 @media(max-width:1200px){
   .about-page .stages{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .about-page .cards{grid-template-columns:1fr}
-  .about-page .astep:not(:last-child)::after{content:none}
+  .about-page .astep:has(+.astep)::after{content:none}
 }
 @media(max-width:600px){
   .top{height:auto;min-height:56px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
@@ -208,10 +224,15 @@ button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font
   .tabs button{padding:6px 10px}
   .about-page .privacy{margin:18px 24px 0}
   .about-page .privacy h2{font-size:20px}
+  .about-page .grow{gap:4px}
+  .about-page .grow em{font-size:10px}
 }
 @media(max-width:850px){
   .about-page .arow{grid-template-columns:1fr}
-  .about-page .astep:not(:last-child)::after{content:"↓";right:50%;top:100%}
+  .about-page .where tr{display:grid;grid-template-columns:1fr auto 44px;border-bottom:1px solid #f0f0ec}
+  .about-page .where :is(th,td){border:0;padding-bottom:3px}
+  .about-page .where td:nth-child(2){order:1;grid-column:1/-1;padding-top:0;padding-bottom:7px}
+  .about-page .astep:has(+.astep)::after{content:"↓";right:50%;top:100%}
 }
 .about-page ul{margin:0;padding-left:18px;color:var(--g1)}.about-page li{margin-bottom:6px}.about-page dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}.about-page dt{font-weight:650}.about-page dd{margin:0;color:var(--g1)}
 .sm-page{overflow:auto;max-height:calc(100% - 56px)}

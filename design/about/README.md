@@ -1,14 +1,18 @@
 # ConvoTracker: ABOUT page design
 
-**This file is the current design for the About page.** It is built. The app adds the privacy notice above the first sentence, adds How it works to the tabs, draws the numbers and chart from the reader’s own newest turn, and links step 4 to Day and to the two proofs.
+**This file is the current design for the About page.** It is built in `showAbout()` in `app.mjs`. `01-about.png` / `.html` is the first mock-up, kept for its style; the order below replaces its layout.
 
-| File | What it shows |
-|---|---|
-| `01-about.png` / `.html` | The About page. Static mock-up; the example numbers (turn 4 of Codex conversation `01a2796b`, 327,831 tokens in 12 calls) come from the old About. |
+The page answers one question per block, in this order:
+
+1. Is it safe? The privacy banner.
+2. What is this? One sentence.
+3. Where did my tokens go? The last 7 days: total, share of each token type, what each type means, and a button to the ranking in Summaries. Beside it, why cached context grows, from one of the reader’s own turns, which opens.
+4. Can I trust it? What the checks found in the reader’s logs, how to check by hand, and what the totals leave out.
+5. How is it made? Read the logs, split each AI call, add up. Then the few words not explained above.
 
 ## Rules
-- One sentence at the top says what the app does: it adds up the tokens your AI tools used, reads local logs, sends nothing, shows tokens not money.
-- Four numbered steps in one row, left to right: 1 Read the logs, 2 Split the tokens in four, 3 Add the calls up, 4 Check it yourself.
-- Under them, three equal cards: why cached context is usually the biggest part (bar chart growing per call), what isn't counted, words used here.
-- No empty areas: every card in a row has the same height and is filled.
+- Every number comes from the reader’s own logs. The 7 day total equals Summaries → Last 7 days.
+- Explain a term where it is first used, once.
+- Give the size of anything left out when it is known.
+- “Check these numbers” opens with a plain verdict and the sum. Labels, rule names and raw records are folded, and open by themselves when a check failed.
 - Words follow `../landing/README.md`: conversation, conversation turn, AI call, AI tool call, tokens used.

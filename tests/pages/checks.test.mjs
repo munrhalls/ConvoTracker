@@ -26,7 +26,10 @@ for (const corrupt of [false,true]) {
     const about = click('about')
     assert.match(about,/<main class="about-page">\s*<section class="privacy"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same/)
     assert.doesNotMatch(about,/I flipped|trace-choice|class="proof"|327,831|01a2796b|c14eefd6/)
-    assert.match(about,/data-action="day" data-value="">Go to Day/)
+    assert.match(about,/data-action="checkOwn" data-value="">Check a conversation/)
+    // The verdict leads the dialog, and About counts the same result.
+    assert.match(dialog.innerHTML,corrupt ? /<p class="verdict bad"><b>A check failed/ : /<p class="verdict ok"><b>The numbers match the log/)
+    assert.match(about,corrupt ? /Disqualified">1<\/strong> failed a check/ : /Verified">1<\/strong> match and add up[\s\S]*Verified">0<\/strong> failed/)
     const proof = dialog.innerHTML.match(/<article class="proof">[\s\S]*?<\/article>/)?.[0]
     assert.ok(proof)
     assert.ok(proof.includes(snapshot.accuracy[0].id))
@@ -85,7 +88,7 @@ test('empty scans have no invented example',async t=>{
   const {click} = await mount(t,[],[])
   const about = click('about')
   assert.match(about,/A chart appears here once your logs hold/)
-  assert.doesNotMatch(about,/327,831|Turn total|Records that could not be read|data-action="inspect"/)
+  assert.doesNotMatch(about,/327,831|Whole turn|Records that could not be read|data-action="inspect"/)
 })
 
 for (const failed of [false,true]) {
@@ -100,7 +103,8 @@ for (const failed of [false,true]) {
     const about = click('about')
     // A turn from a record that failed its check is never used for the pictures.
     if (failed) return assert.match(about,/A chart appears here once your logs hold/)
-    assert.ok(about.includes('Turn total</dt><dd>'+turn.usage.total.toLocaleString('en-US')+'</dd>'))
+    assert.ok(about.includes('Whole turn: '+turn.usage.total.toLocaleString('en-US')+' tokens'))
+    assert.match(about,new RegExp(`href="/#turn/${entries[0].id}/${entries[0].start}/1">Open this turn`))
     assert.equal(about.match(/title="Call \d+: /g).length,3)
   })
 }
@@ -121,7 +125,7 @@ test('each proof opens in the dialog and keeps raw markup inert',async t=>{
   assert.match(dialog.innerHTML,/Evidence is incomplete/)
   assert.match(dialog.innerHTML,/A check failed/)
   assert.match(dialog.innerHTML,/no log can prove/)
-  assert.match(dialog.innerHTML,/· 1 turn</)
+  assert.match(dialog.innerHTML,/· 1 turn ·/)
   assert.match(dialog.innerHTML,/estimated answer 119/)
   assert.match(dialog.innerHTML,/<details class="technical"><summary>How output is split<\/summary><p>[^<]*commentary/)
   assert.match(dialog.innerHTML,/<summary>Technical details<\/summary><p>Passed · /)

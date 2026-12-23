@@ -143,3 +143,21 @@ test('a conversation that goes on after midnight keeps its note, turn numbers an
   click('turn',0)
   assert.match(back(),/data-action="turn" data-value="1"/)
 })
+
+test('About answers with the same seven days as Summaries, and leaves older use out',async t=>{
+  const now = Date.now(), today = new Date(now).setHours(0,0,0,0)
+  const { click } = await show(t,[...entry('new',turn(now-1000,5000)),...entry('old',turn(today-8*86400000,70000))])
+  const about = click('about')
+  assert.match(about,/<div class="big"><b title="5,000">/)
+  assert.match(about,/Cached context<\/th><td>[^<]*<\/td><td class="n">4,997</)
+  assert.match(about,/data-action="sumpreset" data-value="Last 7 days"/)
+  assert.match(click('sumpreset','Last 7 days'),/title="5,000"/)
+})
+
+test('About sizes background use once per session, and only when it is known',async t=>{
+  const known = { status:'known', total:1500 }
+  // One session, two conversations: both carry the same session sum.
+  const entries = [...conversations().map(e=>({ ...e, background:known })),...entry('b',turn(at(2,9),50)).map(e=>({ ...e, background:{ status:'pending' } }))]
+  assert.match((await show(t,entries)).click('about'),/Known so far: <b title="1,500">1.5k<\/b>, on top of the 230 counted for Claude Code/)
+  await t.test('unknown',async t=>assert.doesNotMatch((await show(t,conversations())).click('about'),/Known so far/))
+})
