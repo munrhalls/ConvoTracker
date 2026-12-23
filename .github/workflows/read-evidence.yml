@@ -18,8 +18,13 @@ jobs:
         with:
           node-version: '22.x'
       - run: node --test --test-timeout=60000
+      # Safari itself. In this job because Mac runners are scarce: one is enough.
+      - if: runner.os == 'macOS'
+        run: sudo safaridriver --enable && node --test --test-timeout=180000 tests/browser/webdriver.test.mjs
+        env:
+          DRIVER: safaridriver
   browsers:
-    # Playwright 1.26 brings Chromium 106 and Firefox 104, the oldest versions the README promises.
+    # Playwright 1.26 brings Chromium 106, Firefox 104 and WebKit 16.0, the oldest versions the README promises.
     # It does not support Ubuntu newer than 22.04.
     strategy:
       fail-fast: false
@@ -30,6 +35,7 @@ jobs:
           - { browser: webkit, playwright: 1.66.1, os: ubuntu-latest }
           - { browser: chromium, playwright: 1.26.1, os: ubuntu-22.04 }
           - { browser: firefox, playwright: 1.26.1, os: ubuntu-22.04 }
+          - { browser: webkit, playwright: 1.26.1, os: ubuntu-22.04 }
     name: ${{ matrix.browser }} (Playwright ${{ matrix.playwright }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -43,3 +49,33 @@ jobs:
       - run: node --test --test-timeout=180000 tests/browser/browser.test.mjs
         env:
           BROWSERS: ${{ matrix.browser }}
+  installed:
+    # The browsers people install, not only their engines. The runner already has Chrome and Edge.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Chrome, path: /usr/bin/google-chrome }
+          - { name: Edge, path: /usr/bin/microsoft-edge }
+          # Opera crashes at startup without the GNOME settings schemas.
+          - { name: Opera, path: /usr/bin/opera, packages: opera-stable gsettings-desktop-schemas, key: 'https://deb.opera.com/archive.key', repo: 'https://deb.opera.com/opera-stable/ stable non-free' }
+          - { name: Brave, path: /usr/bin/brave-browser, packages: brave-browser, key: 'https://brave-browser-apt-release.s3.brave.com/brave-core.asc', repo: 'https://brave-browser-apt-release.s3.brave.com/ stable main' }
+    name: installed ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - if: matrix.packages
+        run: |
+          curl -fsSL '${{ matrix.key }}' | sudo gpg --dearmor -o /usr/share/keyrings/browser.gpg
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/browser.gpg] ${{ matrix.repo }}' | sudo tee /etc/apt/sources.list.d/browser.list
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${{ matrix.packages }}
+      - run: npm install --no-save --prefix . playwright@1.66.1
+      - run: node --test --test-timeout=180000 tests/browser/browser.test.mjs
+        env:
+          BROWSERS: chromium
+          BROWSER_PATH: ${{ matrix.path }}

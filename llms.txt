@@ -4,6 +4,7 @@
 
 - Get it: `git clone https://github.com/munrhalls/TokenCostLens.git`. MIT license.
 - Start: `node server.mjs`, then open http://127.0.0.1:4317/. Another port: `node server.mjs 4318`.
+- Browsers: Chrome, Edge, Safari, Firefox, Opera, Brave and Vivaldi on a desktop, in windows 960px and wider. Oldest versions: Chromium 106, Firefox 104, Safari 16. No phones. Tests: README, section Browsers.
 - Reads: `~/.claude/projects` and `~/.codex/sessions` (`%USERPROFILE%` on Windows), or the folders in `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Never writes to them.
 - Writes: only `data/` in its own folder (Done notes, limit readings, call IDs).
 - Data as JSON: `GET http://127.0.0.1:4317/entries`. It holds prompts and answers, so keep it on the computer.

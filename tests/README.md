@@ -25,6 +25,21 @@ npx playwright install chromium firefox webkit
 BROWSERS="chromium firefox webkit" node --test tests/browser/browser.test.mjs
 ```
 
+An installed browser based on Chromium, such as Opera, runs the same tests:
+
+```bash
+BROWSERS=chromium BROWSER_PATH=/usr/bin/opera node --test tests/browser/browser.test.mjs
+```
+
+Playwright cannot open Safari itself. On a Mac, Safari's own driver runs a shorter check, without Playwright:
+
+```bash
+sudo safaridriver --enable
+DRIVER=safaridriver node --test tests/browser/webdriver.test.mjs
+```
+
+Vivaldi does not start under Playwright either. Use the ChromeDriver of its Chromium version, name the browser in `CAPABILITIES`, and add `--disable-vivaldi` so that the driver sees the page.
+
 They use made-up logs and write nothing to disk. They check that every screen fits at 960, 1024, 1280 and 1920px without errors, and that Back, notes, the keyboard, date and time fields and Windows high contrast work. On Linux, `npx playwright install-deps` adds the system libraries WebKit needs.
 
 ## What the evidence pages say about the tests
