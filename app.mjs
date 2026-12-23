@@ -513,104 +513,152 @@ function callEvidence(call,index,provider) {
     ${buckets(call.usage)}${allocation(callOutput(provider,call),false)}<b>Original usage</b><pre>${html(JSON.stringify(evidence?.usage,null,2) ?? 'Unavailable')}</pre>${note}</details>`
 }
 
+// The same rule as the red mark on Day.
+const failedIssues = r => [r,...r.turns].flatMap(x=>x.issues).filter(i=>i.grade==='Disqualified')
+
+function verdict(r) {
+  const failed = failedIssues(r)
+  const [state,head,text] = failed.length ? ['bad','A check failed. These numbers may be wrong.',distinct(failed.map(i=>reason(i.rule))).replaceAll('., ','. ')]
+    : r.arithmetic==='Verified' ? ['ok','The numbers match the log and add up.','No log can prove that every call was written down, so real use can be higher.']
+    : ['part','No mistake found, but not everything could be checked.','The log leaves out some detail, so real use can be higher.']
+  return `<p class="verdict ${state}"><b>${head}</b> ${text}</p>`
+}
+
 // The dialog renders the graded snapshot. Never infer a grade from the equation.
 function proof(r) {
   const turns = r.turns.map(t=>entries[t.entryIndex].turns[t.index])
   const read = findings.filter(f=>f.provider===r.provider && f.trace===r.id)
+  const name = r.turns.length ? title(entries[r.turns[0].entryIndex]) : ''
+  const all = x => `<details class="technical"${failedIssues({issues:x.issues,turns:[]}).length?' open':''}><summary>All checks</summary>${grades(x)}${checks(x)}</details>`
   return `<article class="proof">
-    <h2>${html(r.provider ?? 'Scan')} · ${html(r.id ?? 'No trace ID')}</h2>
-    <p>Full trace across all days · ${num(turns.length)} ${turns.length===1?'turn':'turns'}</p>
-    ${grades(r)}
+    <h2>${html(r.provider ?? 'Scan')}${name ? ' · '+name : ''}</h2>
+    ${verdict(r)}
     ${turns.length ? buckets(sum(turns)) : '<p>No accepted turns for this record.</p>'}
-    ${checks(r)}
+    <p>The whole session, across all days · ${num(turns.length)} ${turns.length===1?'turn':'turns'} · log <code>${html(r.id ?? 'No trace ID')}</code></p>
+    ${all(r)}
     ${read.length ? `<details><summary>Reader findings (${read.length})</summary><pre>${html(JSON.stringify(read,null,2))}</pre></details>` : ''}
+    ${turns.length ? '<p class="hint">Open a turn, then a call, to see the original numbers from the log.</p>' : ''}
     ${r.turns.map((t,i)=>{
       const turn = turns[i]
       return `<details class="evidence-turn"${i===0?' open':''}>
-        <summary>Entry ${t.entryIndex+1} · Turn ${t.index+1} · ${num(turn.usage.total)} tokens · Totals ${grade(t.total)} Breakdown ${grade(t.anatomy)}</summary>
-        ${grades(t)}${buckets(turn.usage)}
+        <summary>Turn ${t.index+1} · ${date(turn.start,false)} ${clock(turn.start)} · ${num(turn.usage.total)} tokens${failedIssues({issues:t.issues,turns:[]}).length ? ' '+grade('Disqualified') : ''}</summary>
+        ${turns.length>1 ? buckets(turn.usage) : ''}
         ${allocation(t)}
-        ${checks(t)}${turn.calls.map((c,j)=>callEvidence(c,j,r.provider)).join('')}</details>`
+        ${all(t)}${turn.calls.map((c,j)=>callEvidence(c,j,r.provider)).join('')}</details>`
     }).join('')}<details class="technical"><summary>How output is split</summary><p>${assumptions}</p></details></article>`
 }
 
-const legend = `<div class="meaning">${grade('Verified')} Evidence supports this check.
+const legend = `<details class="technical"><summary>What the labels mean</summary><div class="meaning">${grade('Verified')} Evidence supports this check.
   ${grade('Partial')} Evidence is incomplete or estimated.
   ${grade('Disqualified')} A check failed.
   <p>A healthy record still says “Can’t fully check” for its totals: no log can prove that every call was written down.</p>
-  <p>Even a balanced sum can miss calls. Work and answer are estimates. These checks cover logged tokens and cannot confirm billing.</p></div>`
+  <p>Even a balanced sum can miss calls. Work and answer are estimates. These checks cover logged tokens and cannot confirm billing.</p></div></details>`
 
 function inspection(index) {
   const dialog = document.getElementById('inspection')
   dialog.innerHTML = `<header><h2 id="inspection-title">Check these numbers</h2>
     <form method="dialog"><button class="cta" autofocus>Close</button></form></header>
-    <div class="inspection-body">${accuracy[index].provider ? `<p><button type="button" class="test-link" ${action('evidence',accuracy[index].provider==='Codex'?'':'claude')}>How do you know? See the proof, step by step</button></p>` : ''}${legend}${proof(accuracy[index])}</div>`
+    <div class="inspection-body">${proof(accuracy[index])}${legend}${accuracy[index].provider ? `<p><button type="button" class="test-link" ${action('evidence',accuracy[index].provider==='Codex'?'':'claude')}>How do you know? See the proof, step by step</button></p>` : ''}</div>`
   dialog.showModal()
   dialog.scrollTop = 0
 }
 
-// The pictures use one of the reader's own turns, never typed-in numbers.
+// The chart uses one of the reader's own turns, never typed-in numbers.
 function sampleTurn() {
   const bad = new Set(accuracy.filter(r=>r.total==='Disqualified').map(r=>r.provider+' '+r.id))
   return entries.filter(e=>!bad.has(e.provider+' '+e.id))
-    .flatMap(e=>e.turns.map(turn=>({provider:e.provider,turn})))
-    .filter(x=>x.turn.calls.length>2 && x.turn.usage.total)
+    .flatMap(entry=>entry.turns.map((turn,i)=>({entry,turn,i,calls:turn.calls.slice(0,8)})))
+    .filter(({calls,turn})=>calls.length>2 && turn.usage.total && calls.at(-1).usage.total>=calls[0].usage.total)
     .sort((a,b)=>b.turn.start-a.turn.start)[0]
 }
 
-function aboutSplit(sample) {
-  const rows = parts(sample?.turn.usage ?? {fresh:0,write:0,carried:0,output:0},sample?.provider)
-  const legend = rows.map(([color,name,n])=>`<dt><s style="background:var(--${color})"></s>${name}</dt><dd>${sample ? num(n) : ''}</dd>`).join('')
-  return sample
-    ? `<p>Your latest turn with several AI calls, ${date(sample.turn.start,false)}:</p><div class="bar">${bar(sample.turn.usage)}</div>
-      <dl class="split">${legend}<dt>Turn total</dt><dd>${num(sample.turn.usage.total)}</dd></dl>`
-    : `<p>Each AI call’s tokens fall into parts that never overlap.</p><dl class="split">${legend}</dl>`
+const TYPES = {
+  'Cached context':'The conversation so far, read again with every AI call. Charged at the cheapest rate, so it likely takes a smaller share of your limit.',
+  'Cache write':'New text saved so it can be read again cheaply.',
+  'New input':'Text sent for the first time and not saved.',
+  'Output':'What the model wrote: thinking, tool calls and answers.'
+}
+
+function aboutWhere() {
+  const name = 'Last 7 days', {from,to} = resolveWindow(name,entries)
+  const turns = entries.flatMap(e=>e.turns.map(turn=>({provider:e.provider,usage:turn.usage,start:turn.start}))).filter(t=>t.start>=from && t.start<to)
+  const u = sum(turns)
+  const rows = parts(u).sort((a,b)=>b[2]-a[2]).map(([color,type,n])=>
+    `<tr><th scope="row"><s style="background:var(--${color})"></s>${type}</th><td>${TYPES[type]}</td>${u.total ? `<td class="n">${num(n)}</td><td class="n"><b>${pct(ratio(n,u.total))}</b></td>` : ''}</tr>`).join('')
+  const table = `<table class="where">${rows}</table>`
+  if (!u.total) return `<h2>Where your tokens go</h2><p>No use in the last 7 days. Tokens come in four types:</p>${table}`
+  return `<h2>Where your tokens went in the last 7 days</h2>
+    <div class="big"><b title="${num(u.total)}">${short(u.total)}</b> tokens</div><div class="bar">${bar(u)}</div>${table}
+    <div class="by">${providerSplit(turns,u.total)}</div>
+    <p><button type="button" class="cta" ${action('sumpreset',name)}>See which conversations used the most</button></p>`
 }
 
 function aboutGrowth(sample) {
   if (!sample) return '<p>A chart appears here once your logs hold a turn with several AI calls.</p>'
-  const calls = sample.turn.calls.slice(0,8), max = Math.max(...calls.map(c=>c.usage.total))
-  return `<div class="grow">${calls.map((c,i)=>`<div title="Call ${i+1}: ${num(c.usage.total)} tokens"><span>${parts(c.usage,sample.provider).map(([color,,n])=>
-    `<i style="background:var(--${color});height:${ratio(n,max)}%"></i>`).join('')}</span><small>${i+1}</small></div>`).join('')}</div>
-    <p>The first ${calls.length} AI calls of the turn in step 2.</p>`
+  const {calls,turn,entry,i} = sample, max = Math.max(...calls.map(c=>c.usage.total)), all = turn.calls.length
+  return `<div class="grow">${calls.map((c,n)=>`<div title="Call ${n+1}: ${num(c.usage.total)} tokens"><span><em>${short(c.usage.total)}</em>${parts(c.usage,entry.provider).map(([color,,v])=>
+    `<i style="background:var(--${color});height:${ratio(v,max)*1.1}px"></i>`).join('')}</span><small>${n+1}</small></div>`).join('')}</div>
+    <p>${all>calls.length ? `The first ${calls.length} of ${all}` : `All ${all}`} AI calls in one of your turns, ${date(turn.start,false)} ${clock(turn.start)}. Whole turn: ${num(turn.usage.total)} tokens. <a href="${turnAddress(entry,i)}">Open this turn</a></p>`
+}
+
+function aboutChecks() {
+  if (legacyScan) return '<p>Restart the local server and reload to see accuracy checks.</p>'
+  if (!accuracy.length) return '<p>No session logs were found yet.</p>'
+  const failed = accuracy.filter(r=>failedIssues(r).length)
+  const full = accuracy.filter(r=>!failed.includes(r) && r.arithmetic==='Verified').length
+  const some = accuracy.length-full-failed.length
+  return `<p>On every load, the numbers of each AI call are compared with its log line and every sum is added again. Your ${num(accuracy.length)} session log${accuracy.length===1?'':'s'}:</p>
+    <ul class="results"><li><strong class="grade Verified">${num(full)}</strong> match and add up</li>
+      ${some ? `<li><strong class="grade Partial">${num(some)}</strong> no mistake found, but the log leaves out some detail</li>` : ''}
+      <li><strong class="grade ${failed.length?'Disqualified':'Verified'}">${num(failed.length)}</strong> failed a check${failed.length ? ', so those numbers may be wrong. Day marks them with ⚠ and the reason.' : ''}</li></ul>`
+}
+
+// Conversations split by a pause share one session, so each session counts once.
+function aboutBackground() {
+  const claude = entries.filter(e=>e.provider==='Claude Code')
+  const known = [...new Map(claude.map(e=>[e.id,e.background])).values()].filter(b=>b?.status==='known').reduce((n,b)=>n+b.total,0)
+  return known ? ` Known so far: <b title="${num(known)}">${short(known)}</b>, on top of the ${short(sum(claude).total)} counted for Claude Code.` : ''
 }
 
 function showAbout() {
-  const sample = sampleTurn()
-  const history = coverage?.unavailable ? 'The saved history could not be checked or updated.' :
-    coverage?.firstScan ? 'This scan starts the local history of call IDs.' :
-    coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' :
-    'Reloading compares call IDs with those previously seen on this computer.'
-  const alarm = coverage?.unavailable || coverage?.missing
-  const callHistory = `${history} This check cannot identify calls it has never seen.${coverage?.untracked ? ' Calls without stable IDs are excluded from this check ('+num(coverage.untracked)+').' : ''}`
+  const alarm = coverage?.unavailable ? 'The saved history could not be checked or updated.' :
+    coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' : ''
+  const untracked = coverage?.untracked ? ` ${num(coverage.untracked)} calls have no stable ID, so this page cannot notice if they disappear.` : ''
   // Records with no accepted turn have no Day card, so this is the only way to them.
   const unread = accuracy.map((r,i)=>[r,i]).filter(([r])=>!r.turns.length)
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
     <section class="privacy"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
-    ${alarm ? `<p><b>Call history.</b> ${callHistory}</p>` : ''}${missingCallList()}
-    <p class="lead"><b>ConvoTracker adds up the tokens your AI tools used.</b> It reads the logs Claude Code and Codex already keep on your computer. It shows tokens, not money.</p>
+    ${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
+    <p class="lead"><b>ConvoTracker shows where your Claude Code and Codex tokens go.</b> It adds up the logs they already keep on your computer. It shows tokens, not money.</p>
+    <div class="arow answer">
+      <section class="ac">${aboutWhere()}</section>
+      <section class="ac"><h2>Why cached context is usually the biggest part</h2><p>Every AI call sends the conversation so far again, so later calls carry more. A new conversation for a new task starts small again.</p>${aboutGrowth(sampleTurn())}</section>
+    </div>
+    <h2 class="part">Can you trust these numbers?</h2>
+    <div class="arow cards">
+      <section class="ac"><h3>What the checks found</h3>${aboutChecks()}</section>
+      <section class="ac"><h3>Check it yourself</h3><ol><li>Open Day and choose a conversation.</li><li>Press “Check these numbers”.</li><li>Open any AI call. The original log numbers are shown under ours.</li></ol>
+        <p><button type="button" class="cta" ${action('checkOwn')}>Check a conversation</button></p>
+        <p>Or follow one real example, step by step: <button type="button" class="test-link" ${action('evidence','claude')}>Claude Code</button> · <button type="button" class="test-link" ${action('evidence')}>Codex</button></p></section>
+      <section class="ac"><h3>What the totals leave out</h3><p>Your real use can be higher than shown.</p><ul>
+        <li><b>Background use.</b> Claude Code also calls the AI on its own and logs only a sum per session.${aboutBackground()}</li>
+        <li><b>Use elsewhere.</b> Other computers, other AI tools, and Claude or ChatGPT on the web.</li>
+        <li><b>Calls never logged.</b> Nothing here can show them.${untracked}</li>
+        <li><b>Share of your limit.</b> A token share is not a limit share. Day shows your limit when a reading exists.</li></ul></section>
+    </div>
+    <h2 class="part">How the numbers are made</h2>
     <div class="arow stages">
       <section class="ac astep"><h2><span class="an">1</span>Read the logs</h2>
         <p>Claude Code · <code>~/.claude/projects</code></p><p>Codex · <code>~/.codex/sessions</code></p>
-        <p>Reload to read new records. Log files are only read, never changed. ChatGPT web activity is not in them.</p></section>
-      <section class="ac astep"><h2><span class="an">2</span>Split the tokens</h2>${aboutSplit(sample)}</section>
+        <p>Log files are only read, never changed. Reload to read new records.</p></section>
+      <section class="ac astep"><h2><span class="an">2</span>Split each AI call</h2>
+        <p>The log gives token counts for every AI call. Each token goes into one of the four types above, never two.</p></section>
       <section class="ac astep"><h2><span class="an">3</span>Add them up</h2><ol class="ladder">
-        <li><b>AI call</b> one request to the model</li><li><b>Conversation turn</b> one prompt and all its calls</li>
-        <li><b>Conversation</b> turns, until a 15 minute pause</li><li><b>Day, week, month</b> what Summaries shows</li></ol></section>
-      <section class="ac astep"><h2><span class="an">4</span>Check it yourself</h2>
-        <p>On Day, press “Check these numbers” on any conversation.</p>
-        <p><button type="button" class="cta" ${action('day')}>Go to Day</button></p>
-        <p>Or follow one real example, step by step:</p>
-        <p><button type="button" class="test-link" ${action('evidence','claude')}>See it for Claude Code</button></p>
-        <p><button type="button" class="test-link" ${action('evidence')}>See it for Codex</button></p></section>
+        <li><b>AI call</b> one request to the model</li><li><b>Conversation turn</b> one prompt and all its calls. Claude Code can also start one itself.</li>
+        <li><b>Conversation</b> turns, until a 15 minute pause</li><li><b>Day, week, month</b> what Day and Summaries show</li></ol></section>
+      <section class="ac"><h3>Other words used here</h3><dl class="words"><dt>Token</dt><dd>The unit AI models count text in. Often a short word or part of one.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer, shorter pauses included.</dd></dl></section>
     </div>
-    <div class="arow cards">
-      <section class="ac"><h3>Why cached context is usually the biggest part</h3><p>Every AI call sends the conversation so far again, so later calls carry more.</p>${aboutGrowth(sample)}</section>
-      <section class="ac"><h3>What isn't counted</h3><ul><li><b>Money.</b> Tokens only. Prices differ by model and plan.</li><li><b>Limit changes.</b> Shown only when two comparable readings exist. Other sessions on the same account can add to them.</li><li><b>Background use.</b> Claude Code also calls the AI in the background and logs only a sum per session. Each Claude conversation shows it separately; no total includes it.</li><li><b>Other tools.</b> Only Claude Code and Codex are read.</li>${alarm ? '' : `<li><b>Calls never logged.</b> ${callHistory}</li>`}</ul></section>
-      <section class="ac"><h3>Words used here</h3><dl><dt>Token</dt><dd>The unit AI models count text in.</dd><dt>New input</dt><dd>Text sent for the first time, not cached.</dd><dt>Cache write</dt><dd>New text saved so it can be re-read cheaply.</dd><dt>Cached context</dt><dd>Earlier text re-read from the cache.</dd><dt>Output</dt><dd>What the model wrote, thinking included.</dd><dt>AI call</dt><dd>One request the tool sends to the model.</dd><dt>AI tool call</dt><dd>The model asking to run something, such as a search or a command.</dd><dt>Conversation turn</dt><dd>One prompt you sent and the AI's work on it. Claude Code can also start one itself, for example when a background task ends.</dd><dt>Conversation</dt><dd>A run of turns. A pause of 15 minutes or more starts a new one.</dd><dt>Conversation time</dt><dd>From the first prompt to the last answer of each conversation, shorter pauses included.</dd></dl></section>
-    </div>
-    ${legacyScan ? '<p>Restart the local server and reload to see accuracy checks.</p>' : ''}
     ${unread.length ? `<details class="unread"><summary>Records that could not be read (${num(unread.length)})</summary><ul>${unread.map(([r,i])=>
       `<li>${html(r.provider ?? 'Scan')} · <code>${html(r.id ?? 'No trace ID')}</code> <button type="button" class="test-link" ${action('inspect',i)}>Check this record</button></li>`).join('')}</ul></details>` : ''}
     </main>`)
