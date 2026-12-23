@@ -1,5 +1,6 @@
 import { sum, attachClaudeQuota, groupBy, IDLE_GAP } from './usage.mjs'
 import { topbar } from './topbar.mjs'
+import { checkLimit, progress } from './estimate.mjs'
 import { callOutput, checkResult, dayStats, dayText, failedChecks, issueValues, periodStats, presets, rankConversations, reason, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -104,7 +105,7 @@ function currentQuota(list) {
 }
 
 let folders = { settings:'~/.claude/settings.json', claude:'~/.claude/projects', codex:'~/.codex/sessions' }
-let entries, setup, claudeReadings, codexReadings, selected = new Date(), calOpen = false, calMonth, open = -1, index = 0, scroll = 0
+let entries, setup, claudeReadings, codexReadings, limitHits = [], selected = new Date(), calOpen = false, calMonth, open = -1, index = 0, scroll = 0
 let notes, saving = Promise.resolve()
 const unsaved = new Set()
 const doneTitle = () => day(selected)===day(Date.now()) ? 'Done today' : 'Done on '+date(selected,false)
@@ -278,7 +279,7 @@ function limitNote(u) {
   const most = u.carried > u.total/2
   const link = (url,text) => `<a href="${url}" target="_blank" rel="noreferrer">${text} ↗</a>`
   return `<div class="limit-note"><b>Token share is not limit share</b>
-    <p>Cached context is ${most ? 'most of your tokens, but it is ' : ''}charged at the cheapest rate. So it likely takes a smaller part of your limit than of this bar. How much smaller is not published.</p>
+    <p>Cached context is ${most ? 'most of your tokens, but it is ' : ''}charged at the cheapest rate. So it likely takes a smaller part of your limit than of this bar. How much smaller is not published. Each conversation’s page shows an <a href="/how-it-works${entries[0]?.provider==='Codex' ? '' : '/claude'}#usage">estimate with a range</a>.</p>
     <details id="published"${publishedOpen?' open':''}><summary>What is published</summary><dl>
     <dt>Claude Code</dt><dd>Cached history counts against the limit, at the cached rate. No weight is published for cache write, new input or output. ${link('https://code.claude.com/docs/en/costs#why-usage-climbs-in-a-long-session','Anthropic: costs')}</dd>
     <dt>Codex</dt><dd>Credit rates, gpt-6.3-astra: cached context costs 1/20 of new input, output 5× new input. These are credit rates, not a stated limit formula. ${link('https://help.openai.com/en/articles/20001106-codex-rate-card','OpenAI: rate card')}</dd></dl>
@@ -700,6 +701,22 @@ function ownAnswer(name) {
     <button type="button" class="cta" ${action('checkOwn')}>Check one of my conversations</button></section>`
 }
 
+// How far the usage estimate has been checked, for each tool that has logs here.
+const ownEstimate = name => !entries.some(e => e.provider===name) ? `<p>There are no ${name} logs on this computer yet.</p>` : progress(name,checkLimit(entries,name,claudeReadings,limitHits))
+function aboutUsage() {
+  const row = (what,claude,codex) => `<tr><th>${what}</th><td>${claude}</td><td>${codex}</td></tr>`
+  const names = ['Claude Code','Codex'].filter(name => entries.some(e => e.provider===name))
+  return `<h2 class="part">Where did your usage go? What can and cannot be known</h2>
+    <section class="ac about-usage"><p><b>Tokens are exact. Usage is an estimate.</b> Your log gives the tokens of every AI call, so where your tokens went is exact. How those tokens use up your plan’s limit is not in the log and not published. So the app never says “this used 9% of your limit”. It shows an estimated share, always with a range.</p>
+      <table class="est know"><tr><td></td><th>Claude Code</th><th>Codex</th></tr>
+      ${row('Tokens by conversation, turn, AI call and kind','<b>Exact</b>, from the log. Background use only as a sum','<b>Exact</b>, from the log')}
+      ${row('Your limit, in percent','<b>Exact</b>, whole account. The log has only the moment you hit it; connect the limit reading on Day for the rest','<b>Exact</b>, whole account, with nearly every answer')}
+      ${row('Share of usage, by conversation and kind of token','<b>Estimate with a range</b>: tokens × Anthropic’s prices','<b>Estimate with a range</b>: tokens × OpenAI’s credit rates')}
+      ${row('Exact share of your limit, by conversation or kind of token','<b>Not knowable</b>','<b>Not knowable</b>')}</table>
+      ${names.map(name => `<h3>${name}: how far your estimate has been checked</h3>${ownEstimate(name)}`).join('')}
+      <p>See every step on a real AI call: <a href="/how-it-works/claude#usage">Claude Code</a> · <a href="/how-it-works#usage">Codex</a>. You find the estimate on each conversation’s page.</p></section>`
+}
+
 function aboutChecks() {
   if (legacyScan) return '<p>Restart the local server and reload to see accuracy checks.</p>'
   if (!accuracy.length) return '<p>No session logs were found yet.</p>'
@@ -781,6 +798,7 @@ function showAbout() {
         <li><b>Calls never logged.</b> Nothing here can show them.${untracked}</li>
         <li><b>Share of your limit.</b> A token share is not a limit share. Day shows your limit when a reading exists.</li></ul></section>
     </div>
+    ${aboutUsage()}
     <h2 class="part">How the numbers are made</h2>
     <div class="arow stages">
       <section class="ac astep"><h2><span class="an">1</span>Read the logs</h2>
@@ -812,7 +830,7 @@ async function showEvidence(provider = '') {
   if (address !== asked) return
   render('evidence', tabs('How it works',true), `<div class="top"><button type="button" class="back" ${action('how',provider || 'codex')}>‹ How it works</button>
     <div class="date">How do you know?</div>
-    <nav class="proofs" aria-label="Proof">${[['','Codex'],['claude','Claude Code']].map(([value,name]) => `<button type="button" ${action('evidence',value)}${value === provider ? ' class="on" aria-current="page"' : ''}>${name} proof</button>`).join('')}</nav>${coverageWarning()}</div>${page.replace('</h1>',() => '</h1>'+ownAnswer(provider ? 'Claude Code' : 'Codex'))}`)
+    <nav class="proofs" aria-label="Proof">${[['','Codex'],['claude','Claude Code']].map(([value,name]) => `<button type="button" ${action('evidence',value)}${value === provider ? ' class="on" aria-current="page"' : ''}>${name} proof</button>`).join('')}</nav>${coverageWarning()}</div>${page.replace('</h1>',() => '</h1>'+ownAnswer(provider ? 'Claude Code' : 'Codex')).replace(/<div data-estimate="([^"]+)"><\/div>/,(_,name) => ownEstimate(name))}`)
 }
 
 // One address per screen, so the browser's Back button and reload follow it.
@@ -1045,6 +1063,7 @@ try {
   missingCalls = findings.filter(f => f.rule === 'missing-observed-call')
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings
+  limitHits = snapshot.limitHits ?? []
   setup = snapshot.claudeSetup
   folders = snapshot.folders ?? folders
   attachClaudeQuota(entries, claudeReadings)

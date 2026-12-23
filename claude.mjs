@@ -145,6 +145,7 @@ export function transcript(buffer, id, findings = []) {
   // `cut` is the turn that a damaged line interrupted.
   let turn, customTitle, previous, counter, asked, paused, continues, promptId, cut
   const continuedIn = []
+  const hits = []
   function begin(time, prompt = '') {
     turn = { start: time, end: time, prompt, result: '', calls: [], readings: [] }
     turns.push(turn)
@@ -230,6 +231,9 @@ export function transcript(buffer, id, findings = []) {
       begin(time, prompt)
       continue
     }
+    // Claude Code logs the moment a limit is reached, with the time it resets.
+    const limit = r.quotaLimits, reset = limit?.resetsAt*(limit?.resetsAt < 1e12 ? 1000 : 1)
+    if (limit?.rateLimitType === 'five_hour' && limit.status === 'rejected' && Number.isFinite(reset)) hits.push({ time, reset })
     if (m.model === '<synthetic>') continue
     const flag = (rule,field) => report(r.line,rule,field)
     const used = calls.has(m.id) ? loggedUsage(m.usage, () => {}) : loggedUsage(m.usage, flag)
@@ -270,7 +274,7 @@ export function transcript(buffer, id, findings = []) {
       }
       turn.model = m.model
       turn.effort = r.perTurnEffort ?? r.effort
-      call = { id: m.id, time, usage: cost, tools: [], thinking: false, text: '' }
+      call = { id: m.id, time, model: m.model, usage: cost, tools: [], thinking: false, text: '' }
       call.evidence = { lines: [r.line], usage: used }
       // Copied from the session that this one continues.
       if (copied) {
@@ -294,7 +298,7 @@ export function transcript(buffer, id, findings = []) {
     }
   }
   trace.title = customTitle || trace.title || turns.find(t => t.prompt)?.prompt.split('\n')[0].slice(0,90) || id
-  return { trace, turns, counter, continues, continuedIn }
+  return { trace, turns, counter, continues, continuedIn, hits }
 }
 
 // `logs` receives what the second reader found, for accuracy.mjs.
@@ -312,7 +316,7 @@ export async function readClaude(findings = [], directory = join(claudeHome(), '
       return { ...transcript(bytes, id, found), log: claudeLog(bytes, id) }
     }), 'Claude Code', id, findings)
     if (!log) continue
-    logs.push({ provider: 'Claude Code', id, ...log.value.log })
+    logs.push({ provider: 'Claude Code', id, ...log.value.log, hits: log.value.hits })
     findings.push(...log.findings)
     if (log.value.turns.length || log.value.continuedIn.length) sessions.push({ ...log.value, parent, findings: log.findings })
   }

@@ -124,7 +124,7 @@ test('both layouts of How it works show the totals of the recorded calls',()=>{
 })
 
 test('How it works holds no trace values or scripts the server would block',()=>{
-  assert.doesNotMatch(how,/01a2796b|\/home\/|\son\w+="|<script(?! type="module" src="\/how-wedges\.mjs"><\/script>)/)
+  assert.doesNotMatch(how,/01a2796b|\/home\/|\son\w+="|<script(?! type="module" src="\/(?:how-wedges|estimate)\.mjs"><\/script>)/)
 })
 
 test('the two layouts show the same numbers, each the same number of times',()=>{

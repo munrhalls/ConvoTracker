@@ -44,7 +44,7 @@ test('every field link on the Claude page has exactly one target',()=>{
 test('the Claude pages hold no broken values, trace values, IDs or blocked scripts',()=>{
   for (const page of [how,proof]) {
     assert.doesNotMatch(page,/undefined|NaN|\/home\/|toolu_|msg_|58d0f4a2|\son\w+="/)
-    assert.doesNotMatch(page,/<script(?! type="module" src="\/how-wedges\.mjs"><\/script>)/)
+    assert.doesNotMatch(page,/<script(?! type="module" src="\/(?:how-wedges|estimate)\.mjs"><\/script>)/)
   }
   assert.doesNotMatch(JSON.stringify(example),/[0-9a-f]{8}-|toolu_|msg_|\//)
 })

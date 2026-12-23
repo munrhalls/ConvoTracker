@@ -24,7 +24,7 @@ for (const [provider,page] of Object.entries(pages)) {
     const [simple,part,more] = page.split('<h2 class="big">')
     assert.equal(more,undefined)
     assert.match(simple,/data-action="checkOwn"/)
-    assert.deepEqual([...part.matchAll(/<div class="no">(.)<\/div>/g)].map(m=>m[1]),['A','B','C','D','E','F'])
+    assert.deepEqual([...part.matchAll(/<div class="no">(.)<\/div>/g)].map(m=>m[1]),['A','B','C','D','E','F','G'])
     assert.doesNotMatch(part.replace('for Codex and Claude Code together',''),provider==='codex' ? /Claude/ : /Codex/)
     assert.doesNotMatch(page,/undefined|NaN|\/home\/|<script|\son\w+="/)
   })

@@ -1,6 +1,7 @@
-import { sum } from './usage.mjs'
+import { attachClaudeQuota, sum } from './usage.mjs'
 import { checkResult, dayText, issueValues, reason } from './summary.mjs'
 import { checkPage } from './page-check.mjs'
+import { checkLimit, usageSection } from './estimate.mjs'
 
 // The conversation page: one Day card's conversation, drawn from the same
 // snapshot as Day. Markup follows design/conversation-detail/.
@@ -171,7 +172,7 @@ export function checkPanel(entry,check,page) {
     entry.provider==='Codex' ? ' Codex’s own running total is compared too, so a call missing between two others would show.' : ' Background use has only one record, a sum per session, so there is nothing to compare it with.'} How output splits into work and answer, shown on other pages, is an estimate.</p></details></section>`
 }
 
-export function conversation(entry,state,check,page) {
+export function conversation(entry,state,check,page,estimate = '') {
   const { turns, usage } = entry
   const calls = turns.flatMap(t=>t.calls)
   const models = [...new Set(turns.map(t=>t.model).filter(Boolean))].join(', ')
@@ -179,7 +180,7 @@ export function conversation(entry,state,check,page) {
   const head = `<h1>${html(name(entry))}</h1><p class="meta"><b>${span(entry)}</b> · ${facts.filter(Boolean).map(html).join(' · ')}</p>${checkPanel(entry,check,page)}`
   if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'+background(entry)
   return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Where the tokens went</div><div id="anatomy">${anatomy(entry,state)}</div></div>
-<div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are cached context.${grew(calls)}</p>
+<div class="rule"></div>${estimate}${estimate && '<div class="rule"></div>'}${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are cached context.${grew(calls)}</p>
 <div class="leg">${kinds.map(([,color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
 <div class="sec"><div class="side">Growth trends of cost</div><div id="growth">${growth(entry,state.all)}</div></div>`
 }
@@ -244,7 +245,10 @@ async function show() {
     let state = start(entry)
     document.title = 'TokenCostLens · ' + name(entry)
     for (const link of document.querySelectorAll('[data-day]')) link.href = `/#day/${dayText(entry.start)}/${encodeURIComponent(entry.id)}/${entry.start}`
-    main.innerHTML = conversation(entry,state,check)
+    // The limit readings of Claude Code are kept apart from its logs.
+    attachClaudeQuota(snapshot.entries,snapshot.claudeReadings ?? [])
+    const estimate = usageSection(entry,snapshot.entries,checkLimit(snapshot.entries,entry.provider,snapshot.claudeReadings,snapshot.limitHits))
+    main.innerHTML = conversation(entry,state,check,undefined,estimate)
     recheck()
     wedges()
     // The section is drawn after the browser looked for the link's target.

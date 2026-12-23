@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { BAR_STYLE, answerFirst, bar, styles } from './how-it-works.mjs'
-import { advanced } from './evidence-tests.mjs'
+import { advanced, usageProof } from './evidence-tests.mjs'
+import { explain } from './estimate.mjs'
 
 // The Claude Code versions of How it works and How do you know? Every number about
 // the example is worked out here from claude-example.json: token counts only, no
@@ -162,16 +163,21 @@ aside{margin:20px auto}.brace{max-width:100%;height:auto}}
 .chunk .rec{min-height:130px}.src{box-sizing:border-box;max-width:100%;padding:8px 16px;font-size:19px;text-align:center}
 .sh p{flex-wrap:wrap}.term{overflow-wrap:anywhere}`
 
+function exampleCall(f) {
+  const [fresh,write,carried,output] = f.turns[TURN].calls[CALL].usage
+  return { carried, write, fresh, output }
+}
+
 export async function howItWorksClaude() {
   const f = facts()
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works · Claude Code</title>
-<style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script></head><body>
+<style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script><script type="module" src="/estimate.mjs"></script></head><body>
 ${bar('How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude Code</span><a href="/#evidence/claude">How do you know?</a></nav>
 <h1>Where the tokens of a Claude Code conversation go</h1><main>${answerFirst(`<div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: the main fields the app reads. Long records are shortened.</p></div>
 ${SOURCE}${ASIDE}${BRACE}<div class="head"><h2>2. Conversation anatomy</h2></div>${anatomy(f)}${BRACE}
 <div class="head"><h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>${num(f.all[2])} of ${num(f.total)} tokens (${share(f.all[2],f.total)})</b> are cached context.</p>
 <div class="leg">${PARTS.map(([,,,color,name]) => `<span><i style="background:${color}"></i>${name}</span>`).join('')}</div><p class="from" style="text-align:center;margin:0 0 18px">Every token count in this part is worked out by adding up AI calls:<br>${FIELDS.join(' · ')}</p></div>
-<div class="sec" id="growth"><div class="side">Growth trends of cost</div><div>${growth(f)}${weigh(f)}</div></div>`)}</main></body></html>`
+<div class="sec" id="growth"><div class="side">Growth trends of cost</div><div>${growth(f)}${weigh(f)}</div></div>`)}</main>${explain('Claude Code',example.model,exampleCall(f))}</body></html>`
 }
 
 const two = (wrong,found) => `<div class="two"><div class="bad"><h3>If this were wrong</h3><p>${wrong}</p></div><div class="good"><h3>What you find</h3><p>${found}</p></div></div>`
@@ -225,6 +231,7 @@ ${step(6,'What can you not prove?',`<p>The app can only be as complete as the no
 <div class="three"><div><h3>Background calls</h3><p>Step 3 shows they exist and use tokens. The app’s totals do not include them. Each conversation’s page shows them separately, as “Background use”. Smaller helper models can also run: here one used ${num(total(helper))} tokens that only the counter shows.</p></div>
 <div><h3>Claude Code’s own counting</h3><p>You can check that its records agree with each other. The words are not counted again.</p></div>
 <div><h3>Your bill or plan limit</h3><p>Tokens are not money. Anthropic does not say how each kind of token uses up a plan’s limit.</p></div></div>`,'last')}
+${usageProof('claude')}
 <section class="own"><h2>Now check your own conversation</h2><p>The app checks every conversation it finds. Open one, and the box at the top shows how many numbers were compared with the log and what was wrong. On Day, press “Check these numbers” to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
 ${advanced('claude')}
 </main>`

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { topbar } from './topbar.mjs'
+import { explain } from './estimate.mjs'
 
 // The How it works page is built from its design files, so there is one copy of
 // its text and numbers. It is a separate document: the app's global styles would
@@ -44,6 +45,9 @@ export function answerFirst(main) {
 <details class="raw"><summary>See the raw log, and which fields the app reads</summary><div class="rawlog">${part(raw.replace(/<svg class="brace"[\s\S]*?<\/svg>/, ''), '')}</div></details>`
 }
 
+// AI call 12 of turn 4 in the example above.
+const EXAMPLE = { carried:30780, write:0, fresh:7590, output:1013 }
+
 export async function howItWorks() {
   const files = await read('how-it-works')
   const css = media(files)
@@ -54,6 +58,6 @@ export async function howItWorks() {
     .replace('<span>Claude Code</span>', '<span><a href="/how-it-works/claude">Claude Code</a></span>')
     .replace('</nav>', '<a href="/#evidence">How do you know?</a></nav>')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works</title>
-<style>${css}${BAR_STYLE}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script></head><body>
-${bar('How it works')}${head}<main class="narrow">${narrow}</main><main class="wide">${wide}</main></body></html>`
+<style>${css}${BAR_STYLE}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script><script type="module" src="/estimate.mjs"></script></head><body>
+${bar('How it works')}${head}<main class="narrow">${narrow}</main><main class="wide">${wide}</main>${explain('Codex','gpt-6.3-astra',EXAMPLE)}</body></html>`
 }
