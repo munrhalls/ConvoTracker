@@ -2,6 +2,10 @@
 
 **See where your Claude Code and Codex CLI tokens go: by conversation, turn and AI call. On Windows, macOS and Linux, and only on your computer.**
 
+![One turn of a conversation: its prompt, nine AI calls, and 813,773 tokens, 95% of them cached context that was read again](docs/screenshot.png)
+
+One turn of a made-up conversation. Its nine AI calls used 813,773 tokens, and 95% of them were earlier context, read again on every call. TokenCostLens shows this for every turn in your own logs.
+
 - **Start with one command.** `node server.mjs`, with Node 22.23 or later. No install, account or Docker.
 - **Private.** It reads the logs the two tools already keep. Nothing leaves your computer, and it works offline.
 - **Tested on real Windows, macOS and Linux machines** for every change: [what that covers](#windows-macos-and-linux).
@@ -37,6 +41,8 @@ On a Day card, choose **Open conversation cost anatomy** to open that conversati
 A Claude card can show **background tokens**. Claude Code also calls the AI on its own, for example for recaps and prompt suggestions, and logs only their sum for the whole session. That sum is Claude Code's own count (`cost-state` in the log) minus the calls listed in the log. It has no times, so no total, turn, day or summary includes it. It is known once the session has closed. A session that continues another one starts from that session's count, so the app subtracts it first.
 
 Click **+ done** on an entry or write in **Done today** (**Done on …** for an earlier day). Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
+
+The screenshot above uses made-up logs. [`docs/made-logs.mjs`](docs/made-logs.mjs) writes them and says how to open them.
 
 Run `node --test` for all checks. The logs are the source of truth: [the tests](tests/README.md) compare what the app shows with the raw log lines, on small examples and on every log on this computer. Without local logs that last part is skipped.
 
