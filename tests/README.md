@@ -9,9 +9,22 @@ Run `node --test` from the repository root with Node 22.23 or later. No dependen
 | `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
 | `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. Also grades, summaries, notes, call history and reload. |
 | `pages/` | What each page shows, and who may ask the server for it. |
+| `browser/` | Every screen in real browser engines. Skipped unless you name the browsers. CI always runs it. |
 | `local/` | The same comparison over every log on this computer. Skipped without logs, so CI skips it. Safe while a session is writing its log. |
 
 A new log shape gets a small made-up trace in `claude/` or `codex/`, never a copy of private text.
+
+## Browsers
+
+These tests need Playwright. It is not a dependency of the app, and `node_modules/` stays out of Git.
+
+```bash
+npm install --no-save --prefix . playwright
+npx playwright install chromium firefox webkit
+BROWSERS="chromium firefox webkit" node --test tests/browser/browser.test.mjs
+```
+
+They use made-up logs and write nothing to disk. They check that every screen fits at 960, 1024, 1280 and 1920px without errors, and that Back, notes, the keyboard, date and time fields and Windows high contrast work. On Linux, `npx playwright install-deps` adds the system libraries WebKit needs.
 
 ## Fixtures
 

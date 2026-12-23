@@ -1,4 +1,4 @@
-import { sum, attachClaudeQuota, IDLE_GAP } from './usage.mjs'
+import { sum, attachClaudeQuota, groupBy, IDLE_GAP } from './usage.mjs'
 import { callOutput, dayStats, dayText, failedChecks, periodStats, presets, rankConversations, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -35,7 +35,7 @@ function split(u, provider, max = u.total) {
 }
 
 function providerSplit(list,total) {
-  const groups = Object.entries(Object.groupBy(list,providerColor)).sort(([a],[b]) => a.localeCompare(b))
+  const groups = Object.entries(groupBy(list,providerColor)).sort(([a],[b]) => a.localeCompare(b))
   const shares = groups.map(([color,items]) => {
     const tokens = sum(items).total
     return { color, tokens, share: ratio(tokens,total) }
@@ -148,6 +148,14 @@ function tabs(current, inside = false) {
   return `${warning}<nav class="tabs">${buttons.join('')}</nav>`
 }
 
+// Older browsers cannot grow a note with its text in CSS (field-sizing).
+const NOTE = '.done textarea', fitNotes = globalThis.CSS && !CSS.supports('field-sizing','content')
+function fit(note) {
+  note.style.height = 'auto'
+  note.style.height = note.scrollHeight + 'px'
+}
+if (fitNotes) document.addEventListener('input', event => { if (event.target.matches(NOTE)) fit(event.target) })
+
 // Screens are drawn again on every change. Keyboard focus goes back to the same control.
 let shown
 function focused() {
@@ -163,9 +171,16 @@ function render(view, content) {
   if (view !== 'day') calOpen = false
   document.defaultView.clearTimeout(summaryTimer)
   const style = view === 'about' || view === 'evidence' ? 'day' : view
-  for (const id of ['day','turn','summary']) document.getElementById(id).media = id === style ? 'all' : 'not all'
+  for (const id of ['day','turn','summary']) {
+    const link = document.getElementById(id), media = id === style ? 'all' : 'not all'
+    // Safari applies the attribute later, too late for the scroll position set after drawing.
+    // The attribute is for a stylesheet that is still loading.
+    if (link.sheet) link.sheet.media.mediaText = media
+    else link.media = media
+  }
   document.title = 'ConvoTracker · ' + view
   document.body.innerHTML = content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
+  if (fitNotes) document.querySelectorAll(NOTE).forEach(fit)
   if (focus) document.querySelector(focus)?.focus({preventScroll:true})
 }
 
@@ -177,7 +192,7 @@ function turnList(e,turns) {
   const cut = turns.length > TURN_LIMIT && !moreTurns.has(id)
   const rows = turns.map(t => {
     const i = e.turns.indexOf(t)
-    const groups = Object.groupBy(tools(t), tool => tool.name)
+    const groups = groupBy(tools(t), tool => tool.name)
     const text = Object.entries(groups).map(([name,v]) => name + (v.length>1 ? '×'+v.length : '')).join(', ')
     const summary = compactions(t) && t.prompt ? 'Context compaction · ' + label(t) : label(t)
     const u = t.usage, prev = e.turns[i-1]?.usage.total

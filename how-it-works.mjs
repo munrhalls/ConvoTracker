@@ -23,12 +23,13 @@ export const BAR_STYLE = `
 .appbar a[aria-current]{background:#1a1a1a;color:#fff}
 .appbar a:focus-visible{outline:3px solid #2f6db5;outline-offset:-3px}
 #tabs span a{margin:0;font:inherit;color:inherit;text-decoration:none}
-#tabs span:has(a){position:relative}#tabs span:has(a):hover{background:#eef4f1;color:#1a1a1a}
+#tabs span{position:relative}#tabs span:has(a):hover{background:#eef4f1;color:#1a1a1a}
 #tabs span a::after{content:"";position:absolute;inset:-1.5px;border-radius:10px 10px 0 0}
 #tabs span a:focus-visible{outline:0}#tabs span a:focus-visible::after{outline:3px solid #2f6db5;outline-offset:-3px}
 #tabs>a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#185f50;text-underline-offset:3px}
 @media (max-width:1199.98px){main.wide{display:none!important}}
-@media (min-width:1200px){main.narrow{display:none!important}}`
+@media (min-width:1200px){main.narrow{display:none!important}}
+@media (forced-colors:active){:is(.leg,.pl,.stk) i{forced-color-adjust:none}.appbar a[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText}}`
 
 const read = name => Promise.all(WIDTHS.map(([width]) =>
   readFile(new URL(`design/${name}/${width}/${name}.html`, import.meta.url), 'utf8')))
