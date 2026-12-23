@@ -67,6 +67,11 @@ test('fifteen quiet minutes start a new conversation',() => {
   assert.deepEqual(turns(900).map(e => [e.turns.length,e.usage.total]),[[1,15],[1,25]])
 })
 
+test('a record after the end of a turn changes nothing',() => {
+  const turn = [start(0,'a'),asks(1,'hi'),call(2,10,0,5,0),event(3,'task_complete',{ turn_id:'a' })]
+  assert.deepEqual(read(...turn,event(60,'thread_settings_applied',{}))[0],read(...turn)[0])
+})
+
 test('the log of a subagent keeps its own ID, not that of its parent',() => {
   const lines = log(start(0,'a'),asks(1,'hi'),call(2,10,0,5,0)).split('\n').map(line => JSON.parse(line))
   for (const { type, payload } of lines) if (type === 'token_usage_record') payload.thread_id = 's'
