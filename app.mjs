@@ -635,6 +635,43 @@ function aboutBackground() {
   return known ? ` Known so far: <b title="${num(known)}">${short(known)}</b>, on top of the ${short(sum(claude).total)} counted for Claude Code.` : ''
 }
 
+// Also kept as design/about/about-local.svg.
+const localDrawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 336" font-family="Ubuntu, 'Noto Sans', system-ui, sans-serif" role="img" aria-label="On your computer, Claude Code and Codex conversation files go into the TokenCostLens code, which makes your token cost anatomy. It works the same with the internet off.">
+ <ellipse cx="350" cy="304" rx="346" ry="7" fill="#155b45" opacity=".10"/>
+ <rect x="28" y="8" width="644" height="278" rx="18" fill="#155b45"/>
+ <rect x="40" y="20" width="620" height="254" rx="7" fill="#fff"/>
+ <path d="M4 286H696L682 297Q675 301 664 301H36Q25 301 18 297Z" fill="#155b45"/>
+ <rect x="308" y="286" width="84" height="5" rx="2.5" fill="#e4f3ea"/>
+ <g stroke="#155b45" stroke-width="2.5" stroke-linejoin="round" fill="#e4f3ea">
+  <path d="M91 38h38l14 14v48h-52z"/><path d="M91 152h38l14 14v48h-52z"/>
+  <path d="M129 38v14h14M129 152v14h14" fill="none"/>
+ </g>
+ <path d="M102 62h20M102 73h30M102 84h25M102 176h20M102 187h30M102 198h25" stroke="#155b45" stroke-width="3" stroke-linecap="round" opacity=".45"/>
+ <g font-size="14" fill="#1b1b1b" text-anchor="middle">
+  <g font-weight="700"><text x="117" y="119">Claude Code</text><text x="117" y="233">Codex</text></g>
+  <text x="117" y="137">conversation “traces”</text><text x="117" y="251">conversation “traces”</text>
+  
+ </g>
+ <g fill="none" stroke="#155b45" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M158 70C214 70 204 137 256 137"/><path d="M158 184C214 184 204 137 256 137"/><path d="M247 127l11 10-11 10"/>
+  <path d="M390 137H444M434 127l11 10-11 10"/>
+ </g>
+ <rect x="268" y="84" width="112" height="106" rx="14" fill="#155b45"/>
+ <path d="M305 117l-18 20 18 20M343 117l18 20-18 20M331 111l-14 52" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+ <g font-size="14" text-anchor="middle" fill="#1b1b1b"><text x="324" y="212" font-weight="700">TokenCostLens</text><text x="324" y="230">code</text></g>
+ <rect x="456" y="58" width="188" height="152" rx="9" fill="#fff" stroke="#155b45" stroke-width="2.5"/>
+ <path d="M456 82h188" stroke="#155b45" stroke-width="2.5"/>
+ <g fill="#155b45"><circle cx="469" cy="70" r="3.5"/><circle cx="481" cy="70" r="3.5"/><circle cx="493" cy="70" r="3.5"/></g>
+ <g><rect x="468" y="146" width="26" height="48" rx="3" fill="#155b45"/><rect x="503" y="104" width="26" height="90" rx="3" fill="#155b45"/><rect x="538" y="126" width="26" height="68" rx="3" fill="#28735b"/><rect x="573" y="160" width="26" height="34" rx="3" fill="#7fb59d"/><rect x="608" y="134" width="26" height="60" rx="3" fill="#28735b"/></g>
+ <g font-size="14" text-anchor="middle" fill="#1b1b1b" font-weight="700"><text x="550" y="232">Your token</text><text x="550" y="250">cost anatomy</text></g>
+ <text x="350" y="328" font-size="16" font-weight="700" fill="#155b45" text-anchor="middle">All on your computer</text>
+ <g transform="translate(722 66)">
+  <path d="M34 96C12 96 0 81 0 65C0 50 12 38 28 37C32 16 50 2 73 2C97 2 116 19 118 41C136 42 148 53 148 69C148 85 136 96 118 96Z" fill="#f1f1ee" stroke="#8b8e95" stroke-width="2.5" stroke-dasharray="7 7" stroke-linecap="round"/>
+  <path d="M26 112L124 -6" stroke="#8b8e95" stroke-width="4" stroke-linecap="round"/>
+  <g text-anchor="middle"><text x="74" y="140" font-size="18" font-weight="700" fill="#1b1b1b">Internet off?</text><text x="74" y="163" font-size="15" fill="#155b45" font-weight="700">It works all the same.</text></g>
+ </g>
+</svg>`
+
 function showAbout() {
   const alarm = coverage?.unavailable ? 'The saved history could not be checked or updated.' :
     coverage?.missing ? 'Some previously counted calls are absent from this scan. Totals may be lower, including after log cleanup.' : ''
@@ -643,9 +680,9 @@ function showAbout() {
   const unread = accuracy.map((r,i)=>[r,i]).filter(([r])=>!r.turns.length)
   render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
     <main class="about-page">
-    <section class="privacy"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same.</h2></section>
+    <section class="privacy">${localDrawing}<h2>TokenCostLens never sends your data off your computer. You can turn your internet off and it works the same.</h2></section>
     ${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
-    <p class="lead"><b>ConvoTracker shows where your Claude Code and Codex tokens go.</b> It adds up the logs they already keep on your computer. It shows tokens, not money.</p>
+    <p class="lead">TokenCostLens code runs locally on your computer and reads your local conversation files. Results are accessible only to you.</p>
     <div class="arow answer">
       <section class="ac">${aboutWhere()}</section>
       <section class="ac"><h2>Why cached context is usually the biggest part</h2><p>Every AI call sends the conversation so far again, so later calls carry more. A new conversation for a new task starts small again.</p>${aboutGrowth(sampleTurn())}</section>

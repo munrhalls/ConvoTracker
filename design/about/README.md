@@ -4,7 +4,7 @@
 
 The page answers one question per block, in this order:
 
-1. Is it safe? The privacy banner.
+1. Is it safe? The privacy banner, with a drawing (`about-local.svg`) of the files, the code and the result all on your computer.
 2. What is this? One sentence.
 3. Where did my tokens go? The last 7 days: total, share of each token type, what each type means, and a button to the ranking in Summaries. Beside it, why cached context grows, from one of the reader’s own turns, which opens.
 4. Can I trust it? What the checks found in the reader’s logs, how to check by hand, and what the totals leave out.
