@@ -26,6 +26,15 @@ BROWSERS="chromium firefox webkit" node --test tests/browser/browser.test.mjs
 
 They use made-up logs and write nothing to disk. They check that every screen fits at 960, 1024, 1280 and 1920px without errors, and that Back, notes, the keyboard, date and time fields and Windows high contrast work. On Linux, `npx playwright install-deps` adds the system libraries WebKit needs.
 
+## What the evidence pages say about the tests
+
+The advanced part of both “How do you know?” pages is drawn by `evidence-tests.mjs`. Each claim names its test, and `pages/evidence-tests.test.mjs` fails when that test is gone. The measured figures are from 23 Dec 2026 and do not update themselves:
+
+- **Mistakes:** 100 single changes at random places (such as `+` to `-`, or a skipped `continue`) in the six files that make the numbers, each in a temporary copy. 85 failed a test or never finished. For the other 15, all token numbers of a frozen copy of the real logs were compared: 13 changed none, 2 did. Those two now have tests.
+- **Repeats:** 200 runs of all tests except `local/`, 50 in each of four time zones, and 10 runs of `local/`. All passed. They also pass with the date moved by -200, 45, 100 and 400 days, and without internet.
+
+Measure again before changing a figure.
+
 ## Fixtures
 
 The four JSONL files are reduced extracts of local CLI sessions. The extraction kept the original usage objects and available Codex counters, replaced identifiers consistently, shifted timestamps, removed unrelated events and stripped prompts, replies, paths, tool names and arguments. Line numbers refer to the files being parsed, starting at 1. Mutations exist only in memory.

@@ -60,6 +60,11 @@ test('verified arithmetic needs source lines and cannot establish coverage or an
   assert.equal(r.coverage,'Partial')
   assert.deepEqual(r.turns[0].lines,[3])
   assert.ok(r.turns[0].passed.includes('source-total'))
+  for (const line of [0,-1,1.5,undefined]) {
+    const [entry] = codex()
+    entry.turns[0].calls[0].evidence.line = line
+    assert.equal(verify([entry],[])[0].arithmetic,'Partial')
+  }
   delete entries[0].turns[0].calls[0].evidence
   assert.equal(verify(entries,[])[0].arithmetic,'Partial')
 })

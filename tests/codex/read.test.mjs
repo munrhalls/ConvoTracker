@@ -174,3 +174,28 @@ test('Codex stale and duplicate events cannot certify a match or replace the imm
   },['missing-count'])
   assert.equal(incomplete.adjacent,undefined)
 })
+
+test('Codex counts the log leaves out add nothing to the total', () => {
+  const list = rows('single'), u = list[2].payload.usage
+  delete u.cached_input_tokens
+  delete u.cache_write_input_tokens
+  const { accepted } = codex(list)
+  assert.deepEqual([accepted[0].usage.carried,accepted[0].usage.write,accepted[0].usage.fresh,accepted[0].usage.total],[0,0,13365,13484])
+})
+
+test('Codex parts that cannot fit together are refused, not repaired', () => {
+  for (const change of [
+    u => u.total_tokens++,
+    u => u.cached_input_tokens = u.input_tokens+1,
+    u => u.reasoning_output_tokens = u.output_tokens+1
+  ]) {
+    const list = rows('single')
+    change(list[2].payload.usage)
+    const { findings, accepted } = codex(list)
+    assert.equal(accepted.length,0)
+    assert.equal(findings[0].rule,'invalid-split')
+  }
+  const list = rows('single'), { usage, turn_token_usage, thread_token_usage } = list[2].payload
+  for (const u of [usage,turn_token_usage,thread_token_usage]) u.reasoning_output_tokens = u.output_tokens
+  assert.deepEqual(codex(list).findings,[])
+})

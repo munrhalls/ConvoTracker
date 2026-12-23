@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { BAR_STYLE, bar, styles } from './how-it-works.mjs'
+import { advanced } from './evidence-tests.mjs'
 
 // The Claude Code versions of How it works and How do you know? Every number about
 // the example is worked out here from claude-example.json: token counts only, no
@@ -17,8 +18,8 @@ const count = (n,name) => n+' '+name+(n===1 ? '' : 's')
 // Prices relative to new input. Claude Sonnet 5.5, 1-hour cache, read 22 Dec 2026:
 // platform.claude.com/docs/en/about-claude/pricing
 const WEIGHT = [1,2,0.05,5]
-// All local logs, 22 Dec 2026. Counts only.
-export const LOCAL = { calls:10428, onePrompt:[172,184], morePrompts:[4,140], reread:[8831,10181], seen:'88%' }
+// All local logs, 23 Dec 2026. Counts only.
+export const LOCAL = { copies:10687, noCopy:11, requests:[294,358], onePrompt:[180,197], morePrompts:[4,144], reread:[8996,10347], seen:'88%' }
 const TURN = 2, CALL = 0
 
 export function facts(data = example) {
@@ -189,8 +190,8 @@ export function evidenceClaude() {
   const end = b[2]+b[1]+c[1], shown = f.weighted[2]/total(f.weighted)
   return `<main class="ev">
 <h1>How do you know the numbers are right?</h1>
-<p class="lead">We follow one real Claude Code conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see?</p>
-${step(1,'Where do the numbers come from?',`<p>From Claude Code itself. Each time Claude answers, Claude Code saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app reads these notes. It does not guess.</p>
+<p class="lead">We follow one real Claude Code conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see? Further down, “Advanced” shows how the app itself is tested.</p>
+${step(1,'Where do the numbers come from?',`<p>From Claude Code itself. Each time Claude answers you, Claude Code saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one.</p>
 <div class="slip"><b>One real note: AI call ${CALL+1} of turn ${T}</b><table>
 <tr><td>Read before and remembered (cache read)</td><td>${num(read)}</td></tr><tr><td>Newly stored for later (cache write)</td><td>${num(write)}</td></tr><tr><td>Other new input</td><td>${num(fresh)}</td></tr><tr><td>Output: everything Claude wrote</td><td>${num(output)}</td></tr><tr class="in"><td>of that, thinking</td><td>${num(f.turns[TURN].calls[CALL].thinking)}</td></tr></table></div>
 ${two(`One answer can fill several lines in the file, and each line repeats the same note. An app that adds up every line would say ${num(f.perLine)} instead of ${num(f.total)}.`,`${example.messageLines} lines, but only ${n} different answer IDs. The app counts each ID once: ${n} AI calls.`)}`)}
@@ -198,16 +199,17 @@ ${so('So we have the right notes. Next: do we read a note correctly?')}
 ${step(2,'Do the parts add up for one AI call?',`<p>Claude Code writes four parts and no total. The app adds the four parts. That is right only if they do not overlap.</p>
 <div class="bars">${row('The app’s parts',seg('cached',read,`Cached context<br>${num(read)}`)+seg('all',write,`Cache write<br>${num(write)}`,'min-width:96px')+seg('new',fresh,`New input<br>${num(fresh)}`,'min-width:84px')+seg('out',output,`Output<br>${num(output)}`,'min-width:74px'))}</div>
 <p class="sum">${num(read)} + ${num(write)} + ${num(fresh)} + ${num(output)} = ${num(cost)}</p>
-${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. The two copies agree in all ${num(LOCAL.calls)} notes the app counts.`)}
+${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. In all our logs the two copies agree for all ${num(LOCAL.copies)} answers that have both. ${LOCAL.noCopy} answers have no second copy. The app compares them each time you load it.`)}
 <p class="limit">Anthropic gives the same rule: total input = cache read + cache write + input. ${outside('https://platform.claude.com/docs/en/build-with-claude/prompt-caching','Anthropic’s caching guide')}</p>`)}
 ${so('So each call is right. Next: are all the calls there?')}
-${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that are not in the app’s totals. One lists every request sent for your conversation. The other is its own token counter for the whole session.</p>
+${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that are not in the app’s totals. One lists the requests sent for your conversation. The other is its own token counter for the whole session. We compared this example with both.</p>
 <table><tr><th>${num(n)} calls in the app, ${num(example.requests)} requests in the list</th><th>The app’s sum</th><th>Claude Code’s own counter</th><th>Not in the app</th></tr>
 ${names.map(([name,i]) => `<tr><td>${name}</td><td>${num(f.all[i])}</td><td>${num(f.counter[i])}</td><td>${num(f.gap[i])}</td></tr>`).join('')}
 <tr class="key"><td>Total</td><td>${num(f.total)}</td><td>${num(total(f.counter))}</td><td>${num(missing)}</td></tr></table>
 ${two('A lost answer would make the request list longer than the app’s list. An answer counted twice would make the app’s list longer.',`Every answer to a prompt is there, once. But the counter is ${num(missing)} higher (${share(missing,total(f.counter))}). So <b>Claude Code made at least one more call and left no note of it.</b>`)}
 <p class="limit"><b>What was that call?</b> The re-read part gives it away. The extra ${num(f.gap[2])} is exactly the size of the finished conversation. So something read the whole conversation once more after the last answer. This log also holds one automatic recap, written while the user was away. That is the likely reason, but the log does not say so. Claude Code can also suggest your next prompt this way. ${outside('https://code.claude.com/docs/en/costs#background-token-usage','Anthropic on background use')}</p>
-<p class="limit"><b>Is this common?</b> Yes, when you send more than one prompt. In our own logs the app equals the counter in ${LOCAL.onePrompt[0]} of ${LOCAL.onePrompt[1]} sessions with one prompt, but in only ${LOCAL.morePrompts[0]} of ${LOCAL.morePrompts[1]} sessions with more. Over all of them the app shows ${LOCAL.seen} of the tokens in the counter, for the models that answered.</p>`)}
+<p class="limit"><b>Is this common?</b> Yes, when you send more than one prompt. In our own logs on 23 December 2026 the app equals the counter in ${LOCAL.onePrompt[0]} of ${LOCAL.onePrompt[1]} sessions with one prompt, but in only ${LOCAL.morePrompts[0]} of ${LOCAL.morePrompts[1]} sessions with more. Over all of them the app shows ${LOCAL.seen} of the tokens in the counter, for the models that answered.</p>
+<p class="limit"><b>Does the request list always fit?</b> No. In our own logs it has exactly one request per answer in ${LOCAL.requests[0]} of ${LOCAL.requests[1]} log files. In most of the others it is longer. A request that was stopped or sent again would explain that, but we did not trace each one. The app does not use this list.</p>`)}
 ${so('So the answers are all there, and we know what is not. Next: why is the total so big?')}
 ${step(4,'Is most of it really the same conversation, read again?',`<p>Yes. Claude does not keep the conversation in its head. Every call reads it again from the start. If that is true, each call should re-read exactly what the call before it re-read and stored.</p>
 <div class="bars">${[a,b,c].map((u,i) => row(`Call ${i+1} re-read`,seg('cached',u[2])+seg('all',u[1],num(u[1]),'min-width:64px')+`<i class="none" style="flex:${end-u[2]-u[1]}"></i>`,'then stored new text')).join('')}</div>
@@ -224,5 +226,6 @@ ${step(6,'What can we not prove?',`<p>The app can only be as complete as the not
 <div><h3>Claude Code’s own counting</h3><p>We check that its records agree with each other. We do not count the words again ourselves.</p></div>
 <div><h3>Your bill or plan limit</h3><p>Tokens are not money. Anthropic does not say how each kind of token uses up a plan’s limit.</p></div></div>`,'last')}
 <section class="own"><h2>Now check your own conversation</h2><p>The app runs its checks on every conversation it finds. On Day, press “Check these numbers” on any of yours to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
+${advanced('claude')}
 </main>`
 }

@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCodex } from '../../codex.mjs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseCodex, readCodex } from '../../codex.mjs'
 import { encode } from '../helpers.mjs'
 
 // Record shapes as found in real Codex logs. No text is real.
@@ -67,4 +70,15 @@ test('limit readings keep Codex windows and leave other limits out',() => {
   assert.deepEqual(entry.turns[0].readings,[
     { time:Date.parse(at(3)), primary:{ used:12, reset:2000000 }, secondary:{ used:7, reset:3000000 } },
     { time:Date.parse(at(5)), secondary:{ used:7, reset:3000000 } }])
+})
+
+test('logs in dated folders are read, other files are not',async t => {
+  const home = mkdtempSync(join(tmpdir(),'codex-')), before = process.env.HOME, day = join(home,'.codex/sessions/2026/01/01')
+  t.after(() => { process.env.HOME = before; rmSync(home,{ recursive:true }) })
+  mkdirSync(day,{ recursive:true })
+  process.env.HOME = home
+  const text = log(start(0,'a'),asks(1,'hi'),call(2,10,0,5,0))
+  writeFileSync(join(day,'rollout-1.jsonl'),text)
+  writeFileSync(join(day,'other.jsonl'),text)
+  assert.deepEqual((await readCodex()).map(e => e.usage.total),[15])
 })
