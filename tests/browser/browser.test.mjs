@@ -113,6 +113,8 @@ for (const name of engines) test(name,async t => {
       await page.show(path)
       if (path===day) await page.click('[data-action=expand]')
       const odd = await page.evaluate(() => {
+        // Older Safari gives no style for text in a closed fold. Open, that text is checked too.
+        for (const fold of document.querySelectorAll('details')) fold.open = true
         // Only these reds, which mark a failed check, are not grey.
         const reds = ['rgb(147, 36, 32)','rgb(125, 31, 27)','rgb(200, 86, 79)','rgb(255, 232, 229)'], found = new Set
         for (const el of document.querySelectorAll('body, body *')) {
