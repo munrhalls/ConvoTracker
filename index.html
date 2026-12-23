@@ -86,9 +86,39 @@ textarea[data-note]::placeholder { color:var(--g2);opacity:1 }
 .band .db { height:100% }
 .band .db i { flex:none }
 /* design fixes */
+.day-top { background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px 8px;margin-bottom:20px;max-width:1084px }
+.day-top .ch { margin-bottom:4px }
+.day-top small { font-size:13px;font-weight:400;color:var(--g1);margin-left:8px }
+.day-top ol { list-style:none;margin:0;padding:0 }
+.day-top button { display:grid;grid-template-columns:40px minmax(0,1fr) minmax(60px,200px) 60px 40px;gap:12px;align-items:center;width:100%;padding:8px 0;border:0;border-top:1px solid #f0f0f0;background:none;font:inherit;font-size:14px;color:var(--g1);text-align:left }
+.day-top li:first-child button { border-top:0 }
+.day-top button:hover { background:#f5f5f5 }
+.day-top .n { overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink);font-weight:600 }
+.day-top .n s { display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:8px }
+.day-top b { color:var(--ink);text-align:right }
+.day-top button>:last-child { text-align:right }
+.step-day { font:inherit;font-size:16px;line-height:1;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--g1);cursor:pointer }
+.step-day:disabled { opacity:.4;cursor:default }
+.empty { line-height:1.5 }
+.empty p { margin:8px 0;color:var(--g1) }
+#limit-setup summary { color:var(--ink);text-decoration:none;margin:0 }
+#limit-setup summary b { text-decoration:underline;text-underline-offset:3px }
+#limit-setup details summary { color:var(--g1);text-decoration:underline;margin-top:8px }
+.card .l1 { flex-wrap:wrap }
+.card .l1 .name { flex:0 1 auto;max-width:100% }
+.advice { max-width:980px;line-height:1.5 }
+.rank-table .advice { margin:2px 0 14px;padding:10px 14px;border-left:3px solid #000;background:#f5f5f5;color:var(--ink);font-size:13.5px }
+.advice code { background:#fff;padding:1px 5px;border-radius:4px }
+.sm-err { color:#932420;font-weight:600;font-size:13px;padding-bottom:9px }
+.sm-err:empty { display:none }
+.right { flex-grow:1 }
+.chart .c { scroll-margin:0 14px }
+.failed { margin:20vh 24px;text-align:center;font-size:16px }
+.scroll .chart,.scroll .lbl { width:max-content;min-width:100%;padding-left:8px;padding-right:12px }
 .main .side .nums { grid-template-columns:repeat(3,1fr);gap:10px 8px }
 .main .side .nums div b { font-size:18px }
 .main .side { width:480px;flex:none }
+@media (max-width:1240px) { .main .side { width:360px } .day-top button { grid-template-columns:40px minmax(0,1fr) 60px 40px } .day-top .rk-b { display:none } .day-top small { display:block;margin:2px 0 0 } }
 .main .col { width:auto;flex:1;min-width:0;padding-right:24px }
 .main .col .card { width:auto;flex:1;min-width:0;max-width:1000px }
 .bar>i { min-width:2px }
@@ -312,10 +342,10 @@ a.rk-r:hover{background:#f5f5f5}
 .sm-page .rk-more{border:0;padding:8px 0 0;font-size:12.5px;text-decoration:underline}.rank-table p{font-size:12.5px;color:var(--g1);margin:8px 0 0}
 @media (forced-colors:active){
   /* Windows high contrast removes backgrounds. Bars and color keys are data, so they keep theirs. */
-  .bar,.qb,.bb,.sm-b,:is(.bar,.m,.mb,.bb,.qb,.sm-b,.rk-b,.grow) i,:is(.leg,.prov,.crumb,.where,.sm-r,.rk-n) s{forced-color-adjust:none}
+  .bar,.qb,.bb,.sm-b,:is(.bar,.m,.mb,.bb,.qb,.sm-b,.rk-b,.grow) i,:is(.leg,.prov,.crumb,.where,.sm-r,.rk-n,.day-top) s{forced-color-adjust:none}
   :is(.tabs,.cg) :is(.on,.sel),.sm-page :is(.sm-on,.rk-seg [aria-pressed=true]){forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}
 }
 </style>
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css">
 <script type="module" src="/app.mjs"></script>
-</head><body><header class="appbar"><img src="/logo.svg" alt="" width="82" height="82"><div class="brand"><b>TokenCostLens</b><span>For Claude Code &amp; Codex CLI subscription users, in the terminal</span></div></header><p>Reading your local logs… If this text stays, update your browser.</p><noscript>TokenCostLens needs JavaScript. Turn it on for this page and reload.</noscript></body></html>
+</head><body><header class="appbar"><img src="/logo.svg" alt="" width="82" height="82"><div class="brand"><b>TokenCostLens</b><span>For Claude Code &amp; Codex CLI subscription users, in the terminal</span></div></header><p style="margin:20vh 24px;text-align:center;font-size:16px">Reading your local logs… If this text stays, update your browser.</p><noscript>TokenCostLens needs JavaScript. Turn it on for this page and reload.</noscript></body></html>

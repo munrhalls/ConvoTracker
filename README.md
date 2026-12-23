@@ -21,9 +21,11 @@ It works the same on Windows, macOS and Linux. From this directory with Node 22.
 
 **If Summaries does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
 
+**What used the most** at the top of Day lists the three biggest conversations of the day. Click one to open its turns. The arrows beside the date go to the nearest day with conversations.
+
 Choose a day, click **Show conversation turns** on a card, then click a turn. Use the arrows or chart to change turns. **‹ Day** or the browser's Back button returns to the open card. Every screen has its own address, so reload keeps you where you are. Everything also works from the keyboard.
 
-Open **Summaries** for today, this week and this month, or choose a preset or custom range. **Where your tokens went** lists the conversations that used the most tokens in the period. It counts only turns inside the period, so its rows add up to the period's total. Click a row to open that conversation. A comparison needs earlier logs that cover the whole earlier period. Without them it says there is no earlier data.
+Open **Summaries** for today, this week and this month, or choose a preset or custom range. **Where your tokens went** lists the conversations that used the most tokens in the period. It counts only turns inside the period, so its rows add up to the period's total. Rows that are parts of one paused session say so and give their sum. When long conversations take a real share, a note says how to use less. Click a row to open that conversation. A comparison needs earlier logs that cover the whole earlier period. Without them it says there is no earlier data.
 
 A card with a failed check shows a red strip with the reason. Choose **Check these numbers** on a Day card to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows where your tokens went in the last 7 days, what the checks found in your logs, what the totals leave out, and any record that could not be read. The **Claude Code** and **Codex** examples on About open **How do you know?**, which explains step by step why the numbers are right and what they miss. Claude Code makes background calls without leaving token counts, so its totals can be too low. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
 
@@ -33,7 +35,7 @@ On a Day card, choose **Open conversation cost anatomy** to open that conversati
 
 A Claude card can show **background tokens**. Claude Code also calls the AI on its own, for example for recaps and prompt suggestions, and logs only their sum for the whole session. That sum is Claude Code's own count (`cost-state` in the log) minus the calls listed in the log. It has no times, so no total, turn, day or summary includes it. It is known once the session has closed. A session that continues another one starts from that session's count, so the app subtracts it first.
 
-Click **+ done** on an entry or write in **Done today** for the selected date. Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
+Click **+ done** on an entry or write in **Done today** (**Done on …** for an earlier day). Click outside the field to save. Clear the text and click outside to delete a note. Notes stay in `data/notes.json`, separate from provider logs and excluded from Git.
 
 Run `node --test` for all checks. The logs are the source of truth: [the tests](tests/README.md) compare what the app shows with the raw log lines, on small examples and on every log on this computer. Without local logs that last part is skipped.
 

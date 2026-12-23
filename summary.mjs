@@ -191,11 +191,12 @@ export function trend(entries, preset, range, readings) {
   const total = summarize(entries, range, readings).usage.total
   const back = (time,days) => { const d = new Date(time); return d.setDate(d.getDate()-days) }
   const span = range.to-range.from
-  let bases, unit, note
+  let bases, unit, note, whole
   if (preset === 'Today' || preset === 'This week') {
     const [step,most,name] = preset === 'Today' ? [1,7,'day'] : [7,4,'week']
     const first = new Date(entries.reduce((n,e) => Math.min(n,e.start),Infinity)).setHours(0,0,0,0)
     bases = Array.from({length:most},(_,i) => [back(range.from,step*(i+1)),back(range.to,step*(i+1))]).filter(([from]) => from >= first)
+    whole = bases.map(([from]) => [from,back(from,-step)])
     unit = 'your usual by '+new Date(range.to).toLocaleTimeString('en-GB',{...(step===7 && {weekday:'short'}),hour:'2-digit',minute:'2-digit'})
     note = `avg of previous ${bases.length} ${name}${bases.length===1 ? '' : 's'} by this ${step===1 ? 'time' : 'point'}:`
   } else if (preset === 'This month') {
@@ -217,7 +218,10 @@ export function trend(entries, preset, range, readings) {
     unit = units[preset] ?? 'the span before'
     note = 'previous span:'
   }
-  const avg = bases.reduce((n,[from,to]) => n+summarize(entries,{from,to},readings).usage.total,0)/bases.length
+  const mean = list => list.reduce((n,[from,to]) => n+summarize(entries,{from,to},readings).usage.total,0)/list.length
+  const avg = mean(bases)
+  // Against almost nothing, normal use looks like an alarm.
+  if (whole && avg < mean(whole)/20) return { early:true }
   return avg > 0 ? { ratio: total/avg, avg, unit, note } : null
 }
 

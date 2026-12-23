@@ -13,6 +13,9 @@ button.seg:focus-visible{outline:3px solid #000;outline-offset:-6px}
 .more,.all{border:0;background:none;font-family:inherit;cursor:pointer}.more{display:block;width:100%}
 .all{padding:0;font-size:inherit;font-weight:600;text-decoration:underline;color:#000}
 .turn:focus{outline:0}
+.ask{display:flex;gap:.4em;margin:0 0 12px;font-size:17px;line-height:1.4}.ask span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}.ask>:is(b,a){flex:none;white-space:nowrap}.ask a{margin-left:auto;padding-left:12px;font-weight:600;color:#000}
+.tl .ask{margin:4px 0 0;padding:0 18px;font-size:15px;color:#5c5c5c}
+.turn .pl.main{grid-template-columns:26px minmax(0,1fr) max-content max-content;column-gap:10px}.turn .pl.main b{font-size:30px}
 #background{background:#fff;border:2px solid #000;border-radius:14px;padding:20px 26px;margin:28px 0;font-size:16px;line-height:1.5;scroll-margin-top:12px}
 #background h2{margin:0 0 10px;text-align:left;font-size:28px}#background p{margin:0 0 10px}#background h3{margin:0 0 4px;font-size:17px}
 #background .bgn{font-size:19px;margin-bottom:16px}#background .bgn>b:first-child{font-size:28px}
