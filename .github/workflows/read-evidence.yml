@@ -18,6 +18,11 @@ jobs:
         with:
           node-version: '22.x'
       - run: node --test --test-timeout=60000
+      # Safari itself. In this job because Mac runners are scarce: one is enough.
+      - if: runner.os == 'macOS'
+        run: sudo safaridriver --enable && node --test --test-timeout=180000 tests/browser/webdriver.test.mjs
+        env:
+          DRIVER: safaridriver
   browsers:
     # Playwright 1.26 brings Chromium 106, Firefox 104 and WebKit 16.0, the oldest versions the README promises.
     # It does not support Ubuntu newer than 22.04.
@@ -74,16 +79,3 @@ jobs:
         env:
           BROWSERS: chromium
           BROWSER_PATH: ${{ matrix.path }}
-  safari:
-    name: installed Safari
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-      - run: sudo safaridriver --enable
-      - run: node --test --test-timeout=180000 tests/browser/webdriver.test.mjs
-        env:
-          DRIVER: safaridriver
