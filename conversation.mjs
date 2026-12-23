@@ -1,7 +1,7 @@
 import { attachClaudeQuota, sum } from './usage.mjs'
 import { checkResult, dayText, issueValues, reason } from './summary.mjs'
 import { checkPage } from './page-check.mjs'
-import { checkLimit, usageSection } from './estimate.mjs'
+import { usageSection } from './estimate.mjs'
 
 // The conversation page: one Day card's conversation, drawn from the same
 // snapshot as Day. Markup follows design/conversation-detail/.
@@ -247,7 +247,7 @@ async function show() {
     for (const link of document.querySelectorAll('[data-day]')) link.href = `/#day/${dayText(entry.start)}/${encodeURIComponent(entry.id)}/${entry.start}`
     // The limit readings of Claude Code are kept apart from its logs.
     attachClaudeQuota(snapshot.entries,snapshot.claudeReadings ?? [])
-    const estimate = usageSection(entry,snapshot.entries,checkLimit(snapshot.entries,entry.provider,snapshot.claudeReadings,snapshot.limitHits))
+    const estimate = usageSection(entry,snapshot.entries)
     main.innerHTML = conversation(entry,state,check,undefined,estimate)
     recheck()
     wedges()

@@ -88,7 +88,7 @@ textarea[data-note] { line-height:20px }
 .grade.Verified { background:#000;color:#fff }
 .grade.Partial { background:#e4e4e4 }
 
-/* The usage estimate. Dotted is estimated, solid is exact or measured. */
+/* From tokens to usage. */
 #estimate,.est-page { font-size:16px;line-height:1.5;color:#000 }
 .est-page { box-sizing:border-box;width:auto;max-width:1220px;margin:40px auto 80px;padding:0 30px }
 :is(#estimate,.est-page,#usage-proof,.about-usage) :is(h3,h4) { margin:22px 0 6px;font-size:18px;font-weight:400;letter-spacing:.02em;text-transform:none }
@@ -97,18 +97,11 @@ textarea[data-note] { line-height:20px }
 .est-page>h2 { font-size:36px;text-align:center;margin:0 0 10px }
 #usage>p.lead,#estimate>p.lead { max-width:860px;margin:0 auto 22px;font-size:18px;text-align:center }
 .est-small { font-size:15px;color:#5c5c5c }
-.est-top,.est-know,.est-steps { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:0 0 18px;padding:0;list-style:none }
-.est-top>div,.est-know>div,.est-steps>li { border:1px solid #000;border-radius:12px;padding:12px 18px;background:#fff }
-.est-top>div:first-child,.est-know .dot,.est-steps>li:nth-child(2),.est-steps .est-open { border-style:dotted }
-.est-know .none { border-color:#d0d0d0;background:#fafafa }
-:is(#estimate,.est-page) :is(.est-top,.est-know,.est-steps) :is(h3,h4),:is(#usage-proof,.about-usage) .est-steps h4 { margin:0 0 4px;font-size:16px }
+.est-top { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:0 0 18px;padding:0;list-style:none }
+.est-top>div { border:1px solid #000;border-radius:12px;padding:12px 18px;background:#fff }
+#estimate .est-top h3 { margin:0 0 4px;font-size:16px }
+.est-list { margin:0 0 18px;padding-left:22px }
 .est-n { font-size:30px;font-weight:300;line-height:1.2 }
-.est-steps,.about-page .about-usage .est-steps { counter-reset:est;padding:0 }
-.est-steps h4::before { counter-increment:est;content:counter(est) ". " }
-.est-steps>li>b { font-size:21px;font-weight:300 }
-.est-dots { display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px }
-.est-dots i { box-sizing:border-box;width:14px;height:14px;border-radius:50%;border:1.5px solid #000 }
-.est-dots .hit { background:#000 }
 .est-two { display:grid;grid-template-columns:90px 1fr;gap:8px 14px;align-items:center;margin:14px 0 }
 .est-two small { display:block;font-size:14px;color:#5c5c5c }
 .est-bar { display:flex;height:26px;background:#f1f1f1 }
@@ -119,11 +112,7 @@ table.est tr:first-child :is(th,td) { border-top:0;color:#5c5c5c }
 table.est :is(th,td):first-child,table.know :is(th,td) { text-align:left }
 table.est td i { display:inline-block;width:12px;height:12px;margin-right:8px }
 table.est .est-sum td { border-top:1px solid #000 }
-.est-chart { display:flex;gap:14px;align-items:flex-end;min-height:124px;margin:16px 0 6px;border-bottom:1px solid #000 }
-.est-chart div { display:flex;gap:2px;align-items:flex-end }
-.est-chart i { box-sizing:border-box;width:20px;border:1.5px dotted #000;border-bottom:0 }
-.est-chart .real { background:#000;border:0 }
-@media (max-width:700px) { table.est { display:block;overflow-x:auto } .est-chart { gap:6px } .est-chart i { width:9px } }
+@media (max-width:700px) { table.est { display:block;overflow-x:auto } }
 
 /* Steps on the evidence pages: a thin number instead of a filled block. */
 .ev .no,.ev .adv .no { background:none;color:#000;border:1px solid #000;border-radius:12px;font-weight:300;font-size:52px }
@@ -134,4 +123,4 @@ table.est .est-sum td { border-top:1px solid #000 }
 .about-page .privacy h2 { color:#fff;font-size:26px }
 .about-page .privacy svg { background:#000 }
 
-@media (forced-colors:active) { :is(.est-bar,.est-dots,.est-chart,table.est) i { forced-color-adjust:none } .appbar nav :is([aria-current],.on),.proofs button.on { forced-color-adjust:none;background:Highlight;color:HighlightText } }
+@media (forced-colors:active) { :is(.est-bar,table.est) i { forced-color-adjust:none } .appbar nav :is([aria-current],.on),.proofs button.on { forced-color-adjust:none;background:Highlight;color:HighlightText } }
