@@ -1,6 +1,13 @@
 # TokenCostLens
 
-TokenCostLens reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
+**See where your Claude Code and Codex CLI tokens go: by conversation, turn and AI call. On Windows, macOS and Linux, and only on your computer.**
+
+- **Start with one command.** `node server.mjs`, with Node 22.23 or later. No install, account or Docker.
+- **Private.** It reads the logs the two tools already keep. Nothing leaves your computer, and it works offline.
+- **Tested on real Windows, macOS and Linux machines** for every change: [what that covers](#windows-macos-and-linux).
+- **Checked against the raw logs.** A total that does not add up is marked, not hidden.
+
+Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
 
 ## Run locally
 
@@ -27,9 +34,17 @@ Run `node --test` for all checks. The logs are the source of truth: [the tests](
 ## Windows, macOS and Linux
 
 - **Other folders.** If you moved your logs with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, start the server with the same variable. About shows the folders it reads. One tool is enough.
+- **Difficult paths work.** Spaces, accents, apostrophes and paths longer than 260 characters.
+- **One bad file never hides the rest.** A log that is locked, deleted, damaged or not yours to read is skipped, and the page says so.
 - **Port in use.** Add another one: `node server.mjs 4318`.
 - **WSL.** Claude Code and Codex keep their logs where they run. If you use them inside WSL, run TokenCostLens inside WSL too, and open the address in your Windows browser.
 - **No Docker.** A container would still need your log folders, and the status line runs outside it. It would also count days in its own time zone. Node is the only thing to install.
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Claude Code logs | `%USERPROFILE%\.claude\projects` | `~/.claude/projects` | `~/.claude/projects` |
+| Codex logs | `%USERPROFILE%\.codex\sessions` | `~/.codex/sessions` | `~/.codex/sessions` |
+| Status line runs in | Git Bash or PowerShell | your shell | your shell |
 
 CI runs every test on all three systems. It starts the real app from a folder with spaces and accents, reads logs that are still being written, and pastes the status line commands from the page into Bash, and on Windows also into PowerShell.
 

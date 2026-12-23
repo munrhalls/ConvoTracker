@@ -3,13 +3,10 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { claudeHome, windows } from './local-files.mjs'
+import { claudeHome, parseJson, windows } from './local-files.mjs'
 
 const directory = new URL('./data/', import.meta.url)
 const log = new URL('claude-quota.jsonl', directory)
-
-// Windows PowerShell and some Windows editors put a byte order mark first.
-const parse = text => JSON.parse(text.replace(/^\uFEFF/,''))
 
 // Whitelist fields on both write and read. Other status-line data stays private.
 function reading(input) {
@@ -28,7 +25,7 @@ function reading(input) {
 if (import.meta.main) {
   const raw = readFileSync(0, 'utf8')
   let input
-  try { input = parse(raw) } catch { process.exit(0) }
+  try { input = parseJson(raw) } catch { process.exit(0) }
   const sample = reading(input)
   if (sample) {
     sample.time = Date.now()
@@ -75,7 +72,7 @@ export function scriptWord(path, win = windows) {
 export async function claudeSetup(settings = join(claudeHome(),'settings.json')) {
   const script = scriptWord(fileURLToPath(import.meta.url))
   let command
-  try { command = parse(await readFile(settings,'utf8')).statusLine?.command } catch {}
+  try { command = parseJson(await readFile(settings,'utf8')).statusLine?.command } catch {}
   if (typeof command !== 'string' || !command.trim()) return { state:'off', script }
   if (command.includes('claude-quota.mjs')) return { state:'on', script }
   for (const word of command.match(/"[^"]*"|'[^']*'|\S+/g)) {

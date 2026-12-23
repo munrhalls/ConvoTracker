@@ -137,7 +137,15 @@ document.defaultView.addEventListener('pagehide', () => document.activeElement?.
 
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
 let coverage, missingCalls
+// What the scan could not open. It is the likely cause of missing calls, so it comes first.
+const SKIPPED = [
+  [/^unreadable-/,'Some logs could not be opened','Some logs could not be opened, so totals may be too low. They may be in use, too large, or not yours to read.'],
+  [/^notes-unavailable$/,'Notes could not be read','Your Done notes could not be read. The file data/notes.json is damaged or in use. It was not changed.'],
+  [/^limits-unavailable$/,'Limit readings could not be read','The Claude Code limit readings in data/claude-quota.jsonl could not be opened.']
+]
+const skipped = () => SKIPPED.filter(([rule]) => findings.some(f => rule.test(f.rule)))
 function coverageNotice() {
+  if (skipped().length) return skipped()[0][1]
   if (coverage?.unavailable) return 'Call history unavailable'
   if (coverage?.missing) return num(coverage.missing) + (coverage.missing === 1 ? ' missing call' : ' missing calls')
   return ''
@@ -224,7 +232,8 @@ function backgroundLine(e) {
 }
 const REASONS = {
   'invalid-json':'A line of the log is damaged and cannot be read.',
-  'unreadable-log':'The log file could not be opened. Another program may be using it, or you may not have permission.',
+  'unreadable-folder':'The log folder could not be opened. It may not be yours to read.',
+  'unreadable-log':'The log file could not be opened. It may be in use, too large, or not yours to read.',
   'invalid-record':'A record in the log is damaged and cannot be read.',
   'orphan-usage':'The log has token use with no prompt before it.',
   'unmatched-usage':'The log has token use that belongs to no AI call.',
@@ -690,7 +699,7 @@ function showAbout() {
   render('about', tabs('About'), `<div class="top"><div class="date">About TokenCostLens</div>${coverageWarning()}</div>
     <main class="about-page">
     <section class="privacy">${localDrawing}<h2>TokenCostLens never sends your data off your computer. You can turn your internet off and it works the same.</h2></section>
-    ${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
+    ${skipped().map(([,,text]) => `<p><b>Not read.</b> ${text}</p>`).join('')}${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
     <p class="lead">TokenCostLens code runs locally on your computer and reads your local conversation files. Results are accessible only to you.</p>
     <div class="arow answer">
       <section class="ac">${aboutWhere()}</section>

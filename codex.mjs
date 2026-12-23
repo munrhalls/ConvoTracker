@@ -224,11 +224,11 @@ export function parseCodex(source, findings = [], file) {
 export async function readCodex(findings = []) {
   const root = join(codexHome(), 'sessions')
   const entries = []
-  for (const path of await logFiles(root)) {
+  for (const path of await logFiles(root, 'Codex', findings)) {
     if (!/^rollout-.*\.jsonl$/.test(basename(path))) continue
     try {
       const file = join(root, path)
-      const log = await readLog(() => parsed(file, async found => parseCodex(await readFile(file, 'utf8'), found, basename(path))), 'Codex', basename(path, '.jsonl'), findings)
+      const log = await readLog(() => parsed(file, async found => parseCodex(String(await readFile(file)), found, basename(path))), 'Codex', basename(path, '.jsonl'), findings)
       if (!log) continue
       entries.push(...log.value)
       findings.push(...log.findings)

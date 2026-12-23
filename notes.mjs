@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { replaceFile } from './local-files.mjs'
+import { parseJson, replaceFile } from './local-files.mjs'
 
 const directory = new URL('./data/', import.meta.url)
 const file = new URL('notes.json', directory)
@@ -12,7 +12,7 @@ export function readNotes() {
     if (error.code === 'ENOENT') return {}
     throw error
   }
-  const notes = JSON.parse(text)
+  const notes = parseJson(text)
   if (!notes || typeof notes !== 'object' || Array.isArray(notes) ||
       !Object.values(notes).every(value => typeof value === 'string')) {
     throw new Error('Invalid notes file')

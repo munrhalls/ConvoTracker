@@ -276,7 +276,7 @@ export function transcript(buffer, id, findings = []) {
 
 export async function readClaude(findings = [], directory = join(claudeHome(), 'projects')) {
   const sessions = []
-  for (const path of await logFiles(directory)) {
+  for (const path of await logFiles(directory, 'Claude Code', findings)) {
     if (!path.endsWith('.jsonl')) continue
     const file = join(directory, path)
     const id = basename(path, '.jsonl')

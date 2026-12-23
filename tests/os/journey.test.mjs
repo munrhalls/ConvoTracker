@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -88,11 +88,8 @@ test('the app starts, reads both tools, keeps notes and follows a log that is st
 
   mkdirSync(pc.codex,{ recursive:true })
   writeFileSync(join(pc.codex,'rollout-1.jsonl'),fixture('single.jsonl'))
-  // A log that cannot be opened is named, and the rest is still read.
-  mkdirSync(join(pc.codex,'rollout-2.jsonl'))
   scan = await app.scan()
   assert.deepEqual([...new Set(scan.entries.map(e => e.provider))].sort(),['Claude Code','Codex'])
-  assert.deepEqual(scan.readFindings.filter(f => f.rule === 'unreadable-log'),[{ provider:'Codex', trace:'rollout-2', rule:'unreadable-log' }])
 
   // The tools keep their log open while they write.
   const open = openSync(log,'a')
@@ -160,4 +157,43 @@ test('the status line commands on the page work when pasted, in every shell Clau
     runs('script in PowerShell','powershell',['-NoProfile','-ExecutionPolicy','Bypass','-File',ps1])
     assert.equal(await connected(`powershell -NoProfile -File "${ps1.replaceAll('\\','/')}"`),'on')
   }
+})
+
+test('one bad file or folder never hides the logs, and the page says what was not read',async t => {
+  const pc = computer(t), port = await freePort()
+  mkdirSync(pc.claude,{ recursive:true })
+  writeFileSync(join(pc.claude,'stream.jsonl'),fixture('claude/stream.jsonl'))
+  mkdirSync(join(pc.data,'claude-quota.jsonl'),{ recursive:true })
+  const notes = join(pc.data,'notes.json'), damaged = '{"2026-12-01":"do'
+  writeFileSync(notes,damaged)
+  // Another program holds a log on Windows. Elsewhere, logs made with sudo belong to another user.
+  const locks = win || process.getuid() !== 0, held = join(pc.home,'.claude','projects','held.jsonl'), locked = join(pc.home,'.claude','projects','locked')
+  writeFileSync(held,'{}')
+  if (win) {
+    const holder = spawn('powershell',['-NoProfile','-Command',`$f = [IO.File]::Open('${held}','Open','Read','None'); 'held'; Start-Sleep 60`])
+    const closed = once(holder,'close')
+    pc.stops.push(async () => { holder.kill(); await closed })
+    await once(holder.stdout,'data')
+  } else if (locks) {
+    chmodSync(held,0)
+    mkdirSync(locked)
+    chmodSync(locked,0)
+    pc.stops.push(() => chmodSync(locked,0o700))
+  }
+
+  const app = await start(pc,port)
+  const scan = await app.scan()
+  assert.equal(scan.entries.length,1)
+  assert.deepEqual(scan.readFindings.map(f => f.rule).filter(rule => /^unreadable|unavailable$/.test(rule)).sort(),
+    ['limits-unavailable','notes-unavailable',...(locks && !win ? ['unreadable-folder'] : []),...(locks ? ['unreadable-log'] : [])])
+  // A damaged notes file is kept, so its text can be saved by hand.
+  assert.equal(await app.save('2026-12-02','new'),500)
+  assert.equal(readFileSync(notes,'utf8'),damaged)
+  writeFileSync(notes,'\uFEFF{"2026-12-01":"done"}')
+  assert.deepEqual((await app.scan()).notes,{ '2026-12-01':'done' })
+
+  const { page, click } = await mount(t,scan)
+  click('day')
+  assert.match(page(),locks ? /Some logs could not be opened/ : /Notes could not be read/)
+  assert.match(click('about'),/Your Done notes could not be read[\s\S]*limit readings/)
 })

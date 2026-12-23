@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { replaceFile } from './local-files.mjs'
+import { parseJson, replaceFile } from './local-files.mjs'
 
 const directory = new URL('./data/', import.meta.url)
 
@@ -17,7 +17,7 @@ function load(file) {
     if (error.code === 'ENOENT') return null
     throw error
   }
-  const records = JSON.parse(text)
+  const records = parseJson(text)
   if (!Array.isArray(records) || !records.every(r =>
     ['Codex','Claude Code'].includes(r?.provider) &&
     typeof r.trace === 'string' && r.trace && typeof r.id === 'string' && r.id)) {

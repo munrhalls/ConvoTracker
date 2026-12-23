@@ -35,12 +35,15 @@ test('paths are shown and quoted for the system they are pasted on',() => {
 })
 
 test('a missing folder is empty, a log that is gone is skipped, a program error is not hidden',async t => {
-  assert.deepEqual(await logFiles(join(folder(t),'none')),[])
-  const findings = [], read = error => readLog(async () => { throw error },'Codex','a',findings)
+  const findings = []
+  assert.deepEqual(await logFiles(join(folder(t),'none'),'Codex',findings),[])
+  const read = error => readLog(async () => { throw error },'Codex','a',findings)
   await read(fail('ENOENT'))
   assert.deepEqual(findings,[])
   await read(fail('EBUSY'))
   assert.deepEqual(findings,[{ provider:'Codex', trace:'a', rule:'unreadable-log' }])
+  await read(Object.assign(new Error(),{ code:'ERR_STRING_TOO_LONG' }))
+  assert.equal(findings.length,2)
   await assert.rejects(read(new TypeError('bug')),TypeError)
 })
 

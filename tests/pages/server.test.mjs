@@ -27,6 +27,11 @@ test('only this app, on this computer, can read the logs or save a note',async t
   assert.equal((await ask('/usage.mjs')).status,200)
   assert.equal((await ask('/usage.mjs',{ headers:{ Host:'evil.example' } })).status,403)
   assert.equal((await ask('/usage.mjs',{ headers:{ Origin:'http://evil.example' } })).status,403)
+  // localhost is this computer too, but only as a page of its own.
+  assert.equal((await ask('/usage.mjs',{ headers:{ Host:'localhost:4317' } })).status,200)
+  assert.equal((await ask('/usage.mjs',{ headers:{ Host:'localhost:4317', Origin:'http://localhost:4317' } })).status,200)
+  assert.equal((await ask('/usage.mjs',{ headers:{ Host:'localhost:4317', Origin:'http://localhost:9999' } })).status,403)
+  assert.equal((await ask('/usage.mjs',{ headers:{ Host:'localhost.evil.example:4317' } })).status,403)
   assert.equal((await save(json)).status,403)
   assert.equal((await save({ ...json, Origin:'http://evil.example' })).status,403)
   assert.equal((await save({ Origin:'http://'+own })).status,403)

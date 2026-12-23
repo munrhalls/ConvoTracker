@@ -1,0 +1,24 @@
+{
+  "name": "tokencostlens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "See where your Claude Code and Codex CLI tokens go: by conversation, turn and AI call. Runs only on your computer, on Windows, macOS and Linux.",
+  "keywords": [
+    "claude-code",
+    "codex-cli",
+    "token-usage",
+    "llm-cost",
+    "usage-limits",
+    "local-first",
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "engines": {
+    "node": ">=22.23"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
