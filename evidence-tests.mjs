@@ -57,13 +57,13 @@ export function advanced(provider) {
   const p = PROVIDERS[provider], { compared, mistakes:m, repeats } = MEASURED, own = compared[provider]
   const cells = [['ok',m.caught],['quiet',m.harmless],['late',m.added]].map(([kind,n]) => `<i class="${kind}"></i>`.repeat(n)).join('')
   return `<h2 class="big"><span>Advanced</span>How the app itself is tested</h2>
-<p class="lead">The steps above prove one conversation. But is the app also right for yours, and does it stay right when we change it? For that we have tests: small programs that try to catch the app making a mistake. The biggest doubt comes first, because every later number depends on it.</p>
+<p class="lead">The steps above prove one conversation. But is the app also right for yours, and does it stay right when I change it? For that there are tests: small programs that try to catch the app making a mistake. The biggest doubt comes first, because every later number depends on it.</p>
 <ol class="map" aria-label="What is tested, in order"><li><b>A</b>Read the log</li><li><b>B</b>Notice damage</li><li><b>C</b>Add up and show</li><li class="on"><b>D</b>Do the tests work?</li><li class="on"><b>E</b>Are they steady?</li></ol>
 
 ${box('A',`Does the app read every ${p.name} log right?`,`<p>If the app misreads the log, everything after it is wrong too. So the tests have their own small reader. It shares no code with the app. Both read the same files, and every AI call must come out the same.</p>
 <div class="fork"><div class="src">The log files</div><div class="mid"><div>The app reads them</div><div>The tests’ own reader reads them</div></div><div class="end">Same numbers for every AI call?</div></div>
 <p>${p.trap}</p>
-${gives('The app would be checking itself. One mistake in its reader would look right everywhere.',`On our computer: ${num(own.files)} ${p.name} log files, ${num(own.calls)} AI calls, <b>0 differences</b>. No call missing, none counted twice.${p.extra}`)}
+${gives('The app would be checking itself. One mistake in its reader would look right everywhere.',`On my computer: ${num(own.files)} ${p.name} log files, ${num(own.calls)} AI calls, <b>0 differences</b>. No call missing, none counted twice.${p.extra}`)}
 ${files([TRUTH,p.local[0]])}`)}
 <p class="so">So good logs are read right. Next: what if a log is not good?</p>
 
@@ -80,22 +80,22 @@ ${gives('Every call could be right and the total for your day still wrong.','At 
 ${files([TRUTH,MIDNIGHT[0],p.screen[1]])}`)}
 <p class="so">So the numbers are tested from file to screen. Next: why believe the tests?</p>
 
-${box('D','Would the tests notice a real mistake?',`<p>A test that never fails proves nothing. So we tested the tests. In a throwaway copy, we put ${m.planted} mistakes at random places in the app’s counting code, one at a time. Each time we looked: do the tests raise the alarm?</p>
+${box('D','Would the tests notice a real mistake?',`<p>A test that never fails proves nothing. So I tested the tests. In a throwaway copy, I put ${m.planted} mistakes at random places in the app’s counting code, one at a time. Each time I looked: do the tests raise the alarm?</p>
 <div class="grid" role="img" aria-label="${m.caught} of ${m.planted} mistakes caught">${cells}</div>
-<ul class="key3"><li><i class="ok"></i><b>${m.caught}</b> caught</li><li><i class="quiet"></i><b>${m.harmless}</b> missed, but no token number in our real logs changed</li><li><i class="late"></i><b>${m.added}</b> missed that did matter. We then added a test for each.</li></ul>
+<ul class="key3"><li><i class="ok"></i><b>${m.caught}</b> caught</li><li><i class="quiet"></i><b>${m.harmless}</b> missed, but no token number in my real logs changed</li><li><i class="late"></i><b>${m.added}</b> missed that did matter. I then added a test for each.</li></ul>
 ${gives('Passing tests could simply mean that the tests check nothing.','Most mistakes in the counting code set off an alarm. Not all: the tests are strong, not perfect. This was measured once, on 23 December 2026, for Codex and Claude Code together.')}
 <p class="limit">The tests do not decide for themselves what is right. The right numbers come from the log lines, and the tests’ own reader is checked against numbers counted by hand.</p>`)}
 <p class="so">So the tests can find mistakes. Last: do they give the same answer every time?</p>
 
-${box('E','Are the tests steady?',`<p>A test that passes today and fails tomorrow for no reason teaches people to ignore it. Three things usually cause that. We removed each one.</p>
-${three([['Files that change',`${p.name} may write to a log while a test reads it. The test only expects what was there when it began.`],['The clock and the place',`The tests do not depend on today’s date or on where you live. We ran them in ${repeats.zones} time zones.`],['The internet','The tests need no internet and no account. Most use small logs that come with the app. Step A also uses the logs on your computer.']])}
-${gives('A red result could be bad luck, and so could a green one.',`We ran the tests with small logs ${repeats.small} times, and the comparison with all our real logs ${repeats.real} times. <b>Every run passed.</b> The tests with small logs also run automatically each time we propose a change to the app.`)}`)}
+${box('E','Are the tests steady?',`<p>A test that passes today and fails tomorrow for no reason teaches people to ignore it. Three things usually cause that. Each one is removed.</p>
+${three([['Files that change',`${p.name} may write to a log while a test reads it. The test only expects what was there when it began.`],['The clock and the place',`The tests do not depend on today’s date or on where you live. I ran them in ${repeats.zones} time zones.`],['The internet','The tests need no internet and no account. Most use small logs that come with the app. Step A also uses the logs on your computer.']])}
+${gives('A red result could be bad luck, and so could a green one.',`I ran the tests with small logs ${repeats.small} times, and the comparison with all my real logs ${repeats.real} times. <b>Every run passed.</b> The tests with small logs also run automatically each time I propose a change to the app.`)}`)}
 <p class="so">One step is left, as before: the limits.</p>
 
 ${box('F','What can the tests not tell you?','<p>Tests make mistakes unlikely. They do not make them impossible.</p>'+three([
   ['A call that was never logged','The tests compare the app with the log. They cannot see what the log leaves out.'],
   ['A shared misunderstanding',`The tests’ reader and the app understand the log in the same way. If that idea were wrong, both would be wrong. That is why steps 2 and 3 above compare with ${p.name}’s own numbers.`],
-  ['Tomorrow’s log format',`${p.name} can change how it writes logs. The app points out token kinds it does not know, but we would have to update it.`]]),'last')}
+  ['Tomorrow’s log format',`${p.name} can change how it writes logs. The app points out token kinds it does not know, but I would have to update it.`]]),'last')}
 
 <section class="own run"><h2>Run the tests yourself</h2>
 <p>Open a terminal in the app’s folder and type this. It takes a few seconds. It also does step A on all your own logs. Nothing leaves your computer.</p>
