@@ -12,9 +12,9 @@ function share(part,whole) {
   return (tenths/10).toFixed(1)+'%'
 }
 
-// Prompts, titles, clock times and background use are not part of this check.
+// Prompts, titles, clock times, background use and the usage estimate are not part of this check.
 export function pageText(html) {
-  return html.replace(/<h1>[\s\S]*?<\/h1>|<p class="meta"><b>[\s\S]*?<\/b>|<span title="[^"]*">[\s\S]*?<\/span>|<svg[\s\S]*?<\/svg>|<section id="(?:background|check)"[\s\S]*?<\/section>/g,' ')
+  return html.replace(/<h1>[\s\S]*?<\/h1>|<p class="meta"><b>[\s\S]*?<\/b>|<span title="[^"]*">[\s\S]*?<\/span>|<svg[\s\S]*?<\/svg>|<section id="(?:background|check|estimate)"[\s\S]*?<\/section>/g,' ')
     .replace(/<[^>]+>/g,' ').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&').replace(/\s+/g,' ')
 }
 
