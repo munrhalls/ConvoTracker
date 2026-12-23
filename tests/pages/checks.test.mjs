@@ -189,7 +189,9 @@ test('the evidence page opens from About and from a Codex test, and leads back',
   const page = document.body.innerHTML
   assert.match(page,/<main class="ev">/)
   assert.match(page,/data-action="about" data-value="">‹ About/)
-  assert.doesNotMatch(page,/aria-current/)
+  assert.doesNotMatch(page.match(/<nav class="tabs"[\s\S]*?<\/nav>/)[0],/aria-current/)
+  assert.match(page,/data-action="how" data-value="" class="on">How it works</)
+  assert.match(page,/class="on" aria-current="page">Codex proof<\/button><button[^>]*data-value="claude">Claude Code proof</)
   assert.match(click('checkOwn'),/Check these numbers/)
   click('inspect',0)
   assert.match(dialog.innerHTML,/data-action="evidence"/)
