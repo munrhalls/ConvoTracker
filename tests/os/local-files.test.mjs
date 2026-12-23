@@ -63,7 +63,7 @@ test('a file held by another program is replaced once it is free',{ skip:process
   const dir = folder(t), file = join(dir,'notes.json'), temp = file+'.tmp'
   writeFileSync(file,'old')
   writeFileSync(temp,'new')
-  const holder = spawn('powershell',['-NoProfile','-Command',`$f = [IO.File]::Open('${file}','Open','Read','Read'); 'held'; Start-Sleep -Milliseconds 400; $f.Close()`])
+  const holder = spawn('powershell',['-NoProfile','-Command',`$f = [IO.File]::Open('${file}','Open','Read','Read'); 'held'; [Threading.Thread]::Sleep(400); $f.Close()`])
   await once(holder.stdout,'data')
   replaceFile(temp,file)
   assert.equal(readFileSync(file,'utf8'),'new')
