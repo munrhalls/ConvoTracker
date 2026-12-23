@@ -803,8 +803,10 @@ function go(to, replace = to === address) {
 document.defaultView.addEventListener('popstate', () => route('/'+document.defaultView.location.hash))
 
 document.addEventListener('keydown', event => {
-  // An open dialog closes itself.
-  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (event.key !== 'Escape') return
+  // Browsers close an open dialog themselves, but Safari's engine from 2022 does not.
+  const dialog = document.querySelector('dialog[open]')
+  if (dialog) return dialog.close()
   if (calOpen) {
     calOpen = false
     redrawDay()

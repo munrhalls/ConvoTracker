@@ -5,6 +5,7 @@
 - **Start with one command.** `node server.mjs`, with Node 22.23 or later. No install, account or Docker.
 - **Private.** It reads the logs the two tools already keep. Nothing leaves your computer, and it works offline.
 - **Tested on real Windows, macOS and Linux machines** for every change: [what that covers](#windows-macos-and-linux).
+- **Works in your browser.** Chrome, Safari, Edge, Firefox, Opera, Brave and Vivaldi, back to 2022 versions: [how that is tested](#browsers).
 - **Checked against the raw logs.** A total that does not add up is marked, not hidden.
 
 Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
@@ -56,9 +57,28 @@ CI runs every test on all three systems. It starts the real app from a folder wi
 
 ## Browsers
 
-TokenCostLens is made for desktop windows 960px and wider. It works in current Chrome, Edge, Firefox and Safari, and in versions back to Chrome and Edge 106 and Firefox 104 (2022). Windows high contrast mode keeps the bars and their colors.
+Use the browser you already have. TokenCostLens needs no extension and no particular browser.
 
-CI opens every screen in Chromium, Firefox and WebKit, the engine of Safari, and in those two 2022 versions. Edge uses the same engine as Chrome. Safari itself on a Mac, and Safari versions before the current one, are not tested. [How to run these checks](tests/README.md#browsers).
+| Browser | Oldest version | What is tested |
+|---|---|---|
+| Google Chrome | 106 | the browser itself, and Chromium 106 |
+| Safari | 16 | the browser itself on a Mac, and its engine at version 16.0 |
+| Microsoft Edge | 106 | the browser itself |
+| Mozilla Firefox | 104 | its engine, current and version 104 |
+| Opera | 92 | the browser itself |
+| Brave | 1.44 | the browser itself |
+| Vivaldi | 5.5 | the browser itself, by hand on 23 December 2026 |
+
+Except for Vivaldi, these checks run automatically before every change is merged. They open every screen and fail if one does not fit the window. In every browser except Safari they also fail on any script error. They check that Back returns to the same place, notes are saved and date ranges apply. Edge, Opera, Brave and Vivaldi are built on Chromium, so their oldest versions are the ones based on Chromium 106, which is tested.
+
+**Good to know**
+
+- It is made for desktop windows 960px and wider. Phones are not supported.
+- Every screen works from the keyboard, and Windows high contrast mode keeps the bars and their colors.
+- Internet Explorer does not work. Other browsers based on Chromium 106 or later should work, but are not tested.
+- The checks of Edge, Opera and Brave run on Linux. The check of Safari itself is shorter than the others.
+
+[How to run these checks](tests/README.md#browsers).
 
 ## Turn on the Claude Code limit
 
