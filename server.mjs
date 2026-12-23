@@ -25,7 +25,7 @@ routes.set('/topbar.css', ['text/css', 'topbar.css'])
 routes.set('/icon.svg', ['image/svg+xml', 'design/topbar/icon.svg'])
 routes.set('/logo.svg', ['image/svg+xml', 'design/topbar/logo.svg'])
 routes.set('/jost.woff2', ['font/woff2', 'design/topbar/jost.woff2'])
-for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs']) routes.set('/' + path, ['text/javascript', path])
+for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs', 'page-check.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 // Concurrent reloads must compare the same scan, never a stale result.
 let pendingScan
@@ -37,8 +37,8 @@ function unavailable(findings, rule, file, error, empty) {
 }
 const currentScan = () => pendingScan ??= scan().finally(() => { pendingScan = undefined })
 async function scan() {
-  const readFindings = []
-  const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings),
+  const readFindings = [], logs = []
+  const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings, logs), readClaude(readFindings, undefined, logs),
     readClaudeQuota().catch(error => unavailable(readFindings, 'limits-unavailable', 'data/claude-quota.jsonl', error, []))])
   const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
   let coverage
@@ -49,7 +49,7 @@ async function scan() {
     coverage = { unavailable: true }
     readFindings.push({ rule: 'call-history-unavailable' })
   }
-  return { entries, readFindings, coverage, claudeReadings, accuracy:verify(entries,readFindings) }
+  return { entries, readFindings, coverage, claudeReadings, accuracy:verify(entries,readFindings,logs) }
 }
 
 const host = '127.0.0.1'

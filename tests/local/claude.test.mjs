@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { readClaude } from '../../claude.mjs'
-import { claudeCalls } from '../raw.mjs'
+import { claudeCalls } from '../helpers.mjs'
 import { compareWithLogs, folder } from './compare.mjs'
 
 const root = folder(process.env.CLAUDE_CONFIG_DIR,'.claude','projects')

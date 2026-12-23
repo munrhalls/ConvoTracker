@@ -1,6 +1,6 @@
 import { sum, attachClaudeQuota, groupBy, IDLE_GAP } from './usage.mjs'
 import { topbar } from './topbar.mjs'
-import { callOutput, dayStats, dayText, failedChecks, periodStats, presets, rankConversations, resolveWindow, trend } from './summary.mjs'
+import { callOutput, checkResult, dayStats, dayText, failedChecks, issueValues, periodStats, presets, rankConversations, reason, resolveWindow, trend } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -231,21 +231,6 @@ function backgroundLine(e) {
     : b.status==='pending' ? 'Background tokens: not known until the session closes' : 'Background tokens: not known for this session'
   return `<div class="background">${text} · <a href="/conversations/${encodeURIComponent(e.id)}/${e.start}#background">What is this?</a></div>`
 }
-const REASONS = {
-  'invalid-json':'A line of the log is damaged and cannot be read.',
-  'unreadable-folder':'The log folder could not be opened. It may not be yours to read.',
-  'unreadable-log':'The log file could not be opened. It may be in use, too large, or not yours to read.',
-  'invalid-record':'A record in the log is damaged and cannot be read.',
-  'orphan-usage':'The log has token use with no prompt before it.',
-  'unmatched-usage':'The log has token use that belongs to no AI call.',
-  'duplicate-id':'The log lists the same AI call twice.',
-  'conflicting-id':'The log lists the same AI call twice, with different numbers.',
-  'missing-observed-call':'An AI call that was here before is gone from the log.',
-  'output-overlap':'The log reports more thinking than output.',
-  'invalid-output-allocation':'The log reports thinking that does not fit its output.'
-}
-const reason = rule => REASONS[rule] ?? (/mismatch|counter|-sum$|-total$|-component$/.test(rule) ? 'The token counts do not add up.' : 'The log has a record that does not fit.')
-
 const traceOf = e => accuracy.findIndex(r => r.provider===e.provider && r.id===e.id)
 const failures = (e,turns) => failedChecks(accuracy[traceOf(e)],entries.indexOf(e),turns.map(t => e.turns.indexOf(t)))
 
@@ -476,6 +461,14 @@ function limitMoved(turns) {
   }
   return `<span class="no">${readings.length > 1 ? 'not comparable' : 'no reading'}</span>`
 }
+// The result of the check, for one row. The conversation page has the details.
+function checkNote(e) {
+  const check = checkResult(accuracy[traceOf(e)],entries.indexOf(e))
+  if (!check) return ''
+  const wrong = check.wrong.filter(i => i.actual !== undefined).length
+  return ' · <span class="chk">' + (wrong ? `<em>⚠ ${num(wrong)} wrong number${wrong===1?'':'s'}</em>` : check.wrong.length ? '<em>⚠ check failed</em>'
+    : check.source ? `✓ ${num(check.compared)} numbers checked` : 'could not be checked') + '</span>'
+}
 // A pause of 15 minutes starts a new row. Say when rows are parts of one session,
 // or its real size stays hidden.
 function sessionNote(e,list,all) {
@@ -500,15 +493,15 @@ function ranking(name, range) {
     const prompted = list => list.filter(t => !t.continued).length
     const n = prompted(turns), whole = turns.length === e.turns.length
     return `<li><a class="rk-r" href="/conversations/${encodeURIComponent(e.id)}/${e.start}"><b>${i+1}</b>
-      <span class="rk-n"><span title="${title(e)}"><s style="background:var(--${providerColor(e)})"></s>${title(e)}</span><small>${html(e.provider)} · ${date(e.start,false)} · ${whole ? n : `${n} of ${prompted(e.turns)}`} turn${(whole ? n : prompted(e.turns))===1?'':'s'}${whole ? '' : ' in this period'}${sessionNote(e,list,all)}${failures(e,turns).length ? ' · <em>⚠ check failed</em>' : ''}</small></span>
+      <span class="rk-n"><span title="${title(e)}"><s style="background:var(--${providerColor(e)})"></s>${title(e)}</span><small>${html(e.provider)} · ${date(e.start,false)} · ${whole ? n : `${n} of ${prompted(e.turns)}`} turn${(whole ? n : prompted(e.turns))===1?'':'s'}${whole ? '' : ' in this period'}${sessionNote(e,list,all)}${checkNote(e)}</small></span>
       <span class="rk-b">${bar(usage,max)}</span><span class="rk-v" title="${num(usage.total)}">${short(usage.total)}</span><span class="rk-v">${pct(ratio(usage.total,all))}</span><span class="rk-v">${limitMoved(turns)}</span><span>›</span></a></li>`
   }).join('')
   const left = list.length-rankShown, next = Math.min(20,left)
-  return `<section class="rank-table"><div class="rk-h"><h2>Where your tokens went</h2>${pick ? `<div class="rk-seg" role="group" aria-label="Period">${['Today','This week','This month'].map(p =>
+  return `<section class="rank-table"><div class="rk-h"><h2>Where your tokens went: most tokens first</h2>${pick ? `<div class="rk-seg" role="group" aria-label="Period">${['Today','This week','This month'].map(p =>
       `<button type="button" ${action('rankperiod',p)} aria-pressed="${p===name}">${p}</button>`).join('')}</div>` : `<span>${name}</span>`}</div>
     ${rows ? `${advice(list,all)}<div class="rk-r rk-th"><b>#</b><span>Conversation · click to open its breakdown</span><span>Tokens by type</span><span class="rk-v">Tokens</span><span class="rk-v">Share</span><span class="rk-v">Limit moved</span><span></span></div>
     <ol>${rows}</ol>${left>0 ? `<button type="button" class="rk-more" ${action('rankmore')}>Show ${next} more${left>next ? ` (${num(left)} left)` : ''}</button>` : ''}
-    <p>Sorted by tokens. “Limit moved” is the change seen on your account while the conversation ran; other sessions can add to it.</p>` : '<p>No conversations in this period.</p>'}</section>`
+    <p>Sorted by tokens, not by price. Cached context costs much less than output, so the most expensive conversations by price can be others. “Limit moved” is the change seen on your account while the conversation ran; other sessions can add to it.</p>` : '<p>No conversations in this period.</p>'}</section>`
 }
 
 function showSummary() {
@@ -565,7 +558,7 @@ function grade(status) {
 function checks(result) {
   const passed = [...new Set(result.passed)].map(rule=>html(rule)).join(' · ')
   const issues = result.issues.map(i => {
-    const values = i.actual != null && i.expected != null ? ` · got ${html(i.actual)}, expected ${html(i.expected)}` : ''
+    const [app,log] = issueValues(i), values = i.actual != null && i.expected != null ? ` · this app ${html(app)}, the log ${html(log)}` : ''
     return `<li>${grade(i.grade)} ${i.grade==='Disqualified' ? reason(i.rule)+' ' : ''}<code>${html(i.rule)}${i.field ? ' '+html(i.field) : ''}</code>${i.line ? ' · Line '+html(i.line) : ''}${values}</li>`
   }).join('')
   return `${issues ? '<ul>'+issues+'</ul>' : ''}${passed ? '<details class="technical"><summary>Technical details</summary><p>Passed · '+passed+'</p></details>' : ''}`
@@ -711,7 +704,7 @@ function aboutChecks() {
   if (legacyScan) return '<p>Restart the local server and reload to see accuracy checks.</p>'
   if (!accuracy.length) return '<p>No session logs were found yet.</p>'
   const { failed, full, some } = checkCounts(accuracy)
-  return `<p>On every load, the numbers of each AI call are compared with its log line and every sum is added again. Your ${num(accuracy.length)} session log${accuracy.length===1?'':'s'}:</p>
+  return `<p>On every load, a second reader with its own code reads each log too. Every AI call, turn, conversation, day and period is compared with it. Your ${num(accuracy.length)} session log${accuracy.length===1?'':'s'}:</p>
     <ul class="results"><li><strong class="grade Verified">${num(full)}</strong> match and add up</li>
       ${some ? `<li><strong class="grade Partial">${num(some)}</strong> no mistake found, but the log leaves out some detail</li>` : ''}
       <li><strong class="grade ${failed.length?'Disqualified':'Verified'}">${num(failed.length)}</strong> failed a check${failed.length ? ', so those numbers may be wrong. Day marks them with ⚠ and the reason.' : ''}</li></ul>`

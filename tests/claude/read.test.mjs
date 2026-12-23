@@ -1,8 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calls, claude, claudeFixtures, damagedRecords, encode, rows } from '../helpers.mjs'
+import { calls, check as verify, claude, claudeFixtures, damagedRecords, encode, rows } from '../helpers.mjs'
 import { transcript } from '../../claude.mjs'
-import { verify } from '../../accuracy.mjs'
 import { entriesFor } from '../../usage.mjs'
 
 damagedRecords('Claude',claude,rows('claude/stream').slice(0,2),2,'id')

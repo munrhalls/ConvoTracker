@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
-import { verify } from '../../accuracy.mjs'
 import { dayText } from '../../summary.mjs'
-import { claudeFixtures, fixture } from '../helpers.mjs'
+import { check as verify, claudeFixtures, fixture } from '../helpers.mjs'
 import { mount as page } from './stub.mjs'
 
 const words = { Verified:'Check passed', Partial:'Can’t fully check', Disqualified:'Check failed' }
@@ -37,7 +36,8 @@ for (const corrupt of [false,true]) {
     assert.match(proof,/Line 3/)
     assert.match(proof,/&quot;total_tokens&quot;: 13484/)
     assert.match(proof,/13,484/)
-    assert.match(proof,/source-total/)
+    assert.match(proof,/Passed · conversation/)
+    assert.match(proof,/Passed · call · turn/)
     assert.match(proof,/Can’t fully check/)
     assert.equal(proof.match(/class="grades"/g)?.length,2)
     assert.equal(proof.match(/class="components"/g)?.length,2)
@@ -253,6 +253,7 @@ test('the evidence page opens with the reader’s own logs',async t=>{
     const entries = await claudeFixtures([])
     // Two conversations of one session share one count.
     const again = structuredClone(entries[0])
+    for (const item of [again,...again.turns]) { item.start += 3600000*24; item.end += 3600000*24 }
     for (const turn of again.turns) for (const call of turn.calls) call.id += '-again'
     entries.push(again)
     for (const e of entries) e.background = { status:'known', counted:1000, listed:875, total:125, helper:0, usage:{} }

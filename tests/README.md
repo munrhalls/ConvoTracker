@@ -1,13 +1,13 @@
 # Tests
 
-**The trace is the source of truth.** Every expected number comes from the raw log lines. [raw.mjs](raw.mjs) reads them on its own and uses nothing from the app, so the app never checks itself. Official docs and other tools can confirm what a log field means. They never supply an expected number.
+**The trace is the source of truth.** Every expected number comes from the raw log lines. The second readers, [log-claude.mjs](../log-claude.mjs) and [log-codex.mjs](../log-codex.mjs), read them on their own and share no code with the app's readers, so the app never checks itself. They also run in the app: [which check guards which number](disqualification.md). Official docs and other tools can confirm what a log field means. They never supply an expected number.
 
 Run `node --test` from the repository root with Node 22.23 or later. No dependencies or account are needed.
 
 | Folder | What it checks |
 | --- | --- |
 | `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
-| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. Also grades, summaries, notes, call history and reload. |
+| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. [disqualify](shared/disqualify.test.mjs): one planted mistake per check, for each tool. Also grades, summaries, notes, call history and reload. |
 | `pages/` | What each page shows, and who may ask the server for it. |
 | `os/` | The real app as a process on this system: folders, difficult names, open and locked files, a used port, and the status line commands in each shell. |
 | `browser/` | Every screen in real browser engines. Skipped unless you name the browsers. CI always runs it. |
@@ -104,7 +104,7 @@ Run `node tests/shared/grades.test.mjs` for all 120 balanced one-token transfers
 
 The local `/entries` snapshot includes `accuracy` grouped by provider and trace ID. Each turn points to `entries[entryIndex].turns[index]` in that snapshot. Its lines refer to the original call evidence, including merged fragments. `passed` records successful checks and `issues` retains exceptions. Check `readFindings` for the full reader diagnostics, including records without an entry.
 
-- `arithmetic` compares accepted totals with raw usage, exclusive sums and rollups. `components` grades each displayed bucket against source fields. Codex fresh input excludes reads and writes. Claude adds them to input. Reasoning and thinking are subsets of output.
+- `arithmetic` compares totals with the second reader's counts at each level. `components` grades each displayed bucket the same way. Codex fresh input excludes reads and writes. Claude adds them to input. Reasoning and thinking are subsets of output.
 - `Verified` applies only to a supported check. `Partial` indicates insufficient evidence. `Disqualified` indicates a failed check. An individual component can agree while another fails.
 - `coverage` stays partial even with clean history. Trace-wide coverage failures affect all turns. `total` combines coverage and arithmetic. `anatomy` also requires the components. Work and answer remain estimates, so neither top-level claim can currently earn Verified. Token counts do not establish monetary cost.
 

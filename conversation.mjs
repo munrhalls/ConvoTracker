@@ -1,5 +1,6 @@
 import { sum } from './usage.mjs'
-import { dayText, failedChecks } from './summary.mjs'
+import { checkResult, dayText, issueValues, reason } from './summary.mjs'
+import { checkPage } from './page-check.mjs'
 
 // The conversation page: one Day card's conversation, drawn from the same
 // snapshot as Day. Markup follows design/conversation-detail/.
@@ -130,13 +131,52 @@ export const start = entry => {
 }
 export const name = entry => [entry.project,entry.title].filter(Boolean).join(' · ')
 
-export function conversation(entry,state,failed=false) {
+const STAGES = [['call','Log line → AI call','Each call is counted once. Its token types, thinking, total and tool calls.'],
+  ['turn','AI call → turn','Each call is in the right turn. The turn’s sums, start and end.'],
+  ['conversation','Turn → conversation','Each turn is in the right conversation. Its sums, start and end.'],
+  ['day','Conversation → Day','The tokens of each day it ran on.'],
+  ['summary','Day → Summaries','The tokens of each period it falls in.'],
+  ['page','Numbers on this page','Every token number and percentage you see here, beside its label.']]
+const FIELDS = { total:'total', carried:'cached context', write:'cache write', fresh:'new input', output:'output', reasoning:'thinking', thinking:'thinking' }
+const WRONG = 12
+
+// What the check found for this conversation. `page` is what checkPage() read back.
+export function checkPanel(entry,check,page) {
+  if (!check) return ''
+  const wrong = [...check.wrong,...(page?.wrong ?? [])], stages = { ...check.stages, ...(page && { page:page.compared }) }
+  const compared = check.compared+(page?.compared ?? 0)
+  const numbers = wrong.filter(i => i.actual !== undefined), other = [...new Set(wrong.filter(i => i.actual === undefined).map(i => reason(i.rule)+(i.line ? ' Log line '+num(i.line)+'.' : '')))]
+  const where = i => [i.turn && 'Turn '+i.turn,i.call && 'AI call '+i.call,i.stage==='day' && 'Day '+dayText(i.time),i.stage==='summary' && 'Summaries',FIELDS[i.field] ?? i.field].filter(Boolean).join(' · ')
+  const table = list => `<table class="wrong"><tr><th>Wrong number</th><th>This app</th><th>The log</th><th>Log line</th></tr>${list.map(i => {
+    const [app,log] = issueValues(i)
+    return `<tr><td>${html(where(i))}<small>${reason(i.rule)}</small></td><td>${html(app)}</td><td>${html(log)}</td><td>${i.line ? num(i.line) : '–'}</td></tr>`
+  }).join('')}</table>`
+  // One mistake makes every sum above it wrong. The earliest stage shows where it began.
+  const stage = i => i.rule==='page' ? 'page' : i.stage
+  const began = STAGES.find(([key]) => numbers.some(i => stage(i)===key))?.[0], first = numbers.filter(i => stage(i)===began).slice(0,WRONG), rest = numbers.filter(i => !first.includes(i))
+  const tables = numbers.length ? table(first)+(rest.length ? `<details class="rest"><summary>Show ${count(rest.length,'more wrong number')}, such as sums made from ${first.length===1 ? 'this one' : 'these'}</summary>${table(rest)}</details>` : '') : ''
+  const [state,head] = numbers.length ? ['bad',`⚠ ${count(numbers.length,'wrong number')} found. Do not trust this conversation’s numbers.`]
+    : wrong.length ? ['bad','⚠ The log has a problem, so these numbers may be wrong.']
+    : !check.source ? ['part','These numbers could not be checked.'] : ['ok','✓ No wrong number found.']
+  const text = !check.source && !wrong.length ? 'This log is in an old format with no record for each AI call, so there is nothing to compare with.'
+    : `${count(compared,'number')} compared with the log${check.missing ? `, and ${count(check.missing,'number')} that the log does not give` : ''}.`
+  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${other.map(t => `<p>${t}</p>`).join('')}${tables}
+<details class="what"><summary>What was checked, and what cannot be</summary>
+<p>The app tries to prove its own numbers wrong. A second reader, with its own code, reads the same log and follows each AI call up to this page. Any difference is shown here.</p>
+<table>${STAGES.map(([key,name,what]) => {
+    const bad = wrong.filter(i => stage(i)===key).length
+    return `<tr><td><b>${name}</b><small>${what}</small></td><td>${stages[key] ? num(stages[key])+' compared' : 'nothing to compare'}</td><td>${bad ? '<b>'+num(bad)+' wrong</b>' : stages[key] ? '0 wrong' : ''}</td></tr>`
+  }).join('')}</table>
+<p><b>What this cannot prove.</b> An AI call that was never logged leaves no trace. If both readers misunderstand the log in the same way, neither notices.${
+    entry.provider==='Codex' ? ' Codex’s own running total is compared too, so a call missing between two others would show.' : ' Background use has only one record, a sum per session, so there is nothing to compare it with.'} How output splits into work and answer, shown on other pages, is an estimate.</p></details></section>`
+}
+
+export function conversation(entry,state,check,page) {
   const { turns, usage } = entry
   const calls = turns.flatMap(t=>t.calls)
   const models = [...new Set(turns.map(t=>t.model).filter(Boolean))].join(', ')
   const facts = [entry.provider,models,count(calls.flatMap(c=>c.tools).length,'AI tool call'),count(turns.length,'turn'),count(calls.length,'AI call'),num(usage.total)+' tokens']
-  const head = `<h1>${html(name(entry))}</h1><p class="meta"><b>${span(entry)}</b> · ${facts.filter(Boolean).map(html).join(' · ')}</p>${
-    failed ? '<p class="intro"><b>An accuracy check failed for this conversation’s log, so these numbers may be wrong.</b> Open “Check these numbers” on its Day card for details.</p>' : ''}`
+  const head = `<h1>${html(name(entry))}</h1><p class="meta"><b>${span(entry)}</b> · ${facts.filter(Boolean).map(html).join(' · ')}</p>${checkPanel(entry,check,page)}`
   if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'+background(entry)
   return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Where the tokens went</div><div id="anatomy">${anatomy(entry,state)}</div></div>
 <div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are cached context.${grew(calls)}</p>
@@ -191,11 +231,21 @@ async function show() {
     const entry = find(snapshot.entries,location.pathname)
     if (!entry) throw new Error('This conversation is not in the current logs. Go back to Day and open it again.')
     const result = snapshot.accuracy?.find(r=>r.provider===entry.provider && r.id===entry.id)
-    const failed = failedChecks(result,snapshot.entries.indexOf(entry)).length>0
+    const index = snapshot.entries.indexOf(entry), check = checkResult(result,index)
+    const logged = result?.turns.filter(t=>t.entryIndex===index).map(t=>t.log)
+    // Read the page back after each drawing, and compare it with the log.
+    function recheck() {
+      const panel = document.getElementById('check')
+      if (!panel || !check.source) return
+      const open = [...panel.querySelectorAll('details[open]')].map(fold=>fold.className)
+      panel.outerHTML = checkPanel(entry,check,checkPage(main.innerHTML,logged))
+      for (const fold of document.querySelectorAll('#check details')) fold.open = open.includes(fold.className)
+    }
     let state = start(entry)
     document.title = 'TokenCostLens · ' + name(entry)
     for (const link of document.querySelectorAll('[data-day]')) link.href = `/#day/${dayText(entry.start)}/${encodeURIComponent(entry.id)}/${entry.start}`
-    main.innerHTML = conversation(entry,state,failed)
+    main.innerHTML = conversation(entry,state,check)
+    recheck()
     wedges()
     // The section is drawn after the browser looked for the link's target.
     if (location.hash==='#background') document.getElementById('background')?.scrollIntoView()
@@ -206,6 +256,7 @@ async function show() {
       if (box.dataset.open==='more') {
         const panel = document.getElementById('growth')
         panel.innerHTML = growth(entry,true)
+        recheck()
         const next = panel.children[TURNS]
         next.tabIndex = -1
         next.focus({preventScroll:true})
@@ -213,6 +264,7 @@ async function show() {
         const panel = document.getElementById('anatomy')
         panel.innerHTML = anatomy(entry,state)
         wedges()
+        recheck()
         ;(box.dataset.open==='call' && panel.querySelector('.pick') || panel.querySelector('.sel')).focus({preventScroll:true})
       }
     })

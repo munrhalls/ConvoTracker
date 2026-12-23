@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readCodex } from '../../codex.mjs'
-import { codexCalls } from '../raw.mjs'
+import { codexCalls } from '../helpers.mjs'
 import { compareWithLogs, folder } from './compare.mjs'
 
 const root = folder(process.env.CODEX_HOME,'.codex','sessions')

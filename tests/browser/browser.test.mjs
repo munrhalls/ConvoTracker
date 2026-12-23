@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { server } from '../../server.mjs'
-import { at, conversation, day, own, range, screens, snapshot } from './made-logs.mjs'
+import { at, conversation, day, own, range, screens, snapshot, wrong } from './made-logs.mjs'
 
 // Opens every screen in real browser engines. BROWSERS names them, for example
 // BROWSERS="chromium firefox webkit". Without it these tests are skipped.
@@ -129,6 +129,22 @@ for (const name of engines) test(name,async t => {
       })
       assert.deepEqual(odd,[],path)
     }
+  })
+
+  await t.test('a conversation shows what the check found, and still does after a click',async () => {
+    const page = await open(conversation), text = () => page.textContent('#check')
+    assert.match(await text(),/No wrong number found\. [\d,]+ numbers compared with the log\./)
+    await page.click('#check summary')
+    await page.click('[data-open=turn]')
+    assert.match(await text(),/No wrong number found/)
+    assert.equal(await page.evaluate(() => document.querySelector('#check .what').open),true)
+    assert.match(await text(),/Numbers on this page[^]*?[1-9]\d* compared0 wrong/)
+    await page.show(wrong)
+    assert.match(await text(),/wrong numbers found[^]*Turn 1 · AI call 1 · output[^]*?100601/)
+    await page.show(range)
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.rk-r .chk')].map(el => el.textContent))
+    assert.match(rows.join('|'),/^✓ [\d,]+ numbers checked\|⚠ \d+ wrong numbers$/)
+    assert.deepEqual(page.errors,[])
   })
 
   await t.test('Back returns to the same place on Day',async () => {

@@ -30,9 +30,9 @@ function load(file) {
 export function checkObservedCalls(entries, findings, dir = directory) {
   const file = new URL('observed-calls.json', dir)
   const previous = load(file)
-  const current = new Map()
+  const current = new Map(), moved = new Set()
   let untracked = 0
-  for (const { provider, id: trace, turns } of entries) {
+  for (const { provider, id: trace, forkedFrom, turns } of entries) {
     for (const turn of turns) for (const call of turn.calls) {
       const id = provider === 'Codex' ? call.evidence.responseId : call.id
       if (!id || typeof trace !== 'string' || !trace.trim()) {
@@ -41,12 +41,14 @@ export function checkObservedCalls(entries, findings, dir = directory) {
       }
       const record = { provider, trace, id }
       current.set(key(record), record)
+      // Until 23 Dec 2026 a Codex subagent's calls were saved under its parent.
+      if (forkedFrom) moved.add(key({ ...record, trace: forkedFrom }))
     }
   }
 
   let missing = 0
   for (const record of previous ?? []) {
-    if (current.delete(key(record))) continue
+    if (current.delete(key(record)) || moved.has(key(record))) continue
     findings.push({ ...record, rule: 'missing-observed-call' })
     missing++
   }

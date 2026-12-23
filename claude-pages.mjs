@@ -225,7 +225,7 @@ ${step(6,'What can you not prove?',`<p>The app can only be as complete as the no
 <div class="three"><div><h3>Background calls</h3><p>Step 3 shows they exist and use tokens. The app’s totals do not include them. Each conversation’s page shows them separately, as “Background use”. Smaller helper models can also run: here one used ${num(total(helper))} tokens that only the counter shows.</p></div>
 <div><h3>Claude Code’s own counting</h3><p>You can check that its records agree with each other. The words are not counted again.</p></div>
 <div><h3>Your bill or plan limit</h3><p>Tokens are not money. Anthropic does not say how each kind of token uses up a plan’s limit.</p></div></div>`,'last')}
-<section class="own"><h2>Now check your own conversation</h2><p>The app runs its checks on every conversation it finds. On Day, press “Check these numbers” on any of yours to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
+<section class="own"><h2>Now check your own conversation</h2><p>The app checks every conversation it finds. Open one, and the box at the top shows how many numbers were compared with the log and what was wrong. On Day, press “Check these numbers” to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
 ${advanced('claude')}
 </main>`
 }

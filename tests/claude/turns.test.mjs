@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readClaude, transcript } from '../../claude.mjs'
-import { encode } from '../helpers.mjs'
+import { claudeLog } from '../../log-claude.mjs'
+import { encode, sameTurns } from '../helpers.mjs'
 
 // Each case is a record order found in real Claude Code logs. No text is real.
 const at = s => new Date(Date.UTC(2026,0,1,10,0,s)).toISOString()
@@ -16,7 +17,9 @@ const answer = (id,s,more={}) => ({ type:'assistant', uuid:'u'+id, timestamp:at(
 const done = s => ({ type:'system', subtype:'turn_duration', timestamp:at(s) })
 function read(...rows) {
   const findings = []
-  const { turns } = transcript(Buffer.from(encode(rows)),'s',findings)
+  const bytes = Buffer.from(rows.map(r => typeof r === 'string' ? r : JSON.stringify(r)).join('\n')), { turns } = transcript(bytes,'s',findings)
+  // The second reader must find the same turns in every one of these cases.
+  sameTurns(turns,claudeLog(bytes,'s'),c => c.id)
   return { turns:turns.map(t=>[t.prompt,(t.start-Date.parse(at(0)))/1000,(t.end-Date.parse(at(0)))/1000,t.calls.length,Boolean(t.continued)]), rules:findings.map(f=>f.rule) }
 }
 
@@ -36,6 +39,16 @@ test('a long wait inside a turn continues it without an alarm',()=>{
   assert.deepEqual(read(typed(0,'hi'),answer('a',1),result(2000),answer('b',2003)),
     { turns:[['hi',0,1,1,false],['',2000,2003,1,true]], rules:[] })
   assert.deepEqual(read(typed(0,'hi'),answer('a',1),done(2),answer('b',2003)).rules,['orphan-usage'])
+})
+
+test('a damaged line inside a turn does not split it, and one that hides a prompt does',()=>{
+  const id = { promptId:'p1' }, cut = '{"type":"message","role":"assistant","content":[{"type":"thinking","thinking":"half a li'
+  const rows = [user(0,'hi',{ promptSource:'typed', ...id }),answer('a',1),{ ...result(2),...id },cut,answer('b',4),{ ...result(5),...id },answer('c',6),done(7)]
+  assert.deepEqual(read(...rows),{ turns:[['hi',0,6,3,false]], rules:['invalid-json'] })
+  // The next prompt has the same ID, as in some logs. It still starts a turn.
+  assert.deepEqual(read(rows[0],answer('a',1),cut,user(3,'next',{ promptSource:'typed', ...id }),answer('b',4)).turns,[['hi',0,1,1,false],['next',3,4,1,false]])
+  const findings = [], other = transcript(Buffer.from(rows.map(r => typeof r === 'string' ? r : JSON.stringify(r.promptId && r !== rows[0] ? { ...r, promptId:r.timestamp===at(5) ? 'p2' : 'p1' } : r)).join('\n')),'s',findings)
+  assert.deepEqual([other.turns.length,findings.map(f=>f.rule)],[2,['invalid-json','orphan-usage']])
 })
 
 test('a slash command sent by a program keeps its name',()=>{

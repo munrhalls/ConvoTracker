@@ -6,7 +6,7 @@
 - **Private.** It reads the logs the two tools already keep. Nothing leaves your computer, and it works offline.
 - **Tested on real Windows, macOS and Linux machines** for every change: [what that covers](#windows-macos-and-linux).
 - **Works in your browser.** Chrome, Safari, Edge, Firefox, Opera, Brave and Vivaldi, back to 2022 versions: [how that is tested](#browsers).
-- **Checked against the raw logs.** A total that does not add up is marked, not hidden.
+- **Tries to prove itself wrong.** A second reader with its own code reads each log too, and every conversation page shows how many numbers were compared and which were wrong.
 
 Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
 

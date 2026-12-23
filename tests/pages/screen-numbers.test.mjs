@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { verify } from '../../accuracy.mjs'
+import { check as verify } from '../helpers.mjs'
 import { conversation, start } from '../../conversation.mjs'
 import { entriesFor } from '../../usage.mjs'
 import { mount } from './stub.mjs'
