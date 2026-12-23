@@ -21,8 +21,8 @@ export function shown(path, home = homedir(), win = windows) {
 export async function logFiles(root) {
   for (let tries = 1; ; tries++) {
     try { return await readdir(root,{ recursive:true }) } catch (error) {
-      if (error.code !== 'ENOENT' || (tries === 3 && existsSync(root))) throw error
-      if (!existsSync(root)) return []
+      if (error.code === 'ENOENT' && !existsSync(root)) return []
+      if (error.code !== 'ENOENT' || tries === 3) throw error
     }
   }
 }

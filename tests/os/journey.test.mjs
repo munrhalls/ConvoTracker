@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -28,14 +28,12 @@ async function freePort() {
 
 function computer(t) {
   const base = mkdtempSync(join(tmpdir(),'os-'))
-  const home = join(base,'home'), app = join(base,"Żaneta O'Neil & co (1)")
+  const home = join(base,'First Last'), app = join(base,"Żaneta O'Neil & co (1)")
   mkdirSync(app)
   for (const name of ['design','index.html','topbar.css','claude-example.json']) {
     cpSync(join(source,name),join(app,name),{ recursive:true, filter:path => extname(path) !== '.png' })
   }
-  for (const name of spawnSync('git',['ls-files','-co','--exclude-standard','*.mjs'],{ cwd:source, encoding:'utf8' }).stdout.split('\n')) {
-    if (name && !name.includes('/')) cpSync(join(source,name),join(app,name))
-  }
+  for (const name of readdirSync(source)) if (name.endsWith('.mjs')) cpSync(join(source,name),join(app,name))
   const env = { ...process.env, HOME:home, USERPROFILE:home }
   for (const name of ['CLAUDE_CONFIG_DIR','CODEX_HOME','NODE_TEST_CONTEXT']) delete env[name]
   // A deep project folder makes a log path longer than the old Windows limit of 260.
@@ -99,7 +97,7 @@ test('the app starts, reads both tools, keeps notes and follows a log that is st
   for (const path of ['/','/app.mjs','/topbar.css','/01-day.css','/evidence.css','/logo.svg','/jost.woff2','/how-it-works','/how-it-works/claude','/evidence','/evidence/claude','/conversations/x/1']) assert.equal(await app.get(path),200,path)
 
   for (const text of ['first','Done ✓ żółć']) assert.equal(await app.save('2026-12-01',text),204)
-  const second = spawnSync(process.execPath,['server.mjs',String(port)],{ cwd:pc.app, env:pc.env, encoding:'utf8' })
+  const second = spawnSync(process.execPath,['server.mjs',String(port)],{ cwd:pc.app, env:pc.env, encoding:'utf8', timeout:20000 })
   assert.equal(second.status,1)
   assert.match(second.stderr,/^Port \d+ is not free\. If TokenCostLens is already running, open http/)
   assert.doesNotMatch(second.stderr,/node:events|Error:/)
@@ -127,7 +125,7 @@ test('the status line commands on the page work when pasted, in every shell Clau
   const runs = (name,command,args) => {
     rmSync(saved,{ force:true })
     const input = JSON.stringify({ session_id:'s', cwd:'C:\\Żaneta', rate_limits:{ five_hour:{ used_percentage:12, resets_at:2000 } } })
-    const result = spawnSync(command,args,{ input, env:pc.env, encoding:'utf8' })
+    const result = spawnSync(command,args,{ input, env:pc.env, encoding:'utf8', timeout:20000 })
     assert.ok(existsSync(saved),name+' saved nothing: '+(result.error ?? result.stderr))
     assert.equal(result.stdout.trim(),'',name+' printed something')
     assert.equal(JSON.parse(readFileSync(saved,'utf8')).rate_limits.five_hour.used_percentage,12)
