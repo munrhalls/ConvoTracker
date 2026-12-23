@@ -12,8 +12,8 @@ Day and Turn show token usage, tool calls and observed limit changes. Summaries 
 ## Run locally
 
 ```bash
-git clone https://github.com/munrhalls/ConvoTracker.git
-cd ConvoTracker
+git clone https://github.com/munrhalls/TokenCostLens.git
+cd TokenCostLens
 node server.mjs
 ```
 

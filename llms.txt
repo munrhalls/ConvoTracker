@@ -2,7 +2,7 @@
 
 > Local web app that shows where Claude Code and Codex CLI tokens go, by day, conversation, turn and AI call. Runs on Windows, macOS and Linux with Node 22.23 or later. No dependencies, no account, nothing leaves the computer.
 
-- Get it: `git clone https://github.com/munrhalls/ConvoTracker.git`. MIT license.
+- Get it: `git clone https://github.com/munrhalls/TokenCostLens.git`. MIT license.
 - Start: `node server.mjs`, then open http://127.0.0.1:4317/. Another port: `node server.mjs 4318`.
 - Reads: `~/.claude/projects` and `~/.codex/sessions` (`%USERPROFILE%` on Windows), or the folders in `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Never writes to them.
 - Writes: only `data/` in its own folder (Done notes, limit readings, call IDs).
