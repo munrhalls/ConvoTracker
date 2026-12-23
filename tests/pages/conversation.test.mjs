@@ -104,8 +104,9 @@ test('missing calls, several models, midnight, failed checks and markup in title
   mixed.turns[1].model = 'two'
   mixed.end = mixed.start+12*3600000
   assert.match(conversation(mixed,start(mixed)),/22 Dec 14:05 – 23 Dec 02:05<\/b> · Codex · one, two ·/)
-  assert.doesNotMatch(conversation(mixed,start(mixed)),/may be wrong/)
-  assert.match(conversation(mixed,start(mixed),true),/may be wrong/)
+  const check = wrong => ({ stages:{ call:9 }, compared:9, missing:0, source:true, wrong })
+  assert.doesNotMatch(conversation(mixed,start(mixed),check([])),/may be wrong/)
+  assert.match(conversation(mixed,start(mixed),check([{ rule:'invalid-json', line:7 }])),/may be wrong[\s\S]*A line of the log is damaged and cannot be read\. Log line 7\./)
 })
 
 test('percentages never round a real part to nothing or to everything',()=>{

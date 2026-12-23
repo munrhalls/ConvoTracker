@@ -5,6 +5,7 @@ import { codexFields, checkUsage, validId, validCount } from './read-evidence.mj
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor } from './usage.mjs'
 import { parsed } from './file-cache.mjs'
+import { codexLog } from './log-codex.mjs'
 
 function usage(u) {
   const carried = u.cached_input_tokens ?? 0
@@ -130,6 +131,11 @@ export function parseCodex(source, findings = [], file) {
     const { type, payload: p } = row
     const time = Date.parse(row.timestamp)
     if (type === 'session_meta') {
+      // The log of a subagent also holds its parent's record, after its own.
+      if (trace.id) {
+        trace.forkedFrom = p.id
+        continue
+      }
       if (!validId(p.id)) report('missing-trace-id')
       trace.id = p.id
       trace.project = win32.basename(p.cwd || '')
@@ -221,16 +227,21 @@ export function parseCodex(source, findings = [], file) {
   return entriesFor(trace, turns.filter(t => t.prompt || t.calls.length || t.result))
 }
 
-export async function readCodex(findings = []) {
+// `logs` receives what the second reader found, for accuracy.mjs.
+export async function readCodex(findings = [], logs = []) {
   const root = join(codexHome(), 'sessions')
   const entries = []
   for (const path of await logFiles(root, 'Codex', findings)) {
     if (!/^rollout-.*\.jsonl$/.test(basename(path))) continue
     try {
       const file = join(root, path)
-      const log = await readLog(() => parsed(file, async found => parseCodex(String(await readFile(file)), found, basename(path))), 'Codex', basename(path, '.jsonl'), findings)
+      const log = await readLog(() => parsed(file, async found => {
+        const text = String(await readFile(file))
+        return { entries: parseCodex(text, found, basename(path)), log: codexLog(text) }
+      }), 'Codex', basename(path, '.jsonl'), findings)
       if (!log) continue
-      entries.push(...log.value)
+      entries.push(...log.value.entries)
+      logs.push({ provider: 'Codex', ...log.value.log })
       findings.push(...log.findings)
     } catch (error) {
       throw new Error('Could not read ' + basename(path), { cause: error })

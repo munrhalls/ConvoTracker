@@ -16,6 +16,9 @@ button.seg:focus-visible{outline:3px solid #000;outline-offset:-6px}
 .ask{display:flex;gap:.4em;margin:0 0 12px;font-size:17px;line-height:1.4}.ask span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}.ask>:is(b,a){flex:none;white-space:nowrap}.ask a{margin-left:auto;padding-left:12px;font-weight:600;color:#000}
 .tl .ask{margin:4px 0 0;padding:0 18px;font-size:15px;color:#5c5c5c}
 .turn .pl.main{grid-template-columns:26px minmax(0,1fr) max-content max-content;column-gap:10px}.turn .pl.main b{font-size:30px}
+#check{border:1.5px solid #9a9a9a;border-radius:10px;padding:12px 18px;margin:16px 0 8px;font-size:16px;line-height:1.5}#check.bad{border:3px solid #000;background:#fff}
+#check p{margin:0 0 6px}#check>p>b:first-child{font-size:18px}#check summary{cursor:pointer;font-weight:600;text-decoration:underline}#check details[open] summary{margin-bottom:8px}#check summary:focus-visible{outline:3px solid #000;outline-offset:2px}
+#check table{border-collapse:collapse;width:100%;margin:8px 0 12px;font-variant-numeric:tabular-nums}#check :is(td,th){padding:6px 10px 6px 0;border-top:1px solid #d0d0d0;text-align:left;vertical-align:top}#check td:not(:first-child){white-space:nowrap}#check small{display:block;font-size:15px;color:#5c5c5c}
 #background{background:#fff;border:2px solid #000;border-radius:14px;padding:20px 26px;margin:28px 0;font-size:16px;line-height:1.5;scroll-margin-top:12px}
 #background h2{margin:0 0 10px;text-align:left;font-size:28px}#background p{margin:0 0 10px}#background h3{margin:0 0 4px;font-size:17px}
 #background .bgn{font-size:19px;margin-bottom:16px}#background .bgn>b:first-child{font-size:28px}

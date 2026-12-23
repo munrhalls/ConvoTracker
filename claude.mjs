@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { entriesFor, IDLE_GAP } from './usage.mjs'
 import { parsed } from './file-cache.mjs'
 import { claudeHome, logFiles, readLog } from './local-files.mjs'
+import { claudeLog } from './log-claude.mjs'
 
 function usage(u) {
   const carried = u.cache_read_input_tokens ?? 0
@@ -141,7 +142,8 @@ export function transcript(buffer, id, findings = []) {
   const calls = new Map()
   const fragments = new Set()
   // `asked` is a `!command`, `paused` the end of a long wait inside a turn.
-  let turn, customTitle, previous, counter, asked, paused, continues
+  // `cut` is the turn that a damaged line interrupted.
+  let turn, customTitle, previous, counter, asked, paused, continues, promptId, cut
   const continuedIn = []
   function begin(time, prompt = '') {
     turn = { start: time, end: time, prompt, result: '', calls: [], readings: [] }
@@ -154,6 +156,20 @@ export function transcript(buffer, id, findings = []) {
     begin(paused)
     turn.continued = true
   }
+  // A damaged line can hide a prompt. The same prompt ID after it shows that it did not.
+  function rejoin(id) {
+    if (id && cut?.id === id && !turn?.prompt) {
+      if (turn) {
+        turns.splice(turns.indexOf(turn), 1)
+        cut.turn.calls.push(...turn.calls)
+        cut.turn.model = turn.model
+        const orphan = findings.findIndex(f => f.rule === 'orphan-usage' && f.line === turn.calls[0]?.evidence.lines[0])
+        if (orphan >= 0) findings.splice(orphan, 1)
+      }
+      turn = cut.turn
+    }
+    cut = null
+  }
   for (const r of messages(buffer, report)) {
     if (r.type === 'ai-title') trace.title = r.aiTitle
     if (r.type === 'custom-title') customTitle = r.customTitle
@@ -161,6 +177,8 @@ export function transcript(buffer, id, findings = []) {
     if (r.type === 'continued-in') continuedIn.push(r.continuedInSessionId)
     // The counter is written when the session closes. A later call makes it old.
     if (r.type === 'assistant') counter = undefined
+    if (r.type === 'missing-prompt' && turn) cut = { turn, id: promptId }
+    if (r.subtype === 'turn_duration') cut = null
     if (r.type === 'missing-prompt' || r.subtype === 'turn_duration') turn = asked = paused = null
     if (r.type !== 'assistant' && r.message?.usage) report(r.line, 'unmatched-usage')
     if (r.type !== 'user' && r.type !== 'assistant') continue
@@ -179,6 +197,8 @@ export function transcript(buffer, id, findings = []) {
     if (r.cwd) trace.project ??= win32.basename(r.cwd) // Reads / and \, also for Windows logs seen from WSL.
     const m = r.message
     if (r.type === 'user') {
+      if (cut) rejoin(r.promptId)
+      promptId = r.promptId
       // Automatic work still consumes tokens, but has no typed prompt.
       if (r.promptSource === 'system') {
         if (!turn) begin(time)
@@ -277,7 +297,8 @@ export function transcript(buffer, id, findings = []) {
   return { trace, turns, counter, continues, continuedIn }
 }
 
-export async function readClaude(findings = [], directory = join(claudeHome(), 'projects')) {
+// `logs` receives what the second reader found, for accuracy.mjs.
+export async function readClaude(findings = [], directory = join(claudeHome(), 'projects'), logs = []) {
   const sessions = [], withSubagents = new Set()
   for (const path of await logFiles(directory, 'Claude Code', findings)) {
     if (!path.endsWith('.jsonl')) continue
@@ -286,8 +307,12 @@ export async function readClaude(findings = [], directory = join(claudeHome(), '
     const parent = path.match(/([^\\/]+)[\\/]subagents[\\/]/)?.[1]
     if (parent) withSubagents.add(parent)
     const id = basename(path, '.jsonl')
-    const log = await readLog(() => parsed(file, async found => transcript(await readFile(file), id, found)), 'Claude Code', id, findings)
+    const log = await readLog(() => parsed(file, async found => {
+      const bytes = await readFile(file)
+      return { ...transcript(bytes, id, found), log: claudeLog(bytes, id) }
+    }), 'Claude Code', id, findings)
     if (!log) continue
+    logs.push({ provider: 'Claude Code', id, ...log.value.log })
     findings.push(...log.findings)
     if (log.value.turns.length || log.value.continuedIn.length) sessions.push({ ...log.value, parent, findings: log.findings })
   }

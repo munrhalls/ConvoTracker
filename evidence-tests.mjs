@@ -10,10 +10,11 @@ export const MEASURED = {
 }
 const num = n => n.toLocaleString('en-US')
 
-const TRUTH = 'shared/truth.test.mjs', OBSERVED = 'shared/observed.test.mjs', SHARED = 'helpers.mjs'
+const TRUTH = 'shared/truth.test.mjs', PLANTED = 'shared/disqualify.test.mjs', OBSERVED = 'shared/observed.test.mjs', SHARED = 'helpers.mjs'
 const PROVIDERS = {
   codex:{
     name:'Codex', local:['local/codex.test.mjs','every Codex call on this computer equals its log lines'],
+    found:'It found one mistake: two logs of helper AIs (subagents) were filed under the session that started them. I fixed that. Their token counts were right.',
     trap:'Codex writes remembered text inside the input. Each reader has to take it out, with its own code.',
     extra:' It also compares every turn with Codex’s own counter.',
     damage:[
@@ -27,6 +28,7 @@ const PROVIDERS = {
   },
   claude:{
     name:'Claude Code', local:['local/claude.test.mjs','every Claude Code call on this computer equals its log lines'],
+    found:'It found one mistake: a damaged log line had split one turn into two. I fixed that. No token was lost or added.',
     trap:'Claude Code repeats one note on several lines and can copy old answers into a new file. Each reader has to count every answer once, with its own code.',
     extra:' None of these logs came from a subagent, so that case is tested only with made-up logs.',
     damage:[
@@ -44,7 +46,7 @@ const MIDNIGHT = ['shared/summary.test.mjs','Day and Summary conserve turn start
 // For the test: every [file, test name] this page relies on.
 export const sources = provider => {
   const { local, damage, screen } = PROVIDERS[provider]
-  return [local,[TRUTH,'every call, turn, conversation, day and summary equals the log lines'],[TRUTH,'the raw reader counts what is written, by hand'],
+  return [local,[TRUTH,'every call, turn, conversation, day and summary equals the log lines'],[TRUTH,'the raw reader counts what is written, by hand'],[PLANTED,'funnel: each check catches a mistake that no other check catches'],
     ...damage.map(row => row.slice(2)),screen.slice(1),MIDNIGHT]
 }
 
@@ -60,16 +62,16 @@ export function advanced(provider) {
 <p class="lead">The steps above prove one conversation. But is the app also right for yours, and does it stay right when I change it? For that there are tests: small programs that try to catch the app making a mistake. The biggest doubt comes first, because every later number depends on it.</p>
 <ol class="map" aria-label="What is tested, in order"><li><b>A</b>Read the log</li><li><b>B</b>Notice damage</li><li><b>C</b>Add up and show</li><li class="on"><b>D</b>Do the tests work?</li><li class="on"><b>E</b>Are they steady?</li></ol>
 
-${box('A',`Does the app read every ${p.name} log right?`,`<p>If the app misreads the log, everything after it is wrong too. So the tests have their own small reader. It shares no code with the app. Both read the same files, and every AI call must come out the same.</p>
-<div class="fork"><div class="src">The log files</div><div class="mid"><div>The app reads them</div><div>The tests’ own reader reads them</div></div><div class="end">Same numbers for every AI call?</div></div>
+${box('A',`Does the app read every ${p.name} log right?`,`<p>If the app misreads the log, everything after it is wrong too. So there is a second small reader that shares no code with the first. Both read the same files, and every AI call must come out the same, in the same turn. This also runs in the app each time you load it, and every conversation page shows the result.</p>
+<div class="fork"><div class="src">The log files</div><div class="mid"><div>The app reads them</div><div>The second reader reads them</div></div><div class="end">Same numbers for every AI call?</div></div>
 <p>${p.trap}</p>
-${gives('The app would be checking itself. One mistake in its reader would look right everywhere.',`On my computer, on 23 December 2026: ${num(own.files)} ${p.name} log files, ${num(own.calls)} AI calls, <b>0 differences</b>. No call missing, none counted twice.${p.extra}`)}
-${files([TRUTH,p.local[0]])}`)}
+${gives('The app would be checking itself. One mistake in its reader would look right everywhere.',`On my computer, on 23 December 2026: ${num(own.files)} ${p.name} log files, ${num(own.calls)} AI calls, <b>0 differences</b>. No call missing, none counted twice.${p.extra}</p><p>Later that day the second reader also learned to check turns, times and conversations. ${p.found}`)}
+${files([TRUTH,PLANTED,p.local[0]])}`)}
 <p class="so">So good logs are read right. Next: what if a log is not good?</p>
 
 ${box('B','Does the app notice when a log is damaged?',`<p>A wrong number that looks normal is the worst kind. So the tests take a small real log with all text removed, damage it on purpose, and check what the app does.</p>
 <table class="harm"><tr><th>What the test does to the log</th><th>What the app must do</th></tr>${p.damage.map(([harm,must]) => `<tr><td>${harm}</td><td>${must}</td></tr>`).join('')}</table>
-${gives('The app could quietly show a wrong number from a broken log.','These same checks run in the app each time you load it. You find the result under “Check these numbers”, and a failed check is marked on Day.')}
+${gives('The app could quietly show a wrong number from a broken log.','These same checks run in the app each time you load it. You find the result on each conversation page and under “Check these numbers”, and a failed check is marked on Day.')}
 ${files(p.damage.map(row => row[2]))}`)}
 <p class="so">So damage like this gets noticed. Next: are the numbers still right on your screen?</p>
 
@@ -85,7 +87,7 @@ ${box('D','Would the tests notice a real mistake?',`<p>A test that never fails p
 <div class="grid" role="img" aria-label="${m.caught} of ${m.planted} mistakes caught">${cells}</div>
 <ul class="key3"><li><i class="ok"></i><b>${m.caught}</b> caught</li><li><i class="quiet"></i><b>${m.harmless}</b> missed, but no token number in my real logs changed</li><li><i class="late"></i><b>${m.added}</b> missed that did matter. I then added a test for each.</li></ul>
 ${gives('Passing tests could simply mean that the tests check nothing.','Most mistakes in the counting code set off an alarm. Not all: the tests are strong, not perfect. This was measured once, on 23 December 2026, for Codex and Claude Code together.')}
-<p class="limit">The tests do not decide for themselves what is right. The right numbers come from the log lines, and the tests’ own reader is checked against numbers counted by hand.</p>`)}
+<p class="limit">The tests do not decide for themselves what is right. The right numbers come from the log lines, and the second reader is checked against numbers counted by hand.</p>`)}
 <p class="so">So the tests can find mistakes. Last: do they give the same answer every time?</p>
 
 ${box('E','Are the tests steady?',`<p>A test that passes today and fails tomorrow for no reason teaches people to ignore it. Three things usually cause that. Each one is removed.</p>
@@ -95,7 +97,7 @@ ${gives('A red result could be bad luck, and so could a green one.',`I ran the t
 
 ${box('F','What can the tests not tell you?','<p>Tests make mistakes unlikely. They do not make them impossible.</p>'+three([
   ['A call that was never logged','The tests compare the app with the log. They cannot see what the log leaves out.'],
-  ['A shared misunderstanding',`The tests’ reader and the app understand the log in the same way. If that idea were wrong, both would be wrong. That is why steps 2 and 3 above compare with ${p.name}’s own numbers.`],
+  ['A shared misunderstanding',`The second reader and the app understand the log in the same way. If that idea were wrong, both would be wrong. That is why steps 2 and 3 above compare with ${p.name}’s own numbers.`],
   ['Tomorrow’s log format',`${p.name} can change how it writes logs. The app points out token kinds it does not know, but I would have to update it.`]]),'last')}
 
 <section class="own run"><h2>Run the tests yourself</h2>

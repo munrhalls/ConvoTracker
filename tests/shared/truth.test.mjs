@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
 import { dayStats, summarize } from '../../summary.mjs'
-import { claudeFixtures, fixture } from '../helpers.mjs'
-import { claudeCalls, codexCalls, total } from '../raw.mjs'
+import { claudeCalls, claudeFixtures, codexCalls, fixture } from '../helpers.mjs'
 
 // What the app shows must be what the log lines say, at every level.
+const total = list => list.reduce((a,b) => a+b,0)
 const split = u => [u.carried,u.write,u.fresh,u.output]
 const add = list => [0,1,2,3].map(i => total(list.map(call => call[i])))
 const logs = {

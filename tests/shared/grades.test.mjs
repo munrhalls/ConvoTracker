@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
-import { verify } from '../../accuracy.mjs'
 import { entriesFor, sum } from '../../usage.mjs'
 import { periodStats, summarize } from '../../summary.mjs'
-import { claudeFixtures as claude, encode, fixture, rows } from '../helpers.mjs'
+import { check as verify, claudeFixtures as claude, encode, fixture, rows } from '../helpers.mjs'
 
 const empty = {claude:[],codex:[]}
 const codex = (name='single') => parseCodex(fixture(name))
@@ -59,12 +58,7 @@ test('verified arithmetic needs source lines and cannot establish coverage or an
   assert.equal(r.total,'Partial')
   assert.equal(r.coverage,'Partial')
   assert.deepEqual(r.turns[0].lines,[3])
-  assert.ok(r.turns[0].passed.includes('source-total'))
-  for (const line of [0,-1,1.5,undefined]) {
-    const [entry] = codex()
-    entry.turns[0].calls[0].evidence.line = line
-    assert.equal(verify([entry],[])[0].arithmetic,'Partial')
-  }
+  assert.deepEqual(r.turns[0].passed,['call','turn'])
   delete entries[0].turns[0].calls[0].evidence
   assert.equal(verify(entries,[])[0].arithmetic,'Partial')
 })
@@ -150,18 +144,17 @@ test('component counter disagreement disqualifies its field independently of tot
   assert.equal(r.components.output,'Verified')
 })
 
-test('exclusive sum and output overlap catch contradictions even with matching source fields', () => {
+test('a count that differs from its log line and impossible reasoning both fail', () => {
   const [entry] = codex(), [turn] = entry.turns, [call] = turn.calls
   call.usage.fresh++
   call.usage.reasoning = call.evidence.usage.reasoning_output_tokens = call.usage.output+1
   turn.usage = entry.usage = sum(turn.calls)
   const [r] = verify([entry],[])
-  for (const rule of ['exclusive-sum','output-overlap','invalid-output-allocation']) {
+  for (const rule of ['source-component','invalid-output-allocation']) {
     assert.ok(r.issues.some(i=>i.rule===rule))
   }
   assert.equal(r.components.work,'Disqualified')
   assert.equal(r.turns[0].work,0)
-  assert.equal(r.components.reasoning,'Disqualified')
 })
 
 test('commentary and an aborted result cannot establish an answer count',()=>{
@@ -186,7 +179,7 @@ function entry(provider,details,last={}) {
     const raw = {input_tokens:0,output_tokens:5,...(codex
       ? {cached_input_tokens:0,cache_write_input_tokens:0,total_tokens:5,reasoning_output_tokens:n}
       : {cache_read_input_tokens:0,cache_creation_input_tokens:0,output_tokens_details:{thinking_tokens:n}})}
-    return {tools:[],usage,thinkingTokens:codex ? undefined : n,evidence:{line:i+1,lines:[i+1],usage:raw}}
+    return {id:'c'+i,tools:[],usage,thinkingTokens:codex ? undefined : n,evidence:{line:i+1,lines:[i+1],responseId:'c'+i,usage:raw}}
   })
   Object.assign(calls.at(-1),last)
   return entriesFor({provider,id:'test'},[{start:1,end:2,result:'text',calls}])[0]

@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseCodex } from '../codex.mjs'
 import { readClaude, transcript } from '../claude.mjs'
+import { verify } from '../accuracy.mjs'
+import { claudeLog } from '../log-claude.mjs'
+import { codexLog } from '../log-codex.mjs'
 
 const fixtures = new URL('./fixtures/',import.meta.url)
 export const fixture = name => readFileSync(new URL(name+'.jsonl',fixtures),'utf8')
@@ -12,6 +15,44 @@ export const encode = list => typeof list === 'string' ? list : list.map(r => JS
 export const calls = entries => entries.flatMap(e => e.turns.flatMap(t => t.calls))
 export const claudeFolder = fileURLToPath(new URL('claude/',fixtures))
 export const claudeFixtures = (findings=[]) => readClaude(findings,claudeFolder)
+
+// Call ID -> [cached context, cache write, new input, output], as the second reader finds them.
+const counts = log => new Map([...log.calls].map(([id,call]) => [id,call.counts]))
+export const claudeCalls = text => counts(claudeLog(Buffer.from(text)))
+export const codexCalls = text => counts(codexLog(text))
+
+// Both readers must put the same calls in the same turns, with the same start and end.
+export function sameTurns(turns,log,idOf) {
+  const shape = (t,ids) => ({ start:t.start, end:t.end, ids })
+  assert.deepEqual(log.turns.filter(t => t.calls.length).map(t => shape(t,t.calls.map(c => c.id))),
+    turns.filter(t => t.calls.length).map(t => shape(t,t.calls.map(idOf))),'the second reader finds other turns')
+}
+
+// For made-up entries without a log: the log that their evidence describes.
+export function logsOf(entries) {
+  const logs = new Map()
+  for (const { provider, id, turns } of entries) {
+    const key = provider+id, codex = provider === 'Codex'
+    if (!logs.has(key)) logs.set(key,{ provider, id, calls:new Map(), turns:[] })
+    const log = logs.get(key)
+    for (const t of turns) {
+      const turn = { start:t.start, end:t.end, calls:[] }
+      log.turns.push(turn)
+      for (const c of t.calls) {
+        const u = c.evidence?.usage, id = codex ? c.evidence?.responseId : c.id
+        if (!u || !id || log.calls.has(id)) continue
+        const cached = (codex ? u.cached_input_tokens : u.cache_read_input_tokens) ?? 0, write = (codex ? u.cache_write_input_tokens : u.cache_creation_input_tokens) ?? 0
+        const counts = [cached,write,codex ? u.input_tokens-cached-write : u.input_tokens,u.output_tokens]
+        const call = { id, line:(c.evidence.lines ?? [c.evidence.line])[0], counts, total:codex ? u.total_tokens : counts.reduce((a,b) => a+b,0),
+          thinking:codex ? u.reasoning_output_tokens : u.output_tokens_details?.thinking_tokens, tools:c.tools.length, turn }
+        log.calls.set(id,call)
+        turn.calls.push(call)
+      }
+    }
+  }
+  return [...logs.values()]
+}
+export const check = (entries,findings=[]) => verify(entries,findings,logsOf(entries))
 
 export function codex(list) {
   const findings = []

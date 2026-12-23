@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseCodex, readCodex } from '../../codex.mjs'
-import { encode } from '../helpers.mjs'
+import { codexLog } from '../../log-codex.mjs'
+import { encode, sameTurns } from '../helpers.mjs'
 
 // Record shapes as found in real Codex logs. No text is real.
 const at = s => new Date(Date.UTC(2026,0,1,10,0,s)).toISOString()
@@ -30,8 +31,10 @@ function log(...list) {
 const start = (s,turn_id) => event(s,'task_started',{ turn_id })
 const call = (s,...counts) => ({ s, call:counts })
 const read = (...list) => {
-  const findings = [], entries = parseCodex(log(...list),findings)
+  const text = log(...list), findings = [], entries = parseCodex(text,findings)
   assert.deepEqual(findings,[])
+  // The second reader must find the same turns in every one of these cases.
+  sameTurns(entries.flatMap(e => e.turns),codexLog(text),c => c.evidence.responseId)
   return entries
 }
 
@@ -62,6 +65,14 @@ test('fifteen quiet minutes start a new conversation',() => {
   const turns = pause => read(start(0,'a'),asks(0,'one'),call(1,10,0,5,0),start(1+pause,'b'),asks(1+pause,'two'),call(2+pause,20,10,5,0))
   assert.deepEqual(turns(899).map(e => e.turns.length),[2])
   assert.deepEqual(turns(900).map(e => [e.turns.length,e.usage.total]),[[1,15],[1,25]])
+})
+
+test('the log of a subagent keeps its own ID, not that of its parent',() => {
+  const lines = log(start(0,'a'),asks(1,'hi'),call(2,10,0,5,0)).split('\n').map(line => JSON.parse(line))
+  for (const { type, payload } of lines) if (type === 'token_usage_record') payload.thread_id = 's'
+  lines.splice(1,0,{ type:'session_meta', timestamp:at(0), payload:{ id:'parent', cwd:'/y/other' } })
+  const text = encode(lines), [entry] = parseCodex(text)
+  assert.deepEqual([entry.id,entry.project,entry.forkedFrom,codexLog(text).id],['s','shop','parent','s'])
 })
 
 test('limit readings keep Codex windows and leave other limits out',() => {

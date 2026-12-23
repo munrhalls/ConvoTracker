@@ -73,6 +73,15 @@ test('An ID in a different Codex trace cannot conceal a missing call. Legacy cal
   assert.equal(scan(entries).untracked,1)
 })
 
+test('A subagent call saved under its parent before is not missing now', t => {
+  const { scan } = setup(t)
+  const [entry] = parseCodex(fixture('single'))
+  scan([{ ...entry, id:'parent' }])
+  assert.deepEqual(scan([{ ...entry, forkedFrom:'parent' }]).findings,[])
+  assert.deepEqual(scan([{ ...entry, forkedFrom:'parent' }]).findings,[])
+  assert.equal(scan([]).missing,2)
+})
+
 test('Invalid saved history cannot silently reset the baseline', t => {
   const { scan, file } = setup(t)
   for (const bad of ['{','[{}]']) {
