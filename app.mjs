@@ -737,9 +737,9 @@ async function showEvidence(provider = '') {
   }
   // The reader may have moved on while the page was loading.
   if (address !== asked) return
-  render('evidence', tabs(), `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
+  render('evidence', tabs('How it works',true), `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
     <div class="date">How do you know?</div>
-    <button type="button" class="test-link" ${action('evidence',provider ? '' : 'claude')}>${provider ? 'Codex' : 'Claude Code'} proof</button>${coverageWarning()}</div>${page}`)
+    <nav class="proofs" aria-label="Proof">${[['','Codex'],['claude','Claude Code']].map(([value,name]) => `<button type="button" ${action('evidence',value)}${value === provider ? ' class="on" aria-current="page"' : ''}>${name} proof</button>`).join('')}</nav>${coverageWarning()}</div>${page}`)
 }
 
 // One address per screen, so the browser's Back button and reload follow it.

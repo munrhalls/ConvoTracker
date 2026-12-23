@@ -69,6 +69,10 @@ textarea[data-note] { line-height:20px }
 #tabs span,#tabs span.on { margin:0;padding:8px 24px;font-size:16px;font-weight:300;border:1px solid #d0d0d0;border-radius:99px;color:#000 }
 #tabs span.on { border-color:#000;color:#fff }
 #tabs span a::after { border-radius:99px }
+.proofs { display:flex;flex-wrap:wrap;gap:6px }
+.proofs button { font:inherit;font-size:16px;font-weight:300;padding:8px 24px;border:1px solid #d0d0d0;border-radius:99px;background:#fff;color:#000;cursor:pointer }
+.proofs button:hover { background:#f0f0f0 }
+.proofs button.on { border-color:#000;background:#000;color:#fff;cursor:default }
 :is(.tabs,.top,.sm-page,.about-page,.ev,#tabs) :is(a,button):focus-visible { outline-color:#000 }
 
 /* Data is in the four greys of the ring in the logo, with a thin gap between parts. */
@@ -93,4 +97,4 @@ textarea[data-note] { line-height:20px }
 .about-page .privacy h2 { color:#fff;font-size:26px }
 .about-page .privacy svg { background:#000 }
 
-@media (forced-colors:active) { .appbar nav :is([aria-current],.on) { forced-color-adjust:none;background:Highlight;color:HighlightText } }
+@media (forced-colors:active) { .appbar nav :is([aria-current],.on),.proofs button.on { forced-color-adjust:none;background:Highlight;color:HighlightText } }
