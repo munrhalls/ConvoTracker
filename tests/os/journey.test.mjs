@@ -38,18 +38,23 @@ function computer(t) {
   for (const name of ['CLAUDE_CONFIG_DIR','CODEX_HOME','NODE_TEST_CONTEXT']) delete env[name]
   // A deep project folder makes a log path longer than the old Windows limit of 260.
   const claude = join(home,'.claude','projects','-'+'deep-folder-'.repeat(18)), codex = join(home,'.codex','sessions','2026','12','01')
-  t.after(() => rmSync(base,{ recursive:true, maxRetries:10, retryDelay:100 }))
-  return { app, env, home, claude, codex, data:join(app,'data') }
+  // Windows cannot delete the folder of a running program, so stop it first.
+  const stops = []
+  t.after(async () => {
+    for (const stop of stops) await stop()
+    rmSync(base,{ recursive:true, maxRetries:3, retryDelay:100 })
+  })
+  return { stops, app, env, home, claude, codex, data:join(app,'data') }
 }
 
-async function start(t,{ app, env },port) {
+async function start({ stops, app, env },port) {
   const child = spawn(process.execPath,['server.mjs',String(port)],{ cwd:app, env })
   let output = ''
   child.stderr.on('data',text => output += text)
   child.stdout.on('data',text => output += text)
   const closed = once(child,'close')
   const stop = async () => { child.kill(); await closed }
-  t.after(stop)
+  stops.push(stop)
   await Promise.race([once(child.stdout,'data'),closed])
   const url = 'http://127.0.0.1:'+port
   assert.ok(output.includes(url),output)
@@ -65,7 +70,7 @@ async function start(t,{ app, env },port) {
 
 test('the app starts, reads both tools, keeps notes and follows a log that is still open',async t => {
   const pc = computer(t), port = await freePort()
-  let app = await start(t,pc,port)
+  let app = await start(pc,port)
 
   // Neither tool installed, then only one of them.
   assert.deepEqual((await app.scan()).entries,[])
@@ -103,13 +108,13 @@ test('the app starts, reads both tools, keeps notes and follows a log that is st
   assert.doesNotMatch(second.stderr,/node:events|Error:/)
 
   await app.stop()
-  app = await start(t,pc,port)
+  app = await start(pc,port)
   assert.equal((await app.scan()).notes['2026-12-01'],'Done ✓ żółć')
 })
 
 test('the status line commands on the page work when pasted, in every shell Claude Code uses here',async t => {
   const pc = computer(t)
-  const app = await start(t,pc,await freePort())
+  const app = await start(pc,await freePort())
   const { claudeSetup, folders } = await app.scan()
   assert.equal(folders.settings,win ? '%USERPROFILE%\\.claude\\settings.json' : '~/.claude/settings.json')
   const now = Date.now(), usage = { total:1, fresh:1, carried:0, write:0, output:0, reasoning:0 }
