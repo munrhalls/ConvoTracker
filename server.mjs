@@ -7,6 +7,7 @@ import { claudeSetup, readClaudeQuota } from './claude-quota.mjs'
 import { checkObservedCalls } from './observed-calls.mjs'
 import { readNotes, saveNote } from './notes.mjs'
 import { howItWorks } from './how-it-works.mjs'
+import { evidenceCodex } from './evidence-tests.mjs'
 import { evidenceClaude, howItWorksClaude } from './claude-pages.mjs'
 import { conversationShell } from './conversation-shell.mjs'
 
@@ -16,9 +17,8 @@ const routes = new Map([['/', ['text/html','index.html']]])
 for (const name of ['01-day', '02-turn', '03-summary']) {
   routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
 }
-// The evidence page is its own design file: its first style block and its <main>.
+// Both evidence pages use the first style block of the Codex design file.
 routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
-routes.set('/evidence', ['text/html','design/evidence/01-evidence.html',/<main[\s\S]*<\/main>/])
 for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 // Concurrent reloads must compare the same scan, never a stale result.
@@ -69,16 +69,16 @@ export const server = createServer(async (req, res) => {
       const snapshot = { ...await currentScan(), notes: readNotes(), claudeSetup: await claudeSetup() }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
-    const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence/claude':evidenceClaude }[req.url]
+    const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence':evidenceCodex, '/evidence/claude':evidenceClaude }[req.url]
     if (page) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await page())
     if (/^\/conversations\/[^/?]+\/\d+$/.test(req.url)) {
       return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await conversationShell())
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()
-    const [type, path, part] = route
+    const [type, path] = route
     const source = await readFile(new URL(path, import.meta.url), 'utf8')
-    const body = type === 'text/css' ? source.match(/<style>([\s\S]*?)<\/style>/)[1] : part ? source.match(part)[0] : source
+    const body = type === 'text/css' ? source.match(/<style>([\s\S]*?)<\/style>/)[1] : source
     res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(body)
   } catch (error) {
     console.error(error.message)

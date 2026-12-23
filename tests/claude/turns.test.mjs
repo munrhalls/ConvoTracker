@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readClaude, transcript } from '../../claude.mjs'
@@ -93,4 +93,26 @@ test('a message Claude Code wrote itself is not an AI call',()=>{
   const own = answer('x',2)
   own.message.model = '<synthetic>'
   assert.deepEqual(read(typed(0,'hi'),answer('a',1),own),{ turns:[['hi',0,1,1,false]], rules:[] })
+})
+
+test('logs in project folders are read, other files are not',async t=>{
+  const folder = mkdtempSync(join(tmpdir(),'claude-'))
+  t.after(()=>rmSync(folder,{ recursive:true }))
+  mkdirSync(join(folder,'project/deeper'),{ recursive:true })
+  const log = id => encode([typed(0,'hi'),answer(id,1)])
+  writeFileSync(join(folder,'project/one.jsonl'),log('a'))
+  writeFileSync(join(folder,'project/deeper/two.jsonl'),log('b'))
+  writeFileSync(join(folder,'project/notes.txt'),log('c'))
+  assert.deepEqual((await readClaude([],folder)).map(e=>e.id).sort(),['one','two'])
+})
+
+test('a prompt with a picture keeps its text, and tags the program wrote are no prompt',()=>{
+  assert.equal(read(typed(0,[{ type:'image' },text('look')]),answer('a',1)).turns[0][0],'look')
+  assert.equal(read(typed(0,'hi'),answer('a',1),user(5,'<local-command-stdout>x</local-command-stdout>'),answer('b',6)).turns.length,1)
+  assert.deepEqual(read(user(0,'plain'),answer('a',1)).turns[0][0],'plain')
+})
+
+test('a prompt that got no answer yet stays, with nothing counted',async t=>{
+  const [entry] = await scan(t,{ s:[typed(0,'hi'),answer('a',1),typed(5,'and?')] })
+  assert.deepEqual(entry.turns.map(t=>[t.prompt,t.result,t.calls.length]),[['hi','ok',1],['and?','',0]])
 })

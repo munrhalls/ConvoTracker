@@ -1,0 +1,108 @@
+import { readFile } from 'node:fs/promises'
+
+// The advanced part of both evidence pages: how the app itself is tested. Every claim names
+// the test behind it, and tests/pages/evidence-tests.test.mjs fails when that test is gone.
+// Measured on 23 Dec 2026. Counts only. How: tests/README.md.
+export const MEASURED = {
+  compared:{ codex:{ calls:2721, files:157 }, claude:{ calls:10698, files:381 } },
+  mistakes:{ planted:100, caught:85, harmless:13, added:2 },
+  repeats:{ small:200, zones:4, real:10 }
+}
+const num = n => n.toLocaleString('en-US')
+
+const TRUTH = 'shared/truth.test.mjs', OBSERVED = 'shared/observed.test.mjs', SHARED = 'helpers.mjs'
+const PROVIDERS = {
+  codex:{
+    name:'Codex', local:['local/codex.test.mjs','every Codex call on this computer equals its log lines'],
+    trap:'Codex writes remembered text inside the input. Each reader has to take it out, with its own code.',
+    extra:' It also compares every turn with Codex’s own counter.',
+    damage:[
+      ['Remove an AI call from the middle','Say that Codex’s own counter no longer fits.','codex/read.test.mjs','Codex detects a deleted middle call'],
+      ['Move one token from new input to cached context','Notice it, although the total is still right.','codex/read.test.mjs','Moving one fresh token to cache keeps the total'],
+      ['Write the same call twice','Count it once and say so.',SHARED,'distinguishes replay from conflicting counts'],
+      ['Remove the last call','Say that a call it saw before is gone.',OBSERVED,'A lost final Codex call stays missing'],
+      ['Stop in the middle of writing a line','Name the damaged line.',SHARED,'shows an interrupted write on its real line'],
+      ['Add a kind of token the app does not know','Say so, not hide it.',SHARED,'distinguishes missing identity, missing usage, missing counts and schema drift']],
+    screen:['The page of a conversation is compared with the counts Codex wrote for the example above.','pages/conversation.test.mjs','the recorded conversation shows the counts Codex wrote']
+  },
+  claude:{
+    name:'Claude Code', local:['local/claude.test.mjs','every Claude Code call on this computer equals its log lines'],
+    trap:'Claude Code repeats one note on several lines and can copy old answers into a new file. Each reader has to count every answer once, with its own code.',
+    extra:'',
+    damage:[
+      ['Repeat a note with other numbers','Keep the first, add nothing and say so.','claude/read.test.mjs','Claude piece with other counts is reported once'],
+      ['Change one token in one of the two copies of the counts','Name the kind of token that no longer fits.','claude/read.test.mjs','Claude single iteration drift disqualifies only the contradictory component'],
+      ['Copy an old answer into a new file','Count it once.','claude/read.test.mjs','copied fork history counts once'],
+      ['Remove an answer','Say that an answer it saw before is gone.',OBSERVED,'Claude fragments count once across forks and disappear only when all copies are gone'],
+      ['Stop in the middle of writing a line','Name the damaged line.',SHARED,'shows an interrupted write on its real line'],
+      ['Add a kind of token the app does not know','Say so, not hide it.',SHARED,'distinguishes missing identity, missing usage, missing counts and schema drift']],
+    screen:['Background use (step 3) stays out of every total.','claude/background.test.mjs','totals never include background use']
+  }
+}
+const MIDNIGHT = ['shared/summary.test.mjs','Day and Summary conserve turn starts across']
+
+// For the test: every [file, test name] this page relies on.
+export const sources = provider => {
+  const { local, damage, screen } = PROVIDERS[provider]
+  return [local,[TRUTH,'every call, turn, conversation, day and summary equals the log lines'],[TRUTH,'the raw reader counts what is written, by hand'],
+    ...damage.map(row => row.slice(2)),screen.slice(1),MIDNIGHT]
+}
+
+const box = (letter,title,body,last = '') => `<section class="step adv ${last}"><div class="no">${letter}</div><div class="box"><h2>${title}</h2>${body}</div></section>`
+const gives = (without,now) => `<div class="two"><div class="bad"><h3>Without this</h3><p>${without}</p></div><div class="good"><h3>What it gives you</h3><p>${now}</p></div></div>`
+const three = list => `<div class="three">${list.map(([title,text]) => `<div><h3>${title}</h3><p>${text}</p></div>`).join('')}</div>`
+const files = list => `<p class="limit">For developers: ${[...new Set(list)].map(f => `<code>tests/${f}</code>`).join(' · ')}</p>`
+
+export function advanced(provider) {
+  const p = PROVIDERS[provider], { compared, mistakes:m, repeats } = MEASURED, own = compared[provider]
+  const cells = [['ok',m.caught],['quiet',m.harmless],['late',m.added]].map(([kind,n]) => `<i class="${kind}"></i>`.repeat(n)).join('')
+  return `<h2 class="big"><span>Advanced</span>How the app itself is tested</h2>
+<p class="lead">The steps above prove one conversation. But is the app also right for yours, and does it stay right when we change it? For that we have tests: small programs that try to catch the app making a mistake. The biggest doubt comes first, because every later number depends on it.</p>
+<ol class="map" aria-label="What is tested, in order"><li><b>A</b>Read the log</li><li><b>B</b>Notice damage</li><li><b>C</b>Add up and show</li><li class="on"><b>D</b>Do the tests work?</li><li class="on"><b>E</b>Are they steady?</li></ol>
+
+${box('A',`Does the app read every ${p.name} log right?`,`<p>If the app misreads the log, everything after it is wrong too. So the tests have their own small reader. It shares no code with the app. Both read the same files, and every AI call must come out the same.</p>
+<div class="fork"><div class="src">The log files</div><div class="mid"><div>The app reads them</div><div>The tests’ own reader reads them</div></div><div class="end">Same numbers for every AI call?</div></div>
+<p>${p.trap}</p>
+${gives('The app would be checking itself. One mistake in its reader would look right everywhere.',`On our computer: ${num(own.files)} ${p.name} log files, ${num(own.calls)} AI calls, <b>0 differences</b>. No call missing, none counted twice.${p.extra}`)}
+${files([TRUTH,p.local[0]])}`)}
+<p class="so">So good logs are read right. Next: what if a log is not good?</p>
+
+${box('B','Does the app notice when a log is damaged?',`<p>A wrong number that looks normal is the worst kind. So the tests take a small real log with all text removed, damage it on purpose, and check what the app does.</p>
+<table class="harm"><tr><th>What the test does to the log</th><th>What the app must do</th></tr>${p.damage.map(([harm,must]) => `<tr><td>${harm}</td><td>${must}</td></tr>`).join('')}</table>
+${gives('The app could quietly show a wrong number from a broken log.','These same checks run in the app each time you load it. You find the result under “Check these numbers”, and a failed check is marked on Day.')}
+${files(p.damage.map(row => row[2]))}`)}
+<p class="so">So damage like this gets noticed. Next: are the numbers still right on your screen?</p>
+
+${box('C','Do the numbers stay right up to your screen?',`<p>You do not see single calls first. You see days and summaries. So the tests follow the numbers up and compare them with the log lines again at each level.</p>
+<ol class="climb">${['AI call','Turn','Conversation','Day','Summary'].map(name => `<li>${name}<small>= log lines</small></li>`).join('')}</ol>
+<p>Days are tricky, so they get their own tests: work that goes on past midnight, and the two days a year when the clock changes and a day has 23 or 25 hours. ${p.screen[0]}</p>
+${gives('Every call could be right and the total for your day still wrong.','At every level, the total equals the sum of its AI calls in the log. Nothing was lost or added on the way up.')}
+${files([TRUTH,MIDNIGHT[0],p.screen[1]])}`)}
+<p class="so">So the numbers are tested from file to screen. Next: why believe the tests?</p>
+
+${box('D','Would the tests notice a real mistake?',`<p>A test that never fails proves nothing. So we tested the tests. In a throwaway copy, we put ${m.planted} mistakes at random places in the app’s counting code, one at a time. Each time we looked: do the tests raise the alarm?</p>
+<div class="grid" role="img" aria-label="${m.caught} of ${m.planted} mistakes caught">${cells}</div>
+<ul class="key3"><li><i class="ok"></i><b>${m.caught}</b> caught</li><li><i class="quiet"></i><b>${m.harmless}</b> missed, but no token number in our real logs changed</li><li><i class="late"></i><b>${m.added}</b> missed that did matter. We then added a test for each.</li></ul>
+${gives('Passing tests could simply mean that the tests check nothing.','Most mistakes in the counting code set off an alarm. Not all: the tests are strong, not perfect. This was measured once, on 23 December 2026, for Codex and Claude Code together.')}
+<p class="limit">The tests do not decide for themselves what is right. The right numbers come from the log lines, and the tests’ own reader is checked against numbers counted by hand.</p>`)}
+<p class="so">So the tests can find mistakes. Last: do they give the same answer every time?</p>
+
+${box('E','Are the tests steady?',`<p>A test that passes today and fails tomorrow for no reason teaches people to ignore it. Three things usually cause that. We removed each one.</p>
+${three([['Files that change',`${p.name} may write to a log while a test reads it. The test only expects what was there when it began.`],['The clock and the place',`The tests do not depend on today’s date or on where you live. We ran them in ${repeats.zones} time zones.`],['The internet','The tests need no internet and no account. Most use small logs that come with the app. Step A also uses the logs on your computer.']])}
+${gives('A red result could be bad luck, and so could a green one.',`We ran the tests with small logs ${repeats.small} times, and the comparison with all our real logs ${repeats.real} times. <b>Every run passed.</b> The tests with small logs also run automatically each time we propose a change to the app.`)}`)}
+<p class="so">One step is left, as before: the limits.</p>
+
+${box('F','What can the tests not tell you?','<p>Tests make mistakes unlikely. They do not make them impossible.</p>'+three([
+  ['A call that was never logged','The tests compare the app with the log. They cannot see what the log leaves out.'],
+  ['A shared misunderstanding',`The tests’ reader and the app understand the log in the same way. If that idea were wrong, both would be wrong. That is why steps 2 and 3 above compare with ${p.name}’s own numbers.`],
+  ['Tomorrow’s log format',`${p.name} can change how it writes logs. The app points out token kinds it does not know, but we would have to update it.`]]),'last')}
+
+<section class="own run"><h2>Run the tests yourself</h2>
+<p>Open a terminal in the app’s folder and type this. It takes a few seconds. It also does step A on all your own logs. Nothing leaves your computer.</p>
+<pre>node --test</pre><p class="limit">At the end, look for “fail 0”.</p></section>`
+}
+
+export async function evidenceCodex() {
+  const design = await readFile(new URL('design/evidence/01-evidence.html',import.meta.url),'utf8')
+  return design.match(/<main[\s\S]*<\/main>/)[0].replace('</main>',() => advanced('codex')+'\n</main>')
+}

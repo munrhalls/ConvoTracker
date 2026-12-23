@@ -142,3 +142,12 @@ test('Claude piece with other counts is reported once and never joins the call',
   assert.deepEqual(findings.map(f => [f.rule,f.line]),[['conflicting-id',3]])
   assert.deepEqual(accepted[0].evidence.lines,[2])
 })
+
+test('Claude counts the log leaves out add nothing to the total', () => {
+  const list = rows('claude/stream').slice(0,2), u = list[1].message.usage
+  delete u.cache_creation_input_tokens
+  delete u.cache_read_input_tokens
+  delete u.iterations
+  const { accepted } = claude(list)
+  assert.deepEqual([accepted[0].usage.write,accepted[0].usage.carried,accepted[0].usage.total],[0,0,u.input_tokens+u.output_tokens])
+})

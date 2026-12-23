@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { server } from '../../server.mjs'
+import { evidenceCodex } from '../../evidence-tests.mjs'
 
-const page = readFileSync(new URL('../../design/evidence/01-evidence.html',import.meta.url),'utf8').match(/<main[\s\S]*<\/main>/)[0]
+const page = await evidenceCodex()
 const own = '127.0.0.1:4317'
 async function open(t) {
   server.listen(0,'127.0.0.1')

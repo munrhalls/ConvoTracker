@@ -42,6 +42,31 @@
 .ev .own h2{margin-bottom:8px}.ev .own p{margin:0 auto 16px;max-width:760px}
 .ev .own button{font:inherit;font-weight:600;color:#fff;background:#1a1a1a;border:0;border-radius:8px;padding:12px 24px;cursor:pointer}
 .ev a{color:#185f50}
+.ev .big{font-size:40px;text-align:center;line-height:1.15;margin-top:72px;margin-bottom:12px;padding-top:48px;border-top:3px solid #1a1a1a}
+.ev .big span{display:block;width:max-content;margin:0 auto 14px;padding:4px 16px;border-radius:99px;background:#1a1a1a;color:#fff;font-size:16px;font-weight:600}
+.ev .lead{text-wrap:balance}.ev .own .limit{margin-top:12px!important}.ev .own .limit{text-align:center;margin-left:auto!important;margin-right:auto!important}
+.ev .adv .no{background:#1a1a1a}.ev .adv.last .no{background:#6b6b6b}
+.ev code{font-size:.92em;overflow-wrap:anywhere}
+.ev .map{display:flex;gap:26px;list-style:none;padding:0;margin-bottom:32px}
+.ev .map li{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:2px solid #1a1a1a;border-radius:10px;padding:10px 8px;font-weight:600;font-size:15px}
+.ev .map li+li::before{content:"→";position:absolute;left:-23px;font-size:18px}
+.ev .map b{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:6px;background:#1a1a1a;color:#fff}
+.ev .map .on{background:#f1f1ee;border-style:dashed}
+.ev .fork{display:grid;grid-template-columns:1fr 44px 1.4fr 44px 1fr;align-items:center;margin:0 0 16px;font-weight:600;text-align:center}
+.ev .fork div div,.ev .fork .src,.ev .fork .end{border:1.5px solid #1a1a1a;border-radius:10px;padding:16px 12px;background:#fafaf8}
+.ev .fork .mid{grid-column:3;display:grid;gap:12px}.ev .fork .mid div:first-child{background:#d9ebe4}.ev .fork .mid div:last-child{background:#c9ced6}
+.ev .fork .end{grid-column:5;grid-row:1}.ev .fork .src,.ev .fork .mid{position:relative}
+.ev .fork .src::after,.ev .fork .mid::after{content:"→";position:absolute;right:-34px;top:50%;transform:translateY(-50%);font-size:26px;font-weight:400}
+.ev .harm td,.ev .harm th{text-align:left;width:50%}.ev .harm td:last-child{font-weight:600}
+.ev .climb{display:flex;align-items:flex-end;gap:8px;list-style:none;margin:0 0 18px;padding:0}
+.ev .climb li{flex:1;display:grid;align-content:center;text-align:center;font-weight:600;background:#d9ebe4;border:1.5px solid #1f7a5c;border-radius:8px;height:60px}
+.ev .climb li:nth-child(2){height:74px}.ev .climb li:nth-child(3){height:88px}.ev .climb li:nth-child(4){height:102px}.ev .climb li:nth-child(5){height:116px}
+.ev .climb small{font-weight:400;font-size:14px;color:#0f4a37}
+.ev .grid{display:grid;grid-template-columns:repeat(25,1fr);gap:4px;margin:0 0 14px}
+.ev .grid i{height:24px;border-radius:4px}
+.ev i.ok{background:#1f7a5c}.ev i.quiet{background:#c9ced6}.ev i.late{background:#c4572b}
+.ev .key3{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 26px}.ev .key3 i{display:inline-block;width:15px;height:15px;border-radius:3px;margin-right:8px;vertical-align:-2px}
+.ev .run pre{display:inline-block;margin:0;font:600 20px ui-monospace,monospace;background:#1a1a1a;color:#fff;border-radius:8px;padding:12px 26px}
 @media(max-width:1100px){.ev .step{grid-template-columns:60px minmax(0,1fr)}.ev .bars{grid-template-columns:150px minmax(0,1fr)}.ev .bar i{font-size:13px}}
 </style>
 <style>
@@ -53,11 +78,11 @@
 <div class="top"><span>‹ About</span><b>How do you know?</b><nav><span>Day</span><span>Summaries</span><span>About</span></nav></div>
 <main class="ev">
 <h1>How do you know the numbers are right?</h1>
-<p class="lead">We follow one real Codex conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see?</p>
+<p class="lead">We follow one real Codex conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see? Further down, “Advanced” shows how the app itself is tested.</p>
 
 <section class="step"><div class="no">1</div><div class="box">
 <h2>Where do the numbers come from?</h2>
-<p>From Codex itself. Each time the AI answers, Codex saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app reads these notes. It does not guess.</p>
+<p>From Codex itself. Each time the AI answers, Codex saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one.</p>
 <div class="slip"><b>One real note: AI call 12 of turn 4</b><table>
 <tr><td>Input: everything the AI was given to read</td><td>38,370</td></tr>
 <tr class="in"><td>of that, read before and remembered (cached)</td><td>30,780</td></tr>
@@ -85,7 +110,7 @@
 
 <section class="step"><div class="no">3</div><div class="box">
 <h2>Is anything missing or counted twice?</h2>
-<p>Codex also keeps its own running total, like the mileage counter in a car. The app does not use it to count. That makes it a good way to check the app.</p>
+<p>Codex also keeps its own running total, like the mileage counter in a car. The app adds up the notes itself and does not copy this counter. That makes it a good check. The app compares the two each time you load it, in every conversation, and marks a difference as a failed check.</p>
 <table><tr><th>After</th><th>The app’s sum so far</th><th>Codex’s own counter</th><th>Difference</th></tr>
 <tr><td>Turn 1</td><td>127,899</td><td>127,899</td><td class="ok">0</td></tr>
 <tr><td>Turn 2</td><td>224,518</td><td>224,518</td><td class="ok">0</td></tr>
@@ -109,7 +134,7 @@
 <p class="limit">Call 11 was given 27,031 + 3,752 = 30,783 in total. Call 12 then re-read 30,780 of it.</p>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>The re-read amount would not follow the size of the call before it.</p></div>
 <div class="good"><h3>What we found</h3><p>It follows in all 35 calls that have a call before them. Each re-read all but 3 to 19 tokens. Added up, re-reading is 95.6% of the conversation.</p></div></div>
-<p class="limit"><b>Why the app shows “Cache write 0”.</b> To be re-read from the cache, text must first be stored there. So storing did happen, but Codex always writes 0 for it. The stored text is counted inside New input. Nothing is lost from the total.</p>
+<p class="limit"><b>Why the app shows “Cache write 0”.</b> To be re-read from the cache, text must first be stored there. So storing did happen, but Codex wrote 0 for it in all 2,721 calls we tested. The stored text is counted inside New input. Nothing is lost from the total.</p>
 </div></section>
 <p class="so">So the size is explained. Next: does re-reading cost as much as new text?</p>
 
