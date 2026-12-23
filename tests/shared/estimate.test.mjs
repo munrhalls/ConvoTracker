@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../../claude.mjs'
 import { parseCodex } from '../../codex.mjs'
-import { callsOf, checkLimit, compare, limitWindows, progress, range, rate, share, usageSection, weigh, weighAll } from '../../estimate.mjs'
+import { callsOf, compare, limitWindows, ownWindows, rate, usageSection, weigh, weighAll } from '../../estimate.mjs'
 
 const T0 = Date.UTC(2026,11,1), H = 3600000
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-9*Math.max(1,Math.abs(b)),a+' '+b)
@@ -43,72 +43,29 @@ test('each model gets its own price, never that of a longer or shorter name',() 
   assert.equal(price('Codex','claude-opus-5-6'),undefined)
 })
 
-let seed = 11
-const random = () => (seed = seed*16807%2147483647)/2147483647
-test('no weights between half and twice the price leave the range',() => {
-  for (let i=0; i<200; i++) {
-    const part = Array.from({ length:4 },() => random()**3), all = part.map(n => n+random()), s = share(part,all)
-    assert.ok(0<=s.low && s.low<=s.value && s.value<=s.high && s.high<=1)
-    let low = 1, high = 0
-    for (let k=0; k<300; k++) {
-      // Half of the tries sit at the ends, where the extremes are.
-      const w = all.map(() => k%2 ? 0.5+1.5*random() : random()<.5 ? 0.5 : 2), of = list => list.reduce((n,x,j) => n+x*w[j],0), v = of(part)/of(all)
-      low = Math.min(low,v); high = Math.max(high,v)
-      assert.ok(v>=s.low-1e-12 && v<=s.high+1e-12)
-    }
-    // And the range is no wider than it has to be.
-    near(low,s.low); near(high,s.high)
-  }
-  assert.deepEqual(share([0,0,0,0],[0,0,0,0]),{ value:0, low:0, high:0 })
-  assert.equal(range(share([1,1,1,1],[1,1,1,1])),'100%')
-})
-
-// One conversation per window. `per` is what one point costs, `extra` is use that no log holds.
 const model = 'gpt-6.3-astra'
-function codex(windows) {
-  return windows.map(({ points, per = 4, extra = 0, kind = 'primary' },i) => {
-    const start = T0+i*6*H, reset = start+5*H, out = Math.round(points*per*1000)
-    const reading = (time,used) => ({ time, [kind]:{ used, reset } })
-    return { id:'c'+i, provider:'Codex', start, end:start+H, title:'t', turns:[{ start, end:start+H, model, prompt:'x',
-      calls:[{ time:start+H/2, tools:[], usage:usage(0,0,0,out) }], readings:[reading(start,2),reading(start+H,2+points+extra)] }] }
-  })
-}
+// One conversation per window. [points, usage]
+const codex = (windows,kind = 'primary') => windows.map(([points,u],i) => {
+  const start = T0+i*6*H, reading = (time,used) => ({ time, [kind]:{ used, reset:start+5*H } })
+  return { id:'c'+i, provider:'Codex', start, end:start+H, title:'t', turns:[{ start, end:start+H, model, prompt:'x',
+    calls:[{ time:start+H/2, tools:[], usage:u }], readings:[reading(start,2),reading(start+H,2+points)] }] }
+})
 
-test('steady windows are forecast right, on the 5-hour or else the weekly limit',() => {
-  for (const kind of ['primary','secondary']) {
-    const result = checkLimit(codex([10,20,30,15,40].map(points => ({ points, kind }))),'Codex')
-    assert.equal(result.kind,kind==='primary' ? '5-hour' : 'weekly')
-    assert.deepEqual([result.windows,result.checks.length,result.close,result.state],[5,4,4,'fits'])
-    result.checks.forEach((c,i) => near(c.forecast,[20,30,15,40][i]))
+test('windows with different tokens but the same price come out equal',() => {
+  // 40 credits each: 40,000 output, 200,000 new input, 4,000,000 cached. Prices 1,000, 200 and 10.
+  const mixes = [usage(0,0,0,40000),usage(0,0,200000,0),usage(4000000,0,0,0)].map(u => [20,u])
+  for (const [kind,name] of [['primary','5-hour'],['secondary','weekly']]) {
+    const found = limitWindows(codex(mixes,kind),'Codex')
+    assert.equal(found.kind,name)
+    found.windows.forEach(w => near(w.used,40))
+    assert.deepEqual(found.windows.map(w => [w.moved,w.tokens]),[[20,40000],[20,200000],[20,4000000]])
+    const page = text(ownWindows('Codex',found))
+    // Tokens for 1%: 2,000, 10,000 and 200,000, so the median distance from 10,000 is 80%.
+    assert.match(page,/20 points 2,000 2\.00 .*20 points 10,000 2\.00 .*20 points 200,000 2\.00 .*distance from the middle 80% 0%/)
   }
-  // Under 5 points, whole percents say too little.
-  assert.equal(limitWindows(codex([{ points:4 },{ points:5 }]),'Codex').windows.length,1)
-})
-
-test('use outside the logs shows up as a miss',() => {
-  const { checks, close } = checkLimit(codex([{ points:20 },{ points:20 },{ points:20, extra:10 },{ points:20 },{ points:20 }]),'Codex')
-  assert.deepEqual(checks.map(c => c.close),[true,false,true,true])
-  assert.equal(close,3)
-  near(checks[1].forecast,20)
-  assert.equal(checks[1].actual,30)
-})
-
-test('a forecast never uses the window it forecasts, nor a later one',() => {
-  // One point costs 4, then 8, then 80: only what came before may count.
-  const { checks } = checkLimit(codex([4,8,80].map(per => ({ points:20, per }))),'Codex')
-  assert.equal(checks.length,2)
-  near(checks[0].forecast,40)
-  near(checks[1].forecast,20*80/6)
-})
-
-test('a changed limit is admitted, and few windows prove nothing',() => {
-  const changed = checkLimit(codex([4,4,4,8,8,8].map(per => ({ points:20, per }))),'Codex')
-  assert.equal(changed.state,'loose')
-  assert.match(text(progress('Codex',changed)),/do not explain your limit steadily/)
-  const few = checkLimit(codex([{ points:20 },{ points:20 },{ points:20 }]),'Codex')
-  assert.equal(few.state,'few')
-  assert.match(text(progress('Codex',few)),/Too early to say\. Only 2 checks so far/)
-  assert.match(text(progress('Claude Code',checkLimit([],'Claude Code'))),/Not yet .*No check was possible yet/)
+  // Under 5 points, whole percents say too little. Under 3 clear windows, there is nothing to compare.
+  assert.equal(limitWindows(codex([[4,mixes[0][1]],[5,mixes[0][1]]]),'Codex').windows.length,1)
+  assert.match(text(ownWindows('Codex',limitWindows(codex(mixes.slice(1)),'Codex'))),/Too early to compare\..*Your logs hold 2\./)
 })
 
 test('Claude Code windows come from logged limit hits, the status line, or both',() => {
@@ -124,26 +81,25 @@ test('Claude Code windows come from logged limit hits, the status line, or both'
 })
 
 test('a model without a price is left out and named',() => {
-  const [entry] = codex([{ points:20 }])
+  const [entry] = codex([[20,usage(0,0,0,40000)]])
   entry.turns.push({ ...entry.turns[0], model:'codex-<new>', calls:[{ time:T0+1, tools:[], usage:usage(1000,0,200,34) }] })
-  const page = usageSection(entry,[entry],checkLimit([entry],'Codex'))
+  const page = usageSection(entry,[entry])
   assert.match(text(page),/Left out: 1,234 tokens of codex-<new>\./)
   assert.doesNotMatch(page,/codex-<new>/)
   entry.turns.shift()
-  assert.doesNotMatch(usageSection(entry,[entry],checkLimit([entry],'Codex')),/about|NaN|undefined/)
+  assert.doesNotMatch(usageSection(entry,[entry]),/about|NaN|undefined/)
 })
 
-test('a conversation is compared with its own day and tool only, and never without a range',() => {
+test('a conversation is compared with its own day and tool only',() => {
   const day = new Date(2026,11,5).getTime(), entry = (id,provider,model,time,out,readings = []) => ({ id, provider, start:time, end:time+1, title:id, turns:[{ start:time, end:time+1, model, readings, calls:[{ time, tools:[], usage:usage(0,0,0,out) }] }] })
   const seen = (time,used) => ({ time, primary:{ used, reset:day+20*H } })
   const mine = entry('a','Codex',model,day+10*H,300,[seen(day+10*H,12),seen(day+11*H,21)])
   const all = [mine,entry('b','Codex',model,day+12*H,700),entry('before','Codex',model,day-1,5000),entry('after','Codex',model,day+24*H,5000),entry('other','Claude Code','claude-opus-5-6',day+10*H,5000)]
-  const page = text(usageSection(mine,all,checkLimit(all,'Codex')))
-  assert.match(page,/about 30% of all Codex use logged on 5 Dec\. Range: 30%/)
+  const page = text(usageSection(mine,all))
+  assert.match(page,/30% of all Codex usage logged on 5 Dec\./)
   assert.match(page,/12% → 21% Your 5-hour limit while this ran/)
   assert.doesNotMatch(page,/of your limit was used by|NaN|undefined/)
-  // Every estimated share of a kind stands beside its range.
   const u = usage(30780,0,7590,1013), table = compare(u,weigh({ usage:u },{ model },'Codex'))
-  assert.equal([...table.matchAll(/<b>about \d+%<\/b><\/td><td>\d+–\d+%/g)].length,3)
-  assert.match(text(table),/Cached context 30,780 78% about 11% 3–33%/)
+  // By hand: 30,780 × 10 of 2,838,800.
+  assert.match(text(table),/Cached context 30,780 78% 11%/)
 })

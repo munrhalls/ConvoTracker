@@ -1,6 +1,6 @@
-// From exact tokens to estimated usage. No provider publishes how tokens use up a plan's limit,
-// so this weighs tokens by published price, gives a range, and checks the prices against the
-// limit readings in the logs. Why this and nothing finer: “How it works”, part 3.
+// From tokens to usage: tokens × published price, summed per call. A conversation's share is its sum
+// divided by the sum of everything logged in the same period. Proof: limit windows that ran out held
+// very different numbers of tokens, but nearly the same sum. See “How it works”, part 3.
 export const READ = '23 December 2026'
 export const SOURCE = {
   'Claude Code':['https://platform.claude.com/docs/en/about-claude/pricing','Anthropic’s price list','dollars'],
@@ -54,24 +54,13 @@ export function weighAll(items,provider) {
 }
 export const callsOf = entry => entry.turns.flatMap(turn => turn.calls.map(call => ({ call, turn, entry })))
 
-// The assumption behind every range: each kind of token may count for anything from half to
-// twice its price. A share is lowest and highest where every kind sits at one of its two ends.
-const ENDS = Array.from({ length:16 },(_,n) => [1,2,4,8].map(bit => n&bit ? 2 : 0.5))
-export function share(part,all) {
-  const of = ends => { const whole = total(all.map((n,i) => n*ends[i])); return whole ? total(part.map((n,i) => n*ends[i]))/whole : 0 }
-  const list = ENDS.map(of)
-  return { value:of([1,1,1,1]), low:Math.min(...list), high:Math.max(...list) }
-}
-
 const HOURS5 = 5*3600000, STEP = 5
 const median = list => { const s = [...list].sort((a,b) => a-b), i = s.length>>1; return s.length%2 ? s[i] : (s[i-1]+s[i])/2 }
-export const CLOSE = 0.1, BEFORE = 5
-
-// Each limit window that moved at least 5 points: how far it moved, and the weighted use logged meanwhile.
+// Each limit window that moved at least 5 points: how far it moved, and what was logged meanwhile: tokens, and tokens × price.
 // `hits` are moments when Claude Code logged that the 5-hour limit was reached.
 export function limitWindows(entries,provider,readings = [],hits = []) {
   const own = entries.filter(e => e.provider===provider)
-  const calls = own.flatMap(callsOf).map(({ call, turn }) => ({ time:call.time, parts:weigh(call,turn,provider) })).filter(c => c.parts)
+  const calls = own.flatMap(callsOf).map(({ call, turn }) => ({ time:call.time, tokens:call.usage.total, parts:weigh(call,turn,provider) })).filter(c => c.parts)
   const all = provider==='Codex' ? own.flatMap(e => e.turns.flatMap(t => t.readings)) : readings
   const from = kind => {
     const groups = new Map()
@@ -84,9 +73,9 @@ export function limitWindows(entries,provider,readings = [],hits = []) {
       // Without another reading, the window began at 0% five hours before its reset.
       if (list.every(r => r.hit)) list = [{ time:list[0].reset-HOURS5, used:0 },list[0]]
       // Sessions side by side can log an old, lower percentage late.
-      const first = list[0], top = Math.max(...list.map(r => r.used)), last = list.at(-1), moved = top-first.used
-      const used = total(calls.filter(c => c.time>first.time && c.time<=last.time).map(c => total(c.parts)))
-      return moved>=STEP && used ? [{ time:first.time, end:last.time, moved, used }] : []
+      const first = list[0], top = Math.max(...list.map(r => r.used)), last = list.find(r => r.used===top), moved = top-first.used
+      const own = calls.filter(c => c.time>first.time && c.time<=last.time), used = total(own.map(c => total(c.parts)))
+      return moved>=STEP && used ? [{ time:first.time, end:last.time, moved, used, tokens:total(own.map(c => c.tokens)) }] : []
     }).sort((a,b) => a.time-b.time)
   }
   // Some plans have no 5-hour limit.
@@ -94,104 +83,109 @@ export function limitWindows(entries,provider,readings = [],hits = []) {
   return short.length ? { kind:'5-hour', windows:short } : { kind:'weekly', windows:from('secondary') }
 }
 
-// Say what each window should have moved, from up to 5 windows before it, then look at what it did.
-export function checkLimit(...args) {
-  const { kind, windows } = limitWindows(...args)
-  const checks = windows.slice(1).map((w,i) => {
-    const per = median(windows.slice(Math.max(0,i+1-BEFORE),i+1).map(x => x.used/x.moved)), forecast = w.used/per
-    return { time:w.time, forecast, actual:w.moved, close:Math.abs(forecast/w.moved-1)<=CLOSE }
-  })
-  const close = checks.filter(c => c.close).length
-  return { kind, windows:windows.length, checks, close, state:checks.length<3 ? 'few' : close/checks.length>=0.75 ? 'fits' : 'loose' }
-}
-
 const html = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num = n => n.toLocaleString('en-US')
 const whole = n => n>0 && n<0.005 ? '&lt;1%' : n<1 && n>=0.995 ? '&gt;99%' : Math.round(100*n)+'%'
-export const about = s => 'about '+whole(s.value)
-export const range = s => whole(s.low)===whole(s.high) ? whole(s.low) : `${whole(s.low).replace(/%$/,'')}–${whole(s.high)}`
 const day = time => new Date(time).toLocaleDateString('en-GB',{ day:'numeric', month:'short' })
 const link = ([url,name]) => `<a href="${url}" target="_blank" rel="noreferrer">${name}</a>`
 
-// The three steps, with how far the reader's own data has come. Shown wherever an estimate is.
-export function progress(provider,check) {
-  const n = check.checks.length, name = check.kind
-  const dots = check.checks.slice(-20).map(c => `<i class="${c.close ? 'hit' : 'miss'}" title="${day(c.time)}: forecast ${Math.round(c.forecast)} points, really ${c.actual}"></i>`).join('')
-  const verdict = check.state==='few' ? `<b>Too early to say.</b> ${n ? `Only ${n} check${n===1 ? '' : 's'} so far; it takes 3.` : 'No check was possible yet.'}`
-    : check.state==='fits' ? `<b>${check.close} of ${n} forecasts came within 10%.</b> The prices explain your limit well.`
-    : `<b>${check.close} of ${n} forecasts came within 10%.</b> The prices do not explain your limit steadily. The limit may have changed, or something outside these logs used it. Trust only big differences.`
-  const more = provider==='Codex' ? 'Codex logs your limit with nearly every answer, so this step works from the first day. A new check is added each time your limit moves by 5 points or more in a new window.'
-    : 'Claude Code’s log holds your limit only when you hit it. With <a href="/">the limit reading on Day</a> connected, a new check is added each time your limit moves by 5 points or more in a new window.'
-  return `<ol class="est-steps"><li class="est-done"><h4>Tokens</h4><b>Exact</b><p>Counted from your log. Always there.</p></li>
-<li class="est-done"><h4>Estimated usage</h4><b>A range</b><p>Tokens × published price. Always there. More data does not make this range smaller.</p></li>
-<li class="${check.state==='fits' ? 'est-done' : 'est-open'}"><h4>Checked against your ${name} limit</h4><b>${n ? `${n} check${n===1 ? '' : 's'}` : 'Not yet'}</b>${dots ? `<div class="est-dots" role="img" aria-label="${check.close} of ${n} forecasts within 10%">${dots}</div>` : ''}<p>${verdict}</p></li></ol>
-<p class="est-small"><b>What grows over time:</b> only step 3. ${more} Black dot: within 10%. Empty dot: a miss.</p>`
+// Windows of the author's own limit, 5-hour: [date, points moved, million tokens, tokens × price]. Measured 24 December 2026.
+export const FULL = {
+  Codex:[['18–21 December',[['18 Dec',100,29.5,449],['20 Dec',100,24.1,411],['20 Dec',100,39.3,434],['21 Dec',91,20.4,392]]]],
+  'Claude Code':[['10–18 December',[['10 Dec',100,25.5,19.2],['15 Dec',100,36.7,18.6],['18 Dec',100,50.5,16],['18 Dec',100,37,17.4]]],
+    ['26–27 November',[['26 Nov',100,49,35.1],['26–27 Nov',100,74.7,39.9],['27 Nov',100,108.6,44.4]]]]
+}
+// How far the outermost values lie from the middle between them.
+export const spread = list => { const top = Math.max(...list), low = Math.min(...list); return (top-low)/(top+low) }
+const off = list => '±'+Math.round(100*spread(list))+'%'
+
+export function proof(provider) {
+  const [,,unit] = SOURCE[provider], money = provider==='Claude Code' ? n => '$'+n.toFixed(1) : num
+  return FULL[provider].map(([when,list]) => `<table class="est"><tr><th>${when}</th><th>Limit used</th><th>Tokens</th><th>Tokens × price (${unit})</th><th>Tokens × price for 1%</th></tr>
+${list.map(([date,moved,tokens,used]) => `<tr><td>${date}</td><td>${moved}%</td><td>${tokens.toFixed(1)} million</td><td>${money(used)}</td><td>${provider==='Claude Code' ? '$' : ''}${(used/moved).toFixed(provider==='Claude Code' ? 3 : 2)}</td></tr>`).join('')}
+<tr class="est-sum"><td>Distance from the middle, per 1%</td><td></td><td>up to ${off(list.map(w => w[2]/w[1]))}</td><td></td><td><b>up to ${off(list.map(w => w[3]/w[1]))}</b></td></tr></table>`).join('')
+}
+
+// The same comparison on the reader's own logs. Small movements say little, because limits come in whole percents.
+const CLEAR = 20
+export function ownWindows(provider,{ kind, windows }) {
+  const list = windows.filter(w => w.moved>=CLEAR).slice(-10)
+  const more = provider==='Claude Code' ? ' Claude Code’s log holds your limit only when you hit it. Connect <a href="/">the limit reading on Day</a> to see more windows.' : ''
+  if (list.length<3) return `<p><b>Too early to compare.</b> It takes 3 windows in which your ${kind} limit moved by ${CLEAR} points or more. Your logs hold ${list.length}.${more}</p>`
+  // The median: one window with use that is not in these logs should not decide it.
+  const apart = of => { const v = list.map(of), m = median(v); return whole(median(v.map(n => Math.abs(n/m-1)))) }
+  return `<table class="est"><tr><th>Your ${kind} limit</th><th>Moved</th><th>Tokens for 1%</th><th>Tokens × price for 1%</th></tr>
+${list.map(w => `<tr><td>${day(w.time)}</td><td>${w.moved} points</td><td>${num(Math.round(w.tokens/w.moved))}</td><td>${(w.used/w.moved).toFixed(provider==='Claude Code' ? 3 : 2)}</td></tr>`).join('')}
+<tr class="est-sum"><td>Typical distance from the middle</td><td></td><td>${apart(w => w.tokens/w.moved)}</td><td><b>${apart(w => w.used/w.moved)}</b></td></tr></table>
+<p class="est-small">The smaller the distance, the better that column explains your limit. A window that stands out means that the limit moved for a reason these logs do not hold, or that its size changed.${more}</p>`
 }
 
 const COLOR = { carried:'#d0d0d0', write:'#4d4d4d', fresh:'#8c8c8c', output:'#000' }
 const stack = values => { const all = total(values) || 1; return `<div class="est-bar">${values.map((n,i) => `<i style="width:${(100*n/all).toFixed(2)}%;background:${COLOR[KINDS[i][0]]}"></i>`).join('')}</div>` }
 
-// Tokens on one side, estimated usage on the other, for the same four kinds.
+// Tokens on one side, usage on the other, for the same four kinds.
 export function compare(usage,parts) {
-  const tokens = KINDS.map(([key]) => usage[key]), all = total(tokens)
-  return `<div class="est-two"><span>Tokens<small>exact</small></span>${stack(tokens)}<span>Usage<small>estimated</small></span>${stack(parts)}</div>
-<table class="est"><tr><th>Kind of token</th><th>Tokens</th><th>Share of tokens</th><th>Estimated share of usage</th><th>Range</th></tr>${KINDS.map(([key,name],i) => {
-    const s = share(parts.map((n,k) => k===i ? n : 0),parts)
-    return `<tr><td><i style="background:${COLOR[key]}"></i>${name}</td><td>${num(tokens[i])}</td><td>${whole(all ? tokens[i]/all : 0)}</td><td><b>${tokens[i] ? about(s) : '0%'}</b></td><td>${tokens[i] ? range(s) : '–'}</td></tr>`
+  const tokens = KINDS.map(([key]) => usage[key]), all = total(tokens), sum = total(parts)
+  return `<div class="est-two"><span>Tokens<small>exact</small></span>${stack(tokens)}<span>Usage<small>tokens × price</small></span>${stack(parts)}</div>
+<table class="est"><tr><th>Kind of token</th><th>Tokens</th><th>Share of tokens</th><th>Share of usage</th></tr>${KINDS.map(([key,name],i) => {
+    return `<tr><td><i style="background:${COLOR[key]}"></i>${name}</td><td>${num(tokens[i])}</td><td>${whole(all ? tokens[i]/all : 0)}</td><td><b>${whole(sum ? parts[i]/sum : 0)}</b></td></tr>`
   }).join('')}</table>`
 }
 
 const left = unpriced => Object.entries(unpriced).map(([model,n]) => `<p class="est-small"><b>Left out:</b> ${num(n)} tokens of ${html(model)}. I have no published price for this model.</p>`).join('')
 
-// The part of a conversation's page that turns its tokens into estimated usage.
-export function usageSection(entry,entries,check) {
+// The part of a conversation's page that turns its tokens into usage.
+export function usageSection(entry,entries) {
   const provider = entry.provider, own = callsOf(entry), { parts, unpriced } = weighAll(own,provider)
-  const head = '<h2>From tokens to usage</h2><p class="lead">The tokens above are exact. How they use up your plan’s limit is not in the log and not published, so nobody can read off an exact share. This part is an estimate.</p>'
+  const head = '<h2>From tokens to usage</h2><p class="lead">Usage here is tokens × published price. Dear tokens count for more, cheap ones for less.</p>'
   if (!total(parts)) return `<section id="estimate">${head}${left(unpriced)}</section>`
   const priced = own.filter(({ call, turn }) => weigh(call,turn,provider)).map(x => x.call.usage)
   const usage = Object.fromEntries(KINDS.map(([key]) => [key,total(priced.map(u => u[key]))]))
   // Compare with everything logged on the day it began, call by call: work can pass midnight.
   const from = new Date(entry.start).setHours(0,0,0,0), next = new Date(from); next.setDate(next.getDate()+1)
   const today = entries.filter(e => e.provider===provider && e.end>=from && e.start<next).flatMap(callsOf).filter(x => x.call.time>=from && x.call.time<next)
-  const mine = weighAll(today.filter(x => x.entry===entry),provider).parts, s = share(mine,weighAll(today,provider).parts)
+  const mine = total(weighAll(today.filter(x => x.entry===entry),provider).parts), all = total(weighAll(today,provider).parts)
   const read = entry.turns.flatMap(t => t.readings).filter(r => r.primary).sort((a,b) => a.time-b.time), a = read[0]?.primary, b = read.at(-1)?.primary
   const same = read.length>1 && Math.abs(a.reset-b.reset)<600000 && b.used>=a.used
   const [,sourceName] = SOURCE[provider]
   return `<section id="estimate">${head}
-<div class="est-top"><div><h3>Estimated</h3><p class="est-n">${about(s)}</p><p>of all ${provider} use logged on ${day(entry.start)}. Range: <b>${range(s)}</b>.</p></div>
+<div class="est-top"><div><h3>Share of the day</h3><p class="est-n">${whole(all ? mine/all : 0)}</p><p>of all ${provider} usage logged on ${day(entry.start)}.</p></div>
 <div><h3>Measured by ${provider}</h3>${same ? `<p class="est-n">${a.used}% → ${b.used}%</p><p>Your 5-hour limit while this ran. It counts everything on your account, so this conversation cannot have used much more than that.</p>` : '<p>No limit readings from the start to the end of this conversation.</p>'}</div></div>
 ${compare(usage,parts)}${left(unpriced)}
-<p class="est-small"><b>How:</b> tokens × price from ${link([SOURCE[provider][0],sourceName])}, read ${READ}. The range shows what happens if each kind of token counts for anything from half to twice its price. <a href="/how-it-works${provider==='Codex' ? '' : '/claude'}#usage">See every step</a></p>
-<h3>How far this estimate has been checked</h3>${progress(provider,check)}</section>`
+<p class="est-small"><b>How:</b> tokens × price from ${link([SOURCE[provider][0],sourceName])}, read ${READ}. <a href="/how-it-works${provider==='Codex' ? '' : '/claude'}#usage">See the formula and the proof</a></p></section>`
 }
 
-// Part 3 of How it works: the same steps on one real AI call.
+// Part 3 of How it works: the formula on one real AI call, and how it is known.
 export function explain(provider,model,usage) {
-  const [name,,fresh,output,cached] = rate(provider,model), claude = provider==='Claude Code', [url,source,unit] = SOURCE[provider]
+  const [name,,fresh,output,cached] = rate(provider,model), claude = provider==='Claude Code', [url,source,unit] = SOURCE[provider], maker = claude ? 'Anthropic' : 'OpenAI'
   const price = { carried:cached, write:claude ? 2*fresh : fresh, fresh, output }, parts = weigh({ usage },{ model },provider), all = total(parts)
   const small = n => n.toLocaleString('en-US',{ maximumFractionDigits:claude ? 4 : 2, minimumFractionDigits:claude ? 4 : 2 })
-  const rows = KINDS.map(([key,label],i) => [key,label,usage[key],price[key],parts[i],share(parts.map((n,k) => k===i ? n : 0),parts)]).filter(r => r[2])
-  const example = rows.reduce((a,b) => b[2]>a[2] ? b : a)
-  return `<section class="est-page" id="usage"><h2>3. From tokens to usage: an estimate</h2>
-<p class="lead">The token counts above are exact. This part cannot be. No log says how much of your limit a conversation or a kind of token used, and ${claude ? 'Anthropic' : 'OpenAI'} does not publish the formula. Here is the closest honest answer, step by step.</p>
-<div class="est-know"><div><h3>In your log: exact</h3><p>Tokens of every AI call, by kind and by model.</p><p>${claude ? 'The moment you hit your limit. The percentage in between is there only if you connect the limit reading.' : 'Your limit percentage, in whole percent, with nearly every answer. It covers your whole account.'}</p></div>
-<div class="dot"><h3>Worked out: a range</h3><p>Estimated share of usage, for each conversation and kind of token.</p></div>
-<div class="none"><h3>Not knowable</h3><p>The exact share of your limit that one conversation or one kind of token used.</p><p>Use outside these logs, such as ${claude ? 'Claude' : 'ChatGPT'} on the web, which counts toward the same limit.</p></div></div>
-<h3>Step 1. Multiply tokens by their published price</h3><p>One real AI call, ${name}. Prices are in ${unit} per million tokens.</p>
-<table class="est"><tr><th>Kind of token</th><th>Tokens (exact)</th><th>Price</th><th>Tokens × price</th></tr>${rows.map(([key,label,n,p,w]) => `<tr><td><i style="background:${COLOR[key]}"></i>${label}</td><td>${num(n)}</td><td>× ${p}</td><td>${small(w)}</td></tr>`).join('')}
-<tr class="est-sum"><td>Together</td><td>${num(total(rows.map(r => r[2])))}</td><td></td><td>${small(all)}</td></tr></table>
-<p class="est-small">This is not your bill. The price only says how much one kind of token weighs against another.</p>
-<h3>Step 2. Turn that into a share, with a range</h3>${compare(usage,parts)}
-<p>${example[1]} is ${whole(example[2]/total(rows.map(r => r[2])))} of the tokens but ${about(example[5])} of the estimated usage. Your limit may not follow the prices exactly. So the range shows what happens if each kind of token counts for anything <b>from half to twice its price</b>. That width is my assumption, not a published fact. How models compare with each other is taken from the prices as it is.</p>
-<h3>Step 3. Check it against your real limit</h3>
-<p>Say your limit moved 20 points in one 5-hour window, and 30 in the next. The app looks at up to ${BEFORE} earlier windows to see how much priced use made one point. From that it forecasts the next window, then compares the forecast with what your limit really did. If the prices were a bad guide, the forecasts would miss.</p>
-<div data-estimate="${provider}"><p>Reading your local logs…</p></div>
+  const rows = KINDS.map(([key,label],i) => [key,label,usage[key],price[key],parts[i]]).filter(r => r[2])
+  return `<section class="est-page" id="usage"><h2>3. From tokens to usage</h2>
+<p class="lead"><b>Usage = tokens × price.</b> Your limit works like a budget. Each kind of token takes a different amount from it, and the published price says how much.</p>
+<h3>The formula</h3>
+<table class="est"><tr><th>One real AI call, ${name}</th><th>Tokens</th><th>Price, ${unit} per million</th><th>Tokens × price</th></tr>${rows.map(([key,label,n,p,w]) => `<tr><td><i style="background:${COLOR[key]}"></i>${label}</td><td>${num(n)}</td><td>× ${p}</td><td>${small(w)}</td></tr>`).join('')}
+<tr class="est-sum"><td>Usage of this call</td><td>${num(total(rows.map(r => r[2])))}</td><td></td><td><b>${small(all)}</b></td></tr></table>
+<p>Add up all calls of a conversation. Divide by the sum of everything logged that day. That is the conversation’s share of your usage.</p>
+<p class="est-small">This is not your bill. Effort has no price of its own: more effort makes more tokens, and those are counted already.</p>
+${compare(usage,parts)}
+<h3>How do you know?</h3>
+<p>If a limit is a budget of tokens × price, then every full window must hold about the same sum, whatever you did in it. So I took the 5-hour windows in my own logs that ran out${claude ? '' : ', and one that reached 91%'}:</p>
+${proof(provider)}
+<p>The windows held different conversations and very different numbers of tokens. Tokens × price came out nearly the same. Tokens alone did not.${claude
+    ? ' Between November and December the budget itself became about half as big. Two windows with nearly the same mix of tokens, both almost all Opus 5.5, show it: $35.1 on 26 November and $19.2 on 10 December. The logs do not say why. It does not change a conversation’s share, because a share does not need the size of the budget.'
+    : ' The weekly limit follows the same sum: over three weekly windows, 1% cost the same to within 4%.'}</p>
+<h3>The same check on your logs</h3><div data-estimate="${provider}"><p>Reading your local logs…</p></div>
+<h3>What this does not prove</h3>
+<ul class="est-list"><li>${maker} does not publish the formula. This is one account, checked against its real limit.</li>
+<li>Price is a good guide, not the proven formula. Some other weights, such as output at half its price, fit these windows about as well. So trust big differences between conversations, not small ones.</li>
+<li>${claude ? 'Background use has no model name in the log, so it has no price and is left out here.' : 'Twice, my limit jumped (by 6 and by 11 points) while the log held almost no use. The log does not say why.'}</li></ul>
 <details class="raw"><summary>All prices the app uses</summary><p>From ${link([url,source])}, read ${READ}. In ${unit} per million tokens.</p>
 <table class="est"><tr><th>Model</th><th>Cached context</th>${claude ? '<th>Cache write, 5 minutes</th><th>Cache write, 1 hour</th>' : ''}<th>New input</th><th>Output</th></tr>${RATES[provider].map(([label,,f,o,c]) => `<tr><td>${label}</td><td>${c}</td>${claude ? `<td>${+(1.25*f).toFixed(3)}</td><td>${2*f}</td>` : ''}<td>${f}</td><td>${o}</td></tr>`).join('')}</table>
-<p class="est-small">${claude ? 'Haiku 5.5 costs five times as much when a prompt is over 100,000 tokens. Fast mode costs twice as much. ' : ''}A model without a price here is left out of the estimate, and the page says so.</p></details></section>`
+<p class="est-small">${claude ? 'Haiku 5.5 costs five times as much when a prompt is over 100,000 tokens. Fast mode costs twice as much. ' : ''}A model without a price here is left out, and the page says so.</p></details></section>`
 }
 
-// How it works is drawn without the reader's logs, so this adds their own progress.
+// How it works is drawn without the reader's logs, so this adds their own windows.
 if (globalThis.document) for (const box of document.querySelectorAll('[data-estimate]')) fetch('/entries').then(r => r.json()).then(({ entries, claudeReadings, limitHits }) => {
-  box.innerHTML = progress(box.dataset.estimate,checkLimit(entries,box.dataset.estimate,claudeReadings,limitHits))
+  box.innerHTML = ownWindows(box.dataset.estimate,limitWindows(entries,box.dataset.estimate,claudeReadings,limitHits))
 }).catch(() => { box.innerHTML = '<p>Your logs could not be read. Reload to try again.</p>' })
