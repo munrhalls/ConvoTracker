@@ -56,7 +56,7 @@ A cumulative mismatch can indicate missing history or a truncated extract. The h
 
 Run `node tests/shared/observed.test.mjs` to exercise deletion, replacement, recovery, copied history and invalid storage in temporary directories. The tests leave your logs and call history alone.
 
-After a successful scan, ConvoTracker remembers the provider, trace ID and call ID in `data/observed-calls.json` on this computer. The file is outside Git and contains no prompts, answers or token counts. Claude message IDs are checked across copies. Codex response IDs are checked within their trace.
+After a successful scan, TokenCostLens remembers the provider, trace ID and call ID in `data/observed-calls.json` on this computer. The file is outside Git and contains no prompts, answers or token counts. Claude message IDs are checked across copies. Codex response IDs are checked within their trace.
 
 A missing ID produces a `missing-observed-call` finding until it returns, including after restarts. Open the warning on Day or Summaries to inspect the IDs on About. The warning covers all logs. Removing old logs or rejecting a malformed record can also trigger it. Totals always use the current scan.
 

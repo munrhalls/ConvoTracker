@@ -3,7 +3,7 @@ import { BAR_STYLE, bar, styles } from './how-it-works.mjs'
 // A separate document with the design's own styles, one block per window width.
 // conversation.mjs fills it from /entries.
 export async function conversationShell() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · conversation</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · conversation</title>
 <style>${await styles('conversation-detail')}${BAR_STYLE}
 body{width:auto}h1,.meta{overflow-wrap:anywhere}
 .appbar a.back{padding:5px 12px;font-size:14px;color:#1a1a1a}

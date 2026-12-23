@@ -213,7 +213,7 @@ test('an old server gives a restart hint, not an empty page',async t=>{
 
 test('How it works sits before About, opens its own page, and leads back to a screen',async t=>{
   const {click} = await mount(t,[],[],{ hash:'#about' })
-  assert.match(document.body.innerHTML,/About ConvoTracker/)
+  assert.match(document.body.innerHTML,/About TokenCostLens/)
   assert.match(click('day'),/>Summaries<\/button><button[^>]*data-action="how"[^>]*>How it works<\/button><button[^>]*>About</)
   click('how')
   assert.equal(document.opened,'/how-it-works')

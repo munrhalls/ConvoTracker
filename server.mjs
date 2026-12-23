@@ -86,7 +86,7 @@ export const server = createServer(async (req, res) => {
   }
 })
 if (import.meta.main) server.listen(port, host, () => {
-  console.log('ConvoTracker  http://' + host + ':' + server.address().port)
+  console.log('TokenCostLens  http://' + host + ':' + server.address().port)
   // Read every log now, so the first page only waits for what changed since.
   currentScan().catch(error => console.error(error.message))
 })

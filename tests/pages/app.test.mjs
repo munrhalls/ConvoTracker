@@ -38,7 +38,7 @@ test('Back returns from a turn to its day, and through every screen',async t=>{
 
 test('reload opens the same screen, and an address of a lost turn opens Day',async t=>{
   for (const [hash,text] of [[`#turn/log%20a/${at(1,15)}/1`,/Turn 1 of 1/],['#summaries/this-week',/data-value="This week" aria-pressed="true"/],
-    [`#summaries/${at(1,8)}-${at(1,20)}`,/<h2>Custom range<\/h2>/],['#about',/About ConvoTracker/],['#day/2026-12-01',/Tue 1 Dec 2026/],
+    [`#summaries/${at(1,8)}-${at(1,20)}`,/<h2>Custom range<\/h2>/],['#about',/About TokenCostLens/],['#day/2026-12-01',/Tue 1 Dec 2026/],
     ['#turn/gone/1/1',/<h2 class="ch">Conversations/],['#nonsense',/<h2 class="ch">Conversations/]]) {
     await t.test(hash,async t=>assert.match((await show(t,conversations(),{},{ hash })).page(),text))
   }

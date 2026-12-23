@@ -164,7 +164,7 @@ aside{margin:20px auto}.brace{max-width:100%;height:auto}}
 
 export async function howItWorksClaude() {
   const f = facts()
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConvoTracker · how it works · Claude Code</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works · Claude Code</title>
 <style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><script type="module" src="/how-wedges.mjs"></script></head><body>
 ${bar('How it works','How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude</span><a href="/#evidence/claude">How do you know?</a></nav>
 <h1>Claude Code Conversation tokens cost anatomy</h1><main><div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: what the app reads. Long records are shortened.</p></div>

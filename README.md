@@ -1,10 +1,10 @@
-# ConvoTracker
+# TokenCostLens
 
-ConvoTracker reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
+TokenCostLens reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
 
 ## Run locally
 
-From this directory with Node 22.23 or later, run `node server.mjs` and open [ConvoTracker](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
+From this directory with Node 22.23 or later, run `node server.mjs` and open [TokenCostLens](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
 
 **If Summaries does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
 
@@ -16,7 +16,7 @@ A card with a failed check shows a red strip with the reason. Choose **Check the
 
 Open **How it works**, before About, to see one real trace and where each token count comes from. Its tabs switch between Codex and Claude. It is laid out for windows 960px and wider.
 
-On a Day card, choose **Open conversation anatomy** to open that conversation's own page: its turns, the AI calls in a turn, the token parts of a call, and how accumulated context grows. It covers the whole conversation, even when a card shows only the part after midnight. If the link gives an empty page, restart the server once.
+On a Day card, choose **Open conversation cost anatomy** to open that conversation's own page: its turns, the AI calls in a turn, the token parts of a call, and how accumulated context grows. It covers the whole conversation, even when a card shows only the part after midnight. If the link gives an empty page, restart the server once.
 
 A Claude card can show **background tokens**. Claude Code also calls the AI on its own, for example for recaps and prompt suggestions, and logs only their sum for the whole session. That sum is Claude Code's own count (`cost-state` in the log) minus the calls listed in the log. It has no times, so no total, turn, day or summary includes it. It is known once the session has closed. A session that continues another one starts from that session's count, so the app subtracts it first.
 
@@ -26,7 +26,7 @@ Run `node --test` for all checks. The logs are the source of truth: [the tests](
 
 ## Browsers
 
-ConvoTracker is made for desktop windows 960px and wider. It works in current Chrome, Edge, Firefox and Safari, and in versions back to Chrome and Edge 106 and Firefox 104 (2022). Windows high contrast mode keeps the bars and their colors.
+TokenCostLens is made for desktop windows 960px and wider. It works in current Chrome, Edge, Firefox and Safari, and in versions back to Chrome and Edge 106 and Firefox 104 (2022). Windows high contrast mode keeps the bars and their colors.
 
 CI opens every screen in Chromium, Firefox and WebKit, the engine of Safari, and in those two 2022 versions. Edge uses the same engine as Chrome. Safari itself on a Mac, and Safari versions before the current one, are not tested. [How to run these checks](tests/README.md#browsers).
 
@@ -38,7 +38,7 @@ Day shows these steps with your own file path and a copy button. If you already 
 "statusLine": {"type":"command","command":"node /home/jan/work/projects/ConvoTracker/claude-quota.mjs"}
 ```
 
-Start a Claude Code session, get a response and reload ConvoTracker. The [Claude Code status line](https://code.claude.com/docs/en/statusline) can supply either or both quota windows. The script runs silently and saves only the session ID, timestamp, percentages and reset times in `data/claude-quota.jsonl`. It works while the app is closed.
+Start a Claude Code session, get a response and reload TokenCostLens. The [Claude Code status line](https://code.claude.com/docs/en/statusline) can supply either or both quota windows. The script runs silently and saves only the session ID, timestamp, percentages and reset times in `data/claude-quota.jsonl`. It works while the app is closed.
 
 Usage limits shows the latest unexpired reading for each window. Entries and turns need two comparable readings from the same session. A one-second allowance after a turn accommodates delayed updates. Older activity has no Claude bars.
 

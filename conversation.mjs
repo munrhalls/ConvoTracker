@@ -183,7 +183,7 @@ async function show() {
     const result = snapshot.accuracy?.find(r=>r.provider===entry.provider && r.id===entry.id)
     const failed = failedChecks(result,snapshot.entries.indexOf(entry)).length>0
     let state = start(entry)
-    document.title = 'ConvoTracker · ' + name(entry)
+    document.title = 'TokenCostLens · ' + name(entry)
     for (const link of document.querySelectorAll('[data-day]')) link.href = '/#day/'+dayText(entry.start)
     main.innerHTML = conversation(entry,state,failed)
     wedges()

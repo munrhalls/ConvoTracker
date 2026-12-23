@@ -178,7 +178,7 @@ function render(view, content) {
     if (link.sheet) link.sheet.media.mediaText = media
     else link.media = media
   }
-  document.title = 'ConvoTracker · ' + view
+  document.title = 'TokenCostLens · ' + view
   document.body.innerHTML = content + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>'
   if (fitNotes) document.querySelectorAll(NOTE).forEach(fit)
   if (focus) document.querySelector(focus)?.focus({preventScroll:true})
@@ -247,7 +247,7 @@ function card(view, max) {
     ${failed.length ? `<div class="warn"><span><b>⚠ Check failed. These numbers may be wrong.</b> ${distinct(failed.map(i=>reason(i.rule))).replaceAll('., ','. ')}</span><button type="button" ${action('inspect',trace)}>See the check</button></div>` : ''}
     <div class="body"><div class="tok"><div class="sec">Token usage</div><div class="tot"><b title="${num(usage.total)}">${short(usage.total)}</b> tokens logged${n>1 ? ` · peak turn <b title="${num(peak)}">${short(peak)}</b>` : ''}</div>${split(usage,e.provider,Math.sqrt(usage.total*max))}${backgroundLine(e)}</div>
       ${q ? `<div class="q">${q}</div>` : ''}</div>
-    <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}">Open conversation anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
+    <div class="cta-row"><a class="go" href="/conversations/${encodeURIComponent(e.id)}/${e.start}">Open conversation cost anatomy →</a><button type="button" class="cta" ${action('expand',id)} aria-expanded="${open===id}">${open===id?'▾ Hide':'▸ Show'} ${n} conversation turn${n>1?'s':''}</button>
       ${trace<0 ? '' : `<button type="button" class="test-link" ${action('inspect',trace)}>Check these numbers</button>`}</div>
     ${open===id ? turnList(e,turns) : ''}<div class="done">${noteField(e)}</div></div></div>`
 }
@@ -678,7 +678,7 @@ function showAbout() {
   const untracked = coverage?.untracked ? ` ${num(coverage.untracked)} calls have no stable ID, so this page cannot notice if they disappear.` : ''
   // Records with no accepted turn have no Day card, so this is the only way to them.
   const unread = accuracy.map((r,i)=>[r,i]).filter(([r])=>!r.turns.length)
-  render('about', `<div class="top"><div class="date">About ConvoTracker</div>${tabs('About')}</div>
+  render('about', `<div class="top"><div class="date">About TokenCostLens</div>${tabs('About')}</div>
     <main class="about-page">
     <section class="privacy">${localDrawing}<h2>TokenCostLens never sends your data off your computer. You can turn your internet off and it works the same.</h2></section>
     ${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
