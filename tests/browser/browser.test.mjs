@@ -2,28 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { once } from 'node:events'
-import { verify } from '../../accuracy.mjs'
 import { server } from '../../server.mjs'
-import { entriesFor } from '../../usage.mjs'
+import { at, conversation, day, own, range, screens, snapshot } from './made-logs.mjs'
 
 // Opens every screen in real browser engines. BROWSERS names them, for example
 // BROWSERS="chromium firefox webkit". Without it these tests are skipped.
+// BROWSER_PATH opens an installed browser instead, such as Opera: BROWSERS=chromium BROWSER_PATH=/usr/bin/opera
 // The logs are made up, and nothing is written to disk.
 const engines = process.env.BROWSERS?.split(/[ ,]+/).filter(Boolean) ?? []
 const playwright = engines.length ? await import('playwright') : undefined
-
-const at = (day,hour,minute = 0) => +new Date(2026,11,day,hour,minute)
-const made = (id,provider,day,count) => entriesFor({ id, provider, project:'shop', title:id+' with a title too long to fit in one row of the page'.repeat(2) },
-  Array.from({ length:count },(_,i) => ({ start:at(day,9,i*3), end:at(day,9,i*3+1), prompt:'A long prompt line.\n'.repeat(20), result:'A result line.\n'.repeat(60), model:'model', effort:'high', readings:[],
-    calls:Array.from({ length:3 },(_,j) => ({ time:at(day,9,i*3)+j*9000, thinking:true, tools:j<2 ? [{ name:'Bash', argument:'ls /a/long/path/'.repeat(9) }] : [],
-      usage:{ carried:9000*(i+1), write:500, fresh:400, output:100, reasoning:20, total:9000*(i+1)+1000 } })) })))
-const entries = [...made('beta','Codex',16,22),...made('alpha','Claude Code',15,4)]
-const snapshot = JSON.stringify({ entries, readFindings:[], coverage:{}, claudeReadings:[], accuracy:verify(entries,[]), notes:{}, claudeSetup:{ state:'off', script:'/x/claude-quota.mjs' } })
-
-const own = '127.0.0.1:4317', day = '/#day/2026-12-16'
-const range = `/#summaries/${at(1,8)}-${at(17,8)}`
-const conversation = `/conversations/beta/${at(16,9)}`
-const screens = [day,`/#turn/beta/${at(16,9)}/3`,range,'/#summaries','/#about','/#evidence','/#evidence/claude','/how-it-works','/how-it-works/claude',conversation]
 
 for (const name of engines) test(name,async t => {
   server.listen(0,'127.0.0.1')
@@ -32,7 +19,7 @@ for (const name of engines) test(name,async t => {
   t.after(async () => { await browser?.close(); server.close() })
   const { port } = server.address()
   // Scrollbars take room on Windows and Linux, so headless Chromium must show them.
-  browser = await playwright[name].launch(name==='chromium' ? { ignoreDefaultArgs:['--hide-scrollbars'] } : {})
+  browser = await playwright[name].launch({ executablePath:process.env.BROWSER_PATH, ...name==='chromium' && { ignoreDefaultArgs:['--hide-scrollbars'] } })
   t.diagnostic(name+' '+browser.version())
 
   // The page asks for the app's fixed address. The real server answers on a free port.
