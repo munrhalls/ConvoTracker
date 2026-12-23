@@ -14,8 +14,8 @@ export function percent(part,whole) {
   return value.toFixed(1)+'%'
 }
 
-const kinds = [['carried','#c9ced6','Cached context'],['write','#8d6bc8','Cache write'],['fresh','#2f6db5','New input'],['output','#e0891e','Output']]
-const callParts = [['carried','#c9ced6','Cached context',90],['write','#8d6bc8;color:#fff','Cache write',110],['fresh','#2f6db5;color:#fff','New input',90],['output','#e0891e','Output',150]]
+const kinds = [['carried','#d0d0d0','Cached context'],['write','#4d4d4d','Cache write'],['fresh','#8c8c8c','New input'],['output','#000','Output']]
+const callParts = [['carried','#d0d0d0','Cached context',90],['write','#4d4d4d;color:#fff','Cache write',110],['fresh','#8c8c8c','New input',90],['output','#000;color:#fff','Output',150]]
 export const biggest = (items,[from,to]=[0,items.length-1]) => {
   let best = from
   for (let i=from; i<=to; i++) if (items[i].usage.total>items[best].usage.total) best = i
@@ -70,14 +70,14 @@ const wedge = (from,fill,line) => `<svg class="wedge" data-from="${from}" data-f
 function anatomy(entry,state) {
   const { turns, usage } = entry, turn = turns[state.turn], call = turn.calls[state.call]
   const grouped = boxes(turns,state.turn,state.turns).some(b=>b.from!==b.to) || (call && boxes(turn.calls,state.call,state.calls).some(b=>b.from!==b.to))
-  const third = !call ? '' : wedge('.pick','#f6ddd2','#c4572b') +
-    level('#c4572b','AI call '+(state.call+1),`${num(call.usage.total)} tokens · ${percent(call.usage.total,usage.total)} of conversation`,
+  const third = !call ? '' : wedge('.pick','#e0e0e0','#757575') +
+    level('#757575','AI call '+(state.call+1),`${num(call.usage.total)} tokens · ${percent(call.usage.total,usage.total)} of conversation`,
       callParts.map(([key,color,name,min])=>`<div class="seg" style="flex:${Math.max(call.usage[key],1)} 1 0;min-width:${min}px!important;background:${color}"><b>${name}</b><span>${num(call.usage[key])} · ${percent(call.usage[key],call.usage.total)}</span></div>`).join(''))
-  return level('#1a1a1a','Conversation',num(usage.total)+' tokens',bar(turns,state.turn,state.turns,usage.total,'Turn')) +
-    wedge('.sel','#d9ebe4','#1f7a5c') +
-    level('#1f7a5c','Turn '+(state.turn+1),`${num(turn.usage.total)} tokens · ${count(turn.calls.length,'AI call')}`,
+  return level('#000','Conversation',num(usage.total)+' tokens',bar(turns,state.turn,state.turns,usage.total,'Turn')) +
+    wedge('.sel','#ececec','#4d4d4d') +
+    level('#4d4d4d','Turn '+(state.turn+1),`${num(turn.usage.total)} tokens · ${count(turn.calls.length,'AI call')}`,
       call ? bar(turn.calls,state.call,state.calls,turn.usage.total,'Call') : '<div class="seg" style="flex:1">The log has no AI calls for this turn.</div>') + third +
-    `<p class="intro wide">Opens on the biggest turn and its biggest AI call. Click any box to open that one instead.${grouped ? ' Click a grey box to see inside it.' : ''} Box widths follow tokens, with a minimum.${
+    `<p class="intro wide">Opens on the biggest turn and its biggest AI call. Click any box to open that one instead.${grouped ? ' Click a box with a range, such as 1–5, to see inside it.' : ''} Box widths follow tokens, with a minimum.${
       state.turns || state.calls ? ' <button type="button" class="all" data-open="start">Back to the first view</button>' : ''}</p>`
 }
 

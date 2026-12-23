@@ -1,16 +1,96 @@
-@font-face { font-family:'Jost Light';src:url(/jost-light.woff2) format('woff2');font-display:swap }
+/* The look every page shares, loaded last: the black bar, then the same type, lines,
+   pills and greys for what is under it. The rules are in design/topbar/README.md. */
+@font-face { font-family:Jost;src:url(/jost.woff2) format('woff2');font-weight:300 500;font-display:swap;size-adjust:108% }
 html { scroll-padding-top:88px }
-html body { padding-top:88px }
-.appbar { position:fixed;top:0;left:0;right:0;z-index:10;box-sizing:border-box;border:0;height:88px;display:flex;align-items:center;gap:14px;padding:0 24px;background:#000;color:#fff;font:14px/1.35 'Jost Light',system-ui,sans-serif;text-align:left }
+html body { padding-top:88px;font-synthesis:none;font-variant-numeric:tabular-nums }
+.appbar { position:fixed;top:0;left:0;right:0;z-index:10;box-sizing:border-box;border:0;height:88px;display:flex;align-items:center;gap:14px;padding:0 24px;background:#000;color:#fff;font:300 13px/1.35 Jost,system-ui,sans-serif;text-align:left }
 .appbar * { box-sizing:border-box;margin:0 }
 .appbar img { flex:none }
 .appbar .brand { min-width:0;white-space:nowrap }
-.appbar .brand b { display:block;font-size:27px;line-height:1.15;font-weight:400;letter-spacing:.085em }
-.appbar .brand span { display:block;margin-top:3px;font-size:12.5px;letter-spacing:.045em;color:#aeb2ba }
-.appbar nav { margin-left:auto;display:flex;flex:none;padding:3px;border:1px solid #2c2e34;border-radius:99px }
-.appbar nav :is(a,button) { padding:5px 15px;border:0;border-radius:99px;background:none;color:#c9ccd3;font:inherit;text-decoration:none;cursor:pointer }
+.appbar .brand b { display:block;font-size:25px;line-height:1.15;font-weight:300;letter-spacing:.085em }
+.appbar .brand span { display:block;margin-top:3px;font-size:11.6px;letter-spacing:.045em;color:#b4b4b4 }
+.appbar nav { margin-left:auto;display:flex;flex:none;padding:3px;border:1px solid #333;border-radius:99px }
+.appbar nav :is(a,button) { padding:5px 15px;border:0;border-radius:99px;background:none;color:#d0d0d0;font:inherit;text-decoration:none;cursor:pointer }
 .appbar nav :is([aria-current],.on) { background:#fff;color:#000 }
-.appbar a.back { margin-left:auto;padding:5px 12px;border:1px solid #2c2e34;border-radius:99px;color:#fff;text-decoration:none;white-space:nowrap }
+.appbar a.back { margin-left:auto;padding:5px 12px;border:1px solid #333;border-radius:99px;color:#fff;font-weight:300;text-decoration:none;white-space:nowrap }
 .appbar a.back + nav { margin-left:0 }
-.appbar :is(a,button):focus-visible { outline:3px solid #8db7ea;outline-offset:1px;border-radius:99px }
+.appbar :is(a,button):focus-visible { outline:3px solid #8c8c8c;outline-offset:1px;border-radius:99px }
+
+/* Type: large text is light, like the name in the bar. Small capitals are spaced. */
+:is(h1,h2,.q),:is(.about-page,#inspection) :is(h2,h2.part),.rk-h h2,.ch,.top .date,.pager .t,.ev :is(h1,h2,.big),#background h2,.tl h4 { font-weight:300;letter-spacing:.02em }
+:is(.chunk,.calc,aside) h3,:is(.trans,.land,.three) h4,.sh h5,.lvl .name,.res,.sec>.side,.src { font-weight:400;letter-spacing:.02em }
+:is(.nums,.st,.sm-st) b,:is(.nums,.main .side .nums) div b,.sm-page :is(.sm-big,.sm-st) b,.about-page .big b,.big,.three strong,:is(.res,.total) b,.pl.main b,.cum .big,#background .bgn>b:first-child { font-weight:300 }
+.main .side .nums div b,.st b,.sm-page .sm-st b { font-size:21px }
+.sm-page .sm-big b { font-size:42px }
+.ch,.rk-h h2,.about-page h2.part { font-size:23px }
+.about-page h2,#inspection h2 { font-size:19px }
+.top .date,.pager .t { font-size:21px }
+:is(.pan,.about-page) h3,.card .sec,.tr.th,.rk-th,.tag,.sm-page :is(.sm-sh h2,.sm-cap,.sm-rng label) { font-weight:400;letter-spacing:.1em }
+.sm-page .sm-cap { letter-spacing:.05em }
+:is(h1,h2,h3,h4) { text-wrap:balance }
+
+/* Lines are thin. */
+:is(.chunk,.trans,.land,aside,.sec>.side,.tl,.turn>.tr,.cum,.weigh,.later),.three>div,#background,.bgs>div,.key,.ev :is(.box,.map li),.about-page .privacy { border-width:1px }
+:is(.chunk,.trans,.land,aside,.sec>.side,.tl,.turn>.tr,.cum,.weigh),.three>div,#background,.ev .box { border-radius:12px }
+:is(.pk>div,.it code,.term,.seg,.src),.ev .bar i { border-width:1px }
+.seg { margin-left:-1px }
+:is(.chunk,.trans,.col)::before { border-width:1px!important;border-radius:99px!important;font-weight:400!important;font-size:13px!important;letter-spacing:.1em!important }
+:is(.seg.sel,.seg.pick) { border-width:2px }
+.rule { height:1px }
+.ev .big { border-top-width:1px }
+.brace path { stroke-width:3 }
+.equation { border-left-width:1px }
+.card,.pan,.sm-page .sm-sc,.rank-table,.about-page .ac { border-radius:12px }
+.card { border-left:1px solid var(--line) }
+textarea[data-note] { line-height:20px }
+.card.bad { border:1px solid #c8564f }
+.card .meta>b:first-child::before { content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:7px }
+.setup { border:1px solid #000;border-radius:12px }
+
+/* Dotted, like the beam in the logo: what is guessed, missing, or only an outline. */
+.gap .ln { border-left-style:dotted }
+.pan .dn,.later,.ev :is(.slip,.bad,.map .on) { border-style:dotted }
+.pan .dn,.later,.ev :is(.slip,.bad) { border-color:#8c8c8c!important }
+
+/* Pills, like the menu in the bar. */
+.cta,.cta-row :is(.go,.cta),.cta-row .cta[aria-expanded=true],button.back,.setup button,.warn button,.coverage-warning,.sm-page .sm-act button,.ev .own button { border-radius:99px }
+.lvl .name { border-radius:12px }
+@media (min-width:1240.02px) { .turns .tr { column-gap:12px } }
+.k.t { box-shadow:inset 0 0 0 1px #d0d0d0 }
+.cta-row .go { background:#000;font-size:14px;font-weight:400;padding:10px 18px }
+.cta-row .go:hover,.cta:hover { background:#333 }
+.cta-row .cta,.cta-row .cta[aria-expanded=true] { border:1px solid #000;font-weight:400;padding:9px 16px }
+.cta,.setup button,.sm-page .sm-act .sm-go,.ev .own button { font-weight:400 }
+.nav,button.nav,.cm button { border-radius:50% }
+.cg :is(button,.off) { border-radius:99px }
+.rk-seg { padding:3px;border-radius:99px }
+.sm-page .rk-seg button { border-radius:99px }
+#tabs { border:0;gap:6px;align-items:center }
+#tabs span,#tabs span.on { margin:0;padding:8px 24px;font-size:16px;font-weight:300;border:1px solid #d0d0d0;border-radius:99px;color:#000 }
+#tabs span.on { border-color:#000;color:#fff }
+#tabs span a::after { border-radius:99px }
+:is(.tabs,.top,.sm-page,.about-page,.ev,#tabs) :is(a,button):focus-visible { outline-color:#000 }
+
+/* Data is in the four greys of the ring in the logo, with a thin gap between parts. */
+.bar,.qb,.cs .bb,.sm-page .sm-r .sm-b { background:#f1f1f1 }
+.ev .bar { background:none }
+.ev i.ok { background:#8c8c8c }
+.ev i.late { background:#000 }
+:is(.bar,.mb,.m,.rk-b)>i+i { box-shadow:-1px 0 #fff }
+:is(.chart,.ev) .bar>i+i { box-shadow:none }
+
+/* The one color in the app marks a failed check. */
+.grade { border-radius:99px;font-weight:400;padding:0 9px }
+.grade.Verified { background:#000;color:#fff }
+.grade.Partial { background:#e4e4e4 }
+
+/* Steps on the evidence pages: a thin number instead of a filled block. */
+.ev .no,.ev .adv .no { background:none;color:#000;border:1px solid #000;border-radius:12px;font-weight:300;font-size:52px }
+.ev .last .no,.ev .adv.last .no { background:none;border-style:dotted }
+.ev .so { font-weight:400 }
+
+.about-page .privacy { max-width:820px;background:#000;border:0;color:#fff }
+.about-page .privacy h2 { color:#fff;font-size:26px }
+.about-page .privacy svg { background:#000 }
+
 @media (forced-colors:active) { .appbar nav :is([aria-current],.on) { forced-color-adjust:none;background:Highlight;color:HighlightText } }

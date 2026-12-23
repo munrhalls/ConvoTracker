@@ -22,7 +22,7 @@ routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
 routes.set('/topbar.css', ['text/css', 'topbar.css'])
 routes.set('/icon.svg', ['image/svg+xml', 'design/topbar/icon.svg'])
 routes.set('/logo.svg', ['image/svg+xml', 'design/topbar/logo.svg'])
-routes.set('/jost-light.woff2', ['font/woff2', 'design/topbar/jost-light.woff2'])
+routes.set('/jost.woff2', ['font/woff2', 'design/topbar/jost.woff2'])
 for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 // Concurrent reloads must compare the same scan, never a stale result.
