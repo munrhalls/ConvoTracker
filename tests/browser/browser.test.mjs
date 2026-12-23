@@ -28,10 +28,11 @@ const screens = [day,`/#turn/beta/${at(16,9)}/3`,range,'/#summaries','/#about','
 for (const name of engines) test(name,async t => {
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
+  let browser
+  t.after(async () => { await browser?.close(); server.close() })
   const { port } = server.address()
   // Scrollbars take room on Windows and Linux, so headless Chromium must show them.
-  const browser = await playwright[name].launch(name==='chromium' ? { ignoreDefaultArgs:['--hide-scrollbars'] } : {})
-  t.after(async () => { await browser.close(); server.close() })
+  browser = await playwright[name].launch(name==='chromium' ? { ignoreDefaultArgs:['--hide-scrollbars'] } : {})
   t.diagnostic(name+' '+browser.version())
 
   // The page asks for the app's fixed address. The real server answers on a free port.

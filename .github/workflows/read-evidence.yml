@@ -21,7 +21,7 @@ jobs:
           - { browser: firefox, playwright: 1.66.1, deps: --with-deps }
           - { browser: webkit, playwright: 1.66.1, deps: --with-deps }
           - { browser: chromium, playwright: 1.26.1 }
-          - { browser: firefox, playwright: 1.26.1 }
+          - { browser: firefox, playwright: 1.26.1, library: libdbus-glib-1-2 }
     name: ${{ matrix.browser }} (Playwright ${{ matrix.playwright }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -32,6 +32,8 @@ jobs:
           node-version: '22.x'
       - run: npm install --no-save --prefix . playwright@${{ matrix.playwright }}
       - run: npx playwright install ${{ matrix.deps }} ${{ matrix.browser }}
+      - if: matrix.library
+        run: sudo apt-get update -q && sudo apt-get install -yq ${{ matrix.library }}
       - run: node --test tests/browser/browser.test.mjs
         env:
           BROWSERS: ${{ matrix.browser }}
