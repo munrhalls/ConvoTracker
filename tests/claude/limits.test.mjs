@@ -13,7 +13,7 @@ test('the status line saves only the limits, and only valid ones are read back',
   // A copy writes its data beside itself, never in the real data folder.
   const folder = mkdtempSync(join(tmpdir(),'limits-')), script = join(folder,'claude-quota.mjs')
   t.after(()=>rmSync(folder,{ recursive:true }))
-  copyFileSync(new URL('../../claude-quota.mjs',import.meta.url),script)
+  for (const name of ['claude-quota.mjs','local-files.mjs']) copyFileSync(new URL('../../'+name,import.meta.url),join(folder,name))
   const send = input => execFileSync(process.execPath,[script],{ input:typeof input==='string' ? input : JSON.stringify(input) })
   const { readClaudeQuota } = await import(pathToFileURL(script))
   assert.deepEqual(await readClaudeQuota(),[])

@@ -1,6 +1,6 @@
-import { readdir, readFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
-import { homedir } from 'node:os'
+import { readFile } from 'node:fs/promises'
+import { basename, join, win32 } from 'node:path'
+import { codexHome, logFiles, readLog } from './local-files.mjs'
 import { codexFields, checkUsage, validId, validCount } from './read-evidence.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor } from './usage.mjs'
@@ -132,7 +132,7 @@ export function parseCodex(source, findings = [], file) {
     if (type === 'session_meta') {
       if (!validId(p.id)) report('missing-trace-id')
       trace.id = p.id
-      trace.project = basename(p.cwd || '')
+      trace.project = win32.basename(p.cwd || '')
       continue
     }
     if (type === 'event_msg' && p.type === 'task_started') {
@@ -222,13 +222,14 @@ export function parseCodex(source, findings = [], file) {
 }
 
 export async function readCodex(findings = []) {
-  const root = join(homedir(), '.codex', 'sessions')
+  const root = join(codexHome(), 'sessions')
   const entries = []
-  for (const path of await readdir(root, { recursive: true })) {
+  for (const path of await logFiles(root)) {
     if (!/^rollout-.*\.jsonl$/.test(basename(path))) continue
     try {
       const file = join(root, path)
-      const log = await parsed(file, async found => parseCodex(await readFile(file, 'utf8'), found, basename(path)))
+      const log = await readLog(() => parsed(file, async found => parseCodex(await readFile(file, 'utf8'), found, basename(path))), 'Codex', basename(path, '.jsonl'), findings)
+      if (!log) continue
       entries.push(...log.value)
       findings.push(...log.findings)
     } catch (error) {

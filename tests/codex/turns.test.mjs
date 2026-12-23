@@ -73,10 +73,10 @@ test('limit readings keep Codex windows and leave other limits out',() => {
 })
 
 test('logs in dated folders are read, other files are not',async t => {
-  const home = mkdtempSync(join(tmpdir(),'codex-')), before = process.env.HOME, day = join(home,'.codex/sessions/2026/01/01')
-  t.after(() => { process.env.HOME = before; rmSync(home,{ recursive:true }) })
+  const home = mkdtempSync(join(tmpdir(),'codex-')), day = join(home,'sessions/2026/01/01')
+  t.after(() => { delete process.env.CODEX_HOME; rmSync(home,{ recursive:true }) })
   mkdirSync(day,{ recursive:true })
-  process.env.HOME = home
+  process.env.CODEX_HOME = home
   const text = log(start(0,'a'),asks(1,'hi'),call(2,10,0,5,0))
   writeFileSync(join(day,'rollout-1.jsonl'),text)
   writeFileSync(join(day,'other.jsonl'),text)

@@ -4,7 +4,7 @@ import { readCodex } from '../../codex.mjs'
 import { codexCalls } from '../raw.mjs'
 import { compareWithLogs, folder } from './compare.mjs'
 
-const root = folder('.codex/sessions')
+const root = folder(process.env.CODEX_HOME,'.codex','sessions')
 test('every Codex call on this computer equals its log lines and Codex’s own turn counters',{ skip:root.missing },async t => {
   const entries = await compareWithLogs(t,root.path,/rollout-[^/]*\.jsonl$/,readCodex,codexCalls,call => call.evidence.responseId)
   for (const { turns } of entries) for (const turn of turns) {

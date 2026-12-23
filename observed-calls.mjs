@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { replaceFile } from './local-files.mjs'
 
 const directory = new URL('./data/', import.meta.url)
 
@@ -54,7 +55,7 @@ export function checkObservedCalls(entries, findings, dir = directory) {
     const temp = new URL('observed-calls.json.tmp', dir)
     const records = [...(previous ?? []), ...current.values()]
     writeFileSync(temp, JSON.stringify(records), { mode:0o600, flush:true })
-    renameSync(temp, file)
+    replaceFile(temp, file)
   }
   return { firstScan: previous === null, missing, untracked }
 }

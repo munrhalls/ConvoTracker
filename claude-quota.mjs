@@ -1,10 +1,15 @@
 import { appendFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { claudeHome, windows } from './local-files.mjs'
 
 const directory = new URL('./data/', import.meta.url)
 const log = new URL('claude-quota.jsonl', directory)
+
+// Windows PowerShell and some Windows editors put a byte order mark first.
+const parse = text => JSON.parse(text.replace(/^\uFEFF/,''))
 
 // Whitelist fields on both write and read. Other status-line data stays private.
 function reading(input) {
@@ -23,7 +28,7 @@ function reading(input) {
 if (import.meta.main) {
   const raw = readFileSync(0, 'utf8')
   let input
-  try { input = JSON.parse(raw) } catch { process.exit(0) }
+  try { input = parse(raw) } catch { process.exit(0) }
   const sample = reading(input)
   if (sample) {
     sample.time = Date.now()
@@ -57,18 +62,26 @@ export async function readClaudeQuota() {
   return readings.sort((a,b) => a.time-b.time)
 }
 
+// The logger's path as one word of a command. On Windows, Claude Code runs the command in
+// Git Bash or PowerShell. Both take forward slashes and double quotes.
+export function scriptWord(path, win = windows) {
+  if (win) path = path.replaceAll('\\','/')
+  if (!(win ? /[^\w./:-]/ : /[^\w./-]/).test(path)) return path
+  return win ? '"'+path+'"' : "'"+path.replaceAll("'","'\\''")+"'"
+}
+
 // Is this logger already connected? Only the answer leaves this function, never
 // the user's settings or script. off: no status line. other: one without the logger.
-export async function claudeSetup(settings = homedir()+'/.claude/settings.json') {
-  const path = fileURLToPath(import.meta.url)
-  const script = /[^\w./-]/.test(path) ? "'"+path.replaceAll("'","'\\''")+"'" : path
+export async function claudeSetup(settings = join(claudeHome(),'settings.json')) {
+  const script = scriptWord(fileURLToPath(import.meta.url))
   let command
-  try { command = JSON.parse(await readFile(settings,'utf8')).statusLine?.command } catch {}
+  try { command = parse(await readFile(settings,'utf8')).statusLine?.command } catch {}
   if (typeof command !== 'string' || !command.trim()) return { state:'off', script }
   if (command.includes('claude-quota.mjs')) return { state:'on', script }
-  for (const word of command.split(/\s+/)) {
-    const file = word.replace(/^["']|["']$/g,'').replace(/^(~|\$HOME)(?=\/)/,homedir())
-    if (!file.startsWith('/')) continue
+  for (const word of command.match(/"[^"]*"|'[^']*'|\S+/g)) {
+    const file = word.replace(/^["']|["']$/g,'').replace(/^(~|\$HOME|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/])/i,() => homedir())
+      .replace(/^\/([a-z])(?=\/)/i,windows ? '$1:' : '$&') // Git Bash writes C:/ as /c/.
+    if (!isAbsolute(file)) continue
     try { if ((await stat(file)).size < 1e6 && (await readFile(file,'utf8')).includes('claude-quota.mjs')) return { state:'on', script } } catch {}
   }
   return { state:'other', script }

@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { replaceFile } from './local-files.mjs'
 
 const directory = new URL('./data/', import.meta.url)
 const file = new URL('notes.json', directory)
@@ -30,6 +31,6 @@ export function saveNote(key, text) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const temp = new URL('notes.json.tmp', directory)
   writeFileSync(temp, JSON.stringify(notes, null, 2) + '\n', { mode: 0o600, flush: true })
-  renameSync(temp, file)
+  replaceFile(temp, file)
   return true
 }

@@ -9,7 +9,7 @@ test('entry and day notes survive restarts and clear independently', t => {
   const text = 'Done ✓\n<reviewed>'
   const cwd = mkdtempSync(join(tmpdir(), 'convotracker-'))
   t.after(() => rmSync(cwd, { recursive:true, force:true }))
-  copyFileSync(new URL('../../notes.mjs', import.meta.url), join(cwd,'notes.mjs'))
+  for (const name of ['notes.mjs','local-files.mjs']) copyFileSync(new URL('../../'+name, import.meta.url), join(cwd,name))
 
   function restart(expected, edits = []) {
     const script = `
