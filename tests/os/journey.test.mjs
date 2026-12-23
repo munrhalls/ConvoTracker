@@ -12,7 +12,10 @@ import { mount } from '../pages/stub.mjs'
 
 // The real app as a real process, as a person on this system runs it: from a folder with a
 // difficult name, with a home folder of its own. CI runs this on Windows, macOS and Linux.
-const request = globalThis.fetch // The stand-in page replaces fetch.
+// The stand-in page replaces fetch. Each request has its own connection: the server closes
+// an idle one while a slow shell blocks this test.
+const { fetch } = globalThis
+const request = (url,options) => fetch(url,{ ...options, headers:{ ...options?.headers, Connection:'close' } })
 const win = process.platform === 'win32'
 const source = fileURLToPath(new URL('../../',import.meta.url))
 const fixture = name => readFileSync(new URL('../fixtures/'+name,import.meta.url),'utf8')
