@@ -104,6 +104,18 @@ test('every field link has exactly one target, inside its own layout',()=>{
   }
 })
 
+test('How it works shows the answer first and folds the raw log',async()=>{
+  const { howItWorksClaude } = await import('../../claude-pages.mjs')
+  const claude = (await howItWorksClaude()).match(/<main>([\s\S]*?)<\/main>/)[1]
+  for (const body of [...mains.map(m=>m[2]),claude]) {
+    const heads = [...body.matchAll(/<h2>(.*?)<\/h2>/g)].map(m=>m[1])
+    assert.deepEqual(heads,['1. Conversation anatomy','2. Growth trends of cost','The real conversation data file, called “trace”'])
+    const [open,folded] = body.split('<details class="raw">')
+    assert.ok(!/id="(n-)?f-/.test(open) && /id="(n-)?f-/.test(folded))
+    assert.equal(body.split('<div').length,body.split('</div>').length)
+  }
+})
+
 test('both layouts of How it works show the totals of the recorded calls',()=>{
   const sum = (list,i) => list.reduce((n,c)=>n+c.usage[i],0), { calls } = example
   const numbers = [sum(calls,5),sum(calls,1),calls.filter(c=>c.turn===4).at(-1).usage[5],

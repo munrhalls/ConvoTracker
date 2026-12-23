@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 // Runs app.mjs with its real event handlers on a stand-in page: no browser, network or private
 // logs. Back does what the browser does: pop the address, then tell the app.
-export async function mount(t,snapshot,{ hash = '', evidence = '<main class="ev"></main>' } = {}) {
+export async function mount(t,snapshot,{ hash = '', evidence = '<main class="ev"></main>', scrolled = [] } = {}) {
   snapshot = { notes:{}, claudeReadings:[], ...snapshot }
   const before = structuredClone(snapshot)
   const listeners = {}, body = {}, stack = ['/'+hash]
@@ -12,7 +12,7 @@ export async function mount(t,snapshot,{ hash = '', evidence = '<main class="ev"
   globalThis.document = {
     body, addEventListener:listen, querySelectorAll:()=>[],
     querySelector:s=>s==='dialog[open]' ? null : target,
-    getElementById:id=>id==='inspection' ? dialog : {},
+    getElementById:id=>id==='inspection' ? dialog : { scrollIntoView(){ scrolled.push(id) } },
     defaultView:{ setTimeout(){}, clearTimeout(){}, addEventListener:listen,
       location:{ get hash(){ return stack.at(-1).slice(1) }, assign(url){ document.opened = url } },
       history:{ pushState(a,b,url){ stack.push(url) }, replaceState(a,b,url){ stack[stack.length-1] = url } } }

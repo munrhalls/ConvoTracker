@@ -92,7 +92,10 @@ function perModel(counter) {
 // their sum. The counter has no times: never assign the difference to a turn or day.
 // A session that continues another one starts from that session's counter: pass it as
 // `earlier`, or null when it is not known.
-export function backgroundUse(counter, turns, problems = [], earlier = {}) {
+export function backgroundUse(counter, turns, problems = [], earlier = {}, subagents = false) {
+  // No real log here shows whether the counter includes subagents. A number here
+  // could repeat tokens that their own logs already list.
+  if (subagents) return { status: 'subagents' }
   if (!counter) return { status: 'pending' }
   const unclear = { status: 'unclear' }
   const counted = perModel(counter), before = earlier && perModel(earlier)
@@ -275,15 +278,18 @@ export function transcript(buffer, id, findings = []) {
 }
 
 export async function readClaude(findings = [], directory = join(claudeHome(), 'projects')) {
-  const sessions = []
+  const sessions = [], withSubagents = new Set()
   for (const path of await logFiles(directory, 'Claude Code', findings)) {
     if (!path.endsWith('.jsonl')) continue
     const file = join(directory, path)
+    // <session>/subagents/agent-<id>.jsonl: the calls of a subagent, in a log of its own.
+    const parent = path.match(/([^\\/]+)[\\/]subagents[\\/]/)?.[1]
+    if (parent) withSubagents.add(parent)
     const id = basename(path, '.jsonl')
     const log = await readLog(() => parsed(file, async found => transcript(await readFile(file), id, found)), 'Claude Code', id, findings)
     if (!log) continue
     findings.push(...log.findings)
-    if (log.value.turns.length || log.value.continuedIn.length) sessions.push({ ...log.value, findings: log.findings })
+    if (log.value.turns.length || log.value.continuedIn.length) sessions.push({ ...log.value, parent, findings: log.findings })
   }
   // Derived transcripts can contain copies of earlier sessions' responses.
   const start = s => s.turns[0]?.start ?? 0, copy = s => Number(Boolean(s.continues))
@@ -292,10 +298,10 @@ export async function readClaude(findings = [], directory = join(claudeHome(), '
   const continued = new Map(sessions.flatMap(s => s.continuedIn.map(id => [id, s])))
   const seen = new Map()
   const entries = []
-  for (const { trace: read, turns, counter, continues, findings: problems } of sessions) {
+  for (const { trace: read, turns, counter, continues, parent, findings: problems } of sessions) {
     const before = continued.get(read.id) ?? byId.get(continues)
     const earlier = before ? before.counter ?? null : continues ? null : {}
-    const trace = { ...read, background: backgroundUse(counter, turns, problems, earlier) }
+    const trace = { ...read, background: parent ? undefined : backgroundUse(counter, turns, problems, earlier, withSubagents.has(read.id)) }
     const unique = []
     for (const read of turns) {
       // The next scan reuses what was read, so merge into a copy.

@@ -22,6 +22,8 @@ export const BAR_STYLE = `
 #tabs span a::after{content:"";position:absolute;inset:-1.5px;border-radius:10px 10px 0 0}
 #tabs span a:focus-visible{outline:0}#tabs span a:focus-visible::after{outline:3px solid #000;outline-offset:-3px}
 #tabs>a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#000;text-underline-offset:3px}
+.raw{margin:40px 0 60px}.raw summary{width:max-content;max-width:calc(100% - 40px);box-sizing:border-box;margin:0 auto;padding:12px 24px;border:2px solid #000;border-radius:10px;background:#fff;font-size:20px;font-weight:600;cursor:pointer}
+.raw summary:hover{background:#f0f0f0}.raw summary:focus-visible{outline:3px solid #000;outline-offset:3px}.raw[open] summary{margin-bottom:36px}
 @media (max-width:1199.98px){main.wide{display:none!important}}
 @media (min-width:1200px){main.narrow{display:none!important}}
 @media (forced-colors:active){:is(.leg,.pl,.stk) i{forced-color-adjust:none}}`
@@ -31,14 +33,25 @@ const read = name => Promise.all(WIDTHS.map(([width]) =>
 const media = files => files.map((file, i) => `@media ${WIDTHS[i][1]}{${part(file, STYLE)}}`).join('\n')
 export const styles = async name => media(await read(name))
 
+// The files keep the drawing order: raw log, anatomy, growth. The page puts the answer
+// first and folds the raw log, which few readers need.
+const HEAD = '<div class="head">'
+export function answerFirst(main) {
+  const [before, raw, anatomy, growth, ...rest] = main.split(HEAD)
+  if (before.trim() || !growth || rest.length) throw new Error('How it works needs three parts')
+  const part = (html, n) => HEAD + html.replace(/<h2>\d\. /, '<h2>' + n)
+  return part(anatomy, '1. ') + part(growth, '2. ') + `
+<details class="raw"><summary>See the raw log, and which fields the app reads</summary><div class="rawlog">${part(raw.replace(/<svg class="brace"[\s\S]*?<\/svg>/, ''), '')}</div></details>`
+}
+
 export async function howItWorks() {
   const files = await read('how-it-works')
   const css = media(files)
   // Both layouts are in the page, so the narrow one needs its own link targets.
-  const narrow = part(files[0], /<main>([\s\S]*)<\/main>/).replace(/(id="|href="#)f-/g, '$1n-f-')
-  const wide = part(files[1], /<main>([\s\S]*)<\/main>/)
+  const narrow = answerFirst(part(files[0], /<main>([\s\S]*)<\/main>/)).replace(/(id="|href="#)f-/g, '$1n-f-')
+  const wide = answerFirst(part(files[1], /<main>([\s\S]*)<\/main>/))
   const head = part(files[1], /<\/style>([\s\S]*?)<main>/)
-    .replace('<span>Claude</span>', '<span><a href="/how-it-works/claude">Claude</a></span>')
+    .replace('<span>Claude Code</span>', '<span><a href="/how-it-works/claude">Claude Code</a></span>')
     .replace('</nav>', '<a href="/#evidence">How do you know?</a></nav>')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works</title>
 <style>${css}${BAR_STYLE}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script></head><body>

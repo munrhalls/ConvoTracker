@@ -44,12 +44,12 @@ They use made-up logs and write nothing to disk. They check that every screen fi
 
 ## What the evidence pages say about the tests
 
-The advanced part of both “How do you know?” pages is drawn by `evidence-tests.mjs`. Each claim names its test, and `pages/evidence-tests.test.mjs` fails when that test is gone. The measured figures are from 23 Dec 2026 and do not update themselves:
+The advanced part of both “How do you know?” pages is drawn by `evidence-tests.mjs`. Each claim names its test, and `pages/evidence-tests.test.mjs` fails when that test is gone, skipped or checks nothing. The measured figures are from 23 Dec 2026 and do not update themselves:
 
 - **Mistakes:** 100 single changes at random places (such as `+` to `-`, or a skipped `continue`) in the six files that make the numbers, each in a temporary copy. 85 failed a test or never finished. For the other 15, all token numbers of a frozen copy of the real logs were compared: 13 changed none, 2 did. Those two now have tests.
 - **Repeats:** 200 runs of all tests except `local/`, 50 in each of four time zones, and 10 runs of `local/`. All passed. They also pass with the date moved by -200, 45, 100 and 400 days, and without internet.
 
-Measure again before changing a figure.
+Measure again before changing a figure. `node tests/plant.mjs` plants the listed wrong numbers on the screens and must catch all. `node tests/plant.mjs 99 40 app.mjs conversation.mjs` tries 40 random places. The comparison of missed mistakes with real logs was a separate script.
 
 ## Fixtures
 

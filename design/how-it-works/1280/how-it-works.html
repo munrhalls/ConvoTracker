@@ -102,7 +102,7 @@ h1{font-size:48px;line-height:60px;margin:30px 0}h2{font-size:36px}.head{margin-
 .group{display:grid;grid-template-columns:600px 64px 556px;align-items:start;margin-bottom:56px}
 .go{color:var(--g);font-size:56px;text-align:center;padding-top:90px}.dn{color:var(--g);font-size:56px;text-align:center;line-height:70px}
 .chunk{display:block}.chunk::before,.trans::before,.col::before{display:block;width:max-content;font:700 16px/22px Jost,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;border:2px solid #000;border-radius:8px;padding:2px 10px;margin:10px 14px;background:#fff;color:#000}
-.chunk::before{content:'1 · Source of data'}.trans::before{content:'2 · Extracting data we need';margin-left:-10px}.col::before{content:'3 · Where each item lands';margin:0 0 -12px}
+.chunk::before{content:'1 · Source of data'}.trans::before{content:'2 · Extracting the data needed';margin-left:-10px}.col::before{content:'3 · Where each item lands';margin:0 0 -12px}
 .rec>div{font-size:13px}.chunk .rec{margin:0 14px 16px 204px;width:auto}.chunk .rec em{width:176px}
 .it{grid-template-columns:250px 30px 1fr;margin:0 12px}.it .ar{font-size:26px}.it code{padding:5px 7px;font-size:15px;line-height:21px}.it p{font-size:19px;line-height:25px}
 aside{margin:0;display:block}aside h3{margin-bottom:14px}.a2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
@@ -141,11 +141,11 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 .it:target{background:#f0f0f0;box-shadow:0 0 0 4px #000;border-radius:8px}
 </style>
 
-<nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude</span></nav>
-<h1>OpenAI Codex Conversation tokens cost anatomy</h1>
+<nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude Code</span></nav>
+<h1>Where the tokens of a Codex conversation go</h1>
 <main>
 <div class="head">
-<h2>1. The real conversation data file, called “trace”</h2><p class="intro">Codex log, 282 lines, grouped into three chunks. Underlined: what the app reads.</p></div>
+<h2>1. The real conversation data file, called “trace”</h2><p class="intro">Codex log, 282 lines, grouped into three chunks. Underlined: the main fields the app reads.</p></div>
 <div class="group" style="--g:#000">
 <div class="chunk" style="border-color:#000">
 <h3 style="background:#000">Chunk A. The conversation</h3>
@@ -154,7 +154,7 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 <div class="go">→</div>
 <div class="right">
 <div class="trans" style="border-color:#000">
-<h4 style="color:#000">Chunk A gives us: Which conversation this is</h4>
+<h4 style="color:#000">Chunk A tells you: Which conversation this is</h4>
 <section class="pk"><b>session_meta</b>
 <div><em>Which conversation: its ID and project folder</em>{"payload": {"id": …, "cwd": …}}</div></section>
 <div class=src>Conversation data source</div></div>
@@ -182,7 +182,7 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 <div class="go">→</div>
 <div class="right">
 <div class="trans" style="border-color:#4d4d4d">
-<h4 style="color:#4d4d4d">Chunk B gives us: When each turn ran, what you asked, what came back</h4>
+<h4 style="color:#4d4d4d">Chunk B tells you: When each turn ran, what you asked, what came back</h4>
 <section class="pk"><b>event_msg · task_started</b>
 <div><em>A conversation turn starts: its ID and time</em>{"timestamp": …, "payload": {"turn_id": …}}</div></section>
 <section class="pk"><b>turn_context</b>
@@ -231,7 +231,7 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 <div class="go">→</div>
 <div class="right">
 <div class="trans" style="border-color:#757575">
-<h4 style="color:#757575">Chunk C gives us: What the AI did and how many tokens it cost</h4>
+<h4 style="color:#757575">Chunk C tells you: What the AI did and how many tokens it cost</h4>
 <section class="pk"><b>response_item · reasoning</b>
 <div><em>The AI reasoned (only the line type is read)</em>{"payload": {"type": "reasoning"}}</div></section>
 <section class="pk"><b>response_item · function_call</b>
@@ -268,7 +268,7 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 <section class="rec "><b>event_msg · token_count</b>
 <div><em><strong>Plan quota reading</strong><span>Data: Percent used and reset times</span><span>Anatomy: Not part of the conversation anatomy</span></em>{"timestamp": …, "ordinal": …, "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": …, "cached_input_tokens": …, "cache_write_input_tokens": …, "output_tokens": …, "reasoning_output_tokens": …, "total_tokens": …}, "last_token_usage": {"input_tokens": …, "cached_input_tokens": …, "cache_write_input_tokens": …, "output_tokens": …, "reasoning_output_tokens": …, "total_tokens": …}, "last_usage_includes_reasoning": …, "model_context_window": …}, "rate_limits": {"limit_id": …, "limit_name": …, "primary": {<u>"used_percent"</u>: …, <u>"window_minutes"</u>: …, <u>"resets_at"</u>: …}, "secondary": {<u>"used_percent"</u>: …, <u>"window_minutes"</u>: …, <u>"resets_at"</u>: …}, "credits": {"has_credits": …, "unlimited": …, "balance": …}, "individual_limit": …, "spend_control_reached": …, "plan_type": …, "rate_limit_reached_type": …}}}</div></section>
 <div class="trans" style="border-color:#4d4d4d">
-<h4 style="color:#4d4d4d">Gives us: your plan quota</h4>
+<h4 style="color:#4d4d4d">Tells you: your plan quota</h4>
 <section class="pk"><b>event_msg · token_count</b>
 <div><em>Plan quota: percent used, window length and reset time, for the 5-hour and weekly limits</em>{"payload": {"rate_limits": {"primary": {"used_percent": …, "window_minutes": …, "resets_at": …}, "secondary": {"used_percent": …, "window_minutes": …, "resets_at": …}}}}</div></section></div>
 </div><div><div>
@@ -295,7 +295,7 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 <div class="sec" id="derived">
 <div class="side">Where the tokens went</div>
 <div>
-<div class="key"><b>From the trace:</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds, subtracts or divides trace numbers. Exact, not estimated.<br>Every percentage is worked out.</div><div class="lvl">
+<div class="key"><b>From the trace (the log file):</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds, subtracts or divides trace numbers. Exact, not estimated.<br>Every percentage is worked out.</div><div class="lvl">
 <div class="name" style="background:#000">Conversation<small>1,015,461 tokens</small></div>
 <div class="bar_h">
 <div class="seg " style="flex:127899 1 0;min-width:200px;"><b>Conversation turn 1</b><span>127,899 · 12.6%</span></div>

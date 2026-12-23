@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { BAR_STYLE, bar, styles } from './how-it-works.mjs'
+import { BAR_STYLE, answerFirst, bar, styles } from './how-it-works.mjs'
 import { advanced } from './evidence-tests.mjs'
 
 // The Claude Code versions of How it works and How do you know? Every number about
@@ -104,7 +104,7 @@ const sum = (terms,color,name,n,from) => `<div class="eq"><div class="terms">${t
 function anatomy(f) {
   const turn = f.turns[TURN], call = turn.calls[CALL], cost = total(call.usage), T = TURN+1, C = CALL+1
   return `<div class="sec" id="derived"><div class="side">Where the tokens went</div><div>
-<div class="key"><b>From the trace:</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds or divides trace numbers. Exact, not estimated.<br>Claude Code writes no total for a call, so every total and percentage is worked out.</div>
+<div class="key"><b>From the trace (the log file):</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds or divides trace numbers. Exact, not estimated.<br>Claude Code writes no total for a call, so every total and percentage is worked out.</div>
 ${level('#000','Conversation',num(f.total)+' tokens',f.turns.map((t,i) => `<div class="seg ${i===TURN ? 'sel' : ''}" style="flex:${t.total} 1 0;min-width:200px;"><b>Conversation turn ${i+1}</b><span>${num(t.total)} · ${share(t.total,f.total)}</span></div>`).join(''),'Turns: worked out by adding their AI calls.')}
 ${wedge('.seg.sel','#ececec','#4d4d4d')}
 ${level('#4d4d4d','Conversation turn '+T,`${num(turn.total)} tokens · ${count(turn.calls.length,'AI call')}`,turn.calls.map((c,i) => `<div class="seg call ${i===CALL ? 'pick' : ''}" style="flex:${total(c.usage)} 1 0;min-width:0px;"><b>AI call ${i+1}</b><span>${num(total(c.usage))}<br>${share(total(c.usage),f.total)}<br>${c.tools.length ? 'Tool call: '+c.tools.join(', ') : 'No tool call'}</span></div>`).join(''),'AI calls: worked out by adding the four parts below.')}
@@ -147,14 +147,14 @@ function weigh(f) {
   const few = f.turns.at(-1), many = f.turns[TURN]
   return `<h3 class="q">When is cached context cheap, and when is it expensive?</h3><div class="three">
 <div><h4>Cheap: it is still cached</h4><strong>1/20</strong><p>A cached token costs 20 times less than new input.</p><p class="from">From Anthropic’s price list, for this model.</p></div>
-<div><h4>Expensive: the cache is gone</h4><strong>40×</strong><p>After a break of more than an hour, the whole context has to be stored again. Storing costs 40 times as much as re-reading. This did not happen here.</p><p class="from">Price list: storing for 1 hour costs 2× new input. One hour is Claude Code’s default on a subscription.</p></div>
+<div><h4>Expensive: the cache is gone</h4><strong>40×</strong><p>After a break of more than an hour, the whole context has to be stored again. Storing costs 40 times as much as re-reading. This did not happen here.</p><p class="from">Price list: storing for 1 hour costs 2× new input. One hour is Claude Code’s default on a subscription. Subagents, and use beyond your plan’s limit, get 5 minutes: storing then costs 1.25×.</p></div>
 <div><h4>It grows with: size × AI calls</h4><strong>${(many.usage[2]/few.usage[2]).toFixed(1)}×</strong><p>Turn ${f.turns.length} had ${count(few.calls.length,'AI call')}: ${num(few.usage[2])} cached tokens. Turn ${TURN+1} had ${many.calls.length} calls on a context of similar size: ${num(many.usage[2])}.</p><p class="from">Worked out from ${link('read','cache_read_input_tokens')}.</p></div></div>
 <div class="weigh">${bar('Counted in tokens (worked out from the trace)',f.all)}${bar('Weighted by Anthropic’s price list (an estimate)',f.weighted,'<small>Claude Sonnet 5.5, compared with new input: cached ×0.05, cache write ×2 (kept for 1 hour), output ×5. Anthropic does not publish how each kind of token counts towards a plan’s limit.</small>')}</div>`
 }
 
 // The Codex design has a second markup for narrow windows. Here the same markup is
 // stacked instead: source, what it gives, where it lands.
-const NARROW = `@media (max-width:1199.98px){main{display:block}.group{display:flex;flex-direction:column;align-items:center;margin-bottom:60px}.group>*{width:min(780px,100%);box-sizing:border-box}
+const NARROW = `@media (max-width:1199.98px){main,.rawlog{display:block}.group{display:flex;flex-direction:column;align-items:center;margin-bottom:60px}.group>*{width:min(780px,100%);box-sizing:border-box}
 .chunk .rec{margin-left:280px}.go{transform:rotate(90deg);width:auto}.go,.dn{color:var(--g);font-size:56px;line-height:70px;text-align:center}
 .chunk::before,.trans::before,.col::before{display:block;width:max-content;font:700 16px/22px Jost,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;border:2px solid #000;border-radius:8px;padding:2px 10px;margin:10px 14px;background:#fff;color:#000}
 .chunk::before{content:'1 · Source of data'}.trans::before{content:'2 · Extracting the data needed';margin-left:-10px}.col::before{content:'3 · Where each item lands';margin:0 0 -12px}
@@ -166,15 +166,15 @@ export async function howItWorksClaude() {
   const f = facts()
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works · Claude Code</title>
 <style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script></head><body>
-${bar('How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude</span><a href="/#evidence/claude">How do you know?</a></nav>
-<h1>Claude Code Conversation tokens cost anatomy</h1><main><div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: what the app reads. Long records are shortened.</p></div>
+${bar('How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude Code</span><a href="/#evidence/claude">How do you know?</a></nav>
+<h1>Where the tokens of a Claude Code conversation go</h1><main>${answerFirst(`<div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: the main fields the app reads. Long records are shortened.</p></div>
 ${SOURCE}${ASIDE}${BRACE}<div class="head"><h2>2. Conversation anatomy</h2></div>${anatomy(f)}${BRACE}
 <div class="head"><h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>${num(f.all[2])} of ${num(f.total)} tokens (${share(f.all[2],f.total)})</b> are cached context.</p>
 <div class="leg">${PARTS.map(([,,,color,name]) => `<span><i style="background:${color}"></i>${name}</span>`).join('')}</div><p class="from" style="text-align:center;margin:0 0 18px">Every token count in this part is worked out by adding up AI calls:<br>${FIELDS.join(' · ')}</p></div>
-<div class="sec" id="growth"><div class="side">Growth trends of cost</div><div>${growth(f)}${weigh(f)}</div></div></main></body></html>`
+<div class="sec" id="growth"><div class="side">Growth trends of cost</div><div>${growth(f)}${weigh(f)}</div></div>`)}</main></body></html>`
 }
 
-const two = (wrong,found) => `<div class="two"><div class="bad"><h3>If this were wrong</h3><p>${wrong}</p></div><div class="good"><h3>What I found</h3><p>${found}</p></div></div>`
+const two = (wrong,found) => `<div class="two"><div class="bad"><h3>If this were wrong</h3><p>${wrong}</p></div><div class="good"><h3>What you find</h3><p>${found}</p></div></div>`
 const step = (n,title,body,last='') => `<section class="step ${last}"><div class="no">${n}</div><div class="box"><h2>${title}</h2>${body}</div></section>`
 const so = text => `<p class="so">${text}</p>`
 const seg = (kind,n,label=num(n),style='') => `<i class="${kind}" style="flex:${n};${style}">${label}</i>`
@@ -191,7 +191,7 @@ export function evidenceClaude() {
   return `<main class="ev">
 <h1>How do you know the numbers are right?</h1>
 <p class="lead">Follow one real Claude Code conversation. Each step stands on the one before it. At each step ask: if this were wrong, what would you see? Further down, “Advanced” shows how the app itself is tested.</p>
-${step(1,'Where do the numbers come from?',`<p>From Claude Code itself. Each time Claude answers you, Claude Code saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one.</p>
+${step(1,'Where do the numbers come from?',`<p>From Claude Code itself. Each time Claude answers you, Claude Code saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one. Only the split of output into work and answer is an estimate, and the app says so.</p>
 <div class="slip"><b>One real note: AI call ${CALL+1} of turn ${T}</b><table>
 <tr><td>Read before and remembered (cache read)</td><td>${num(read)}</td></tr><tr><td>Newly stored for later (cache write)</td><td>${num(write)}</td></tr><tr><td>Other new input</td><td>${num(fresh)}</td></tr><tr><td>Output: everything Claude wrote</td><td>${num(output)}</td></tr><tr class="in"><td>of that, thinking</td><td>${num(f.turns[TURN].calls[CALL].thinking)}</td></tr></table></div>
 ${two(`One answer can fill several lines in the file, and each line repeats the same note. An app that adds up every line would say ${num(f.perLine)} instead of ${num(f.total)}.`,`${example.messageLines} lines, but only ${n} different answer IDs. The app counts each ID once: ${n} AI calls.`)}`)}
@@ -199,7 +199,7 @@ ${so('So you know these are the right notes. Next: is a note read correctly?')}
 ${step(2,'Do the parts add up for one AI call?',`<p>Claude Code writes four parts and no total. The app adds the four parts. That is right only if they do not overlap.</p>
 <div class="bars">${row('The app’s parts',seg('cached',read,`Cached context<br>${num(read)}`)+seg('write',write,`Cache write<br>${num(write)}`,'min-width:96px')+seg('new',fresh,`New input<br>${num(fresh)}`,'min-width:84px')+seg('out',output,`Output<br>${num(output)}`,'min-width:74px'))}</div>
 <p class="sum">${num(read)} + ${num(write)} + ${num(fresh)} + ${num(output)} = ${num(cost)}</p>
-${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. In all my logs the two copies agree for all ${num(LOCAL.copies)} answers that have both. ${LOCAL.noCopy} answers have no second copy. The app compares them each time you load it.`)}
+${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. In all my logs on 23 December 2026 the two copies agree for all ${num(LOCAL.copies)} answers that have both. ${LOCAL.noCopy} answers have no second copy. The app compares them each time you load it.`)}
 <p class="limit">Anthropic gives the same rule: total input = cache read + cache write + input. ${outside('https://platform.claude.com/docs/en/build-with-claude/prompt-caching','Anthropic’s caching guide')}</p>`)}
 ${so('So each call is right. Next: are all the calls there?')}
 ${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that are not in the app’s totals. One lists the requests sent for your conversation. The other is its own token counter for the whole session. I compared this example with both.</p>
@@ -208,22 +208,22 @@ ${names.map(([name,i]) => `<tr><td>${name}</td><td>${num(f.all[i])}</td><td>${nu
 <tr class="key"><td>Total</td><td>${num(f.total)}</td><td>${num(total(f.counter))}</td><td>${num(missing)}</td></tr></table>
 ${two('A lost answer would make the request list longer than the app’s list. An answer counted twice would make the app’s list longer.',`Every answer to a prompt is there, once. But the counter is ${num(missing)} higher (${share(missing,total(f.counter))}). So <b>Claude Code made at least one more call and left no note of it.</b>`)}
 <p class="limit"><b>What was that call?</b> The re-read part gives it away. The extra ${num(f.gap[2])} is exactly the size of the finished conversation. So something read the whole conversation once more after the last answer. This log also holds one automatic recap, written while the user was away. That is the likely reason, but the log does not say so. Claude Code can also suggest your next prompt this way. ${outside('https://code.claude.com/docs/en/costs#background-token-usage','Anthropic on background use')}</p>
-<p class="limit"><b>Is this common?</b> Yes, when you send more than one prompt. In my own logs on 23 December 2026 the app equals the counter in ${LOCAL.onePrompt[0]} of ${LOCAL.onePrompt[1]} sessions with one prompt, but in only ${LOCAL.morePrompts[0]} of ${LOCAL.morePrompts[1]} sessions with more. Over all of them the app shows ${LOCAL.seen} of the tokens in the counter, for the models that answered.</p>
+<p class="note"><b>Is this common? Yes, when you send more than one prompt, so totals for Claude Code run low.</b> In my own logs on 23 December 2026 the app equals the counter in ${LOCAL.onePrompt[0]} of ${LOCAL.onePrompt[1]} sessions with one prompt, but in only ${LOCAL.morePrompts[0]} of ${LOCAL.morePrompts[1]} sessions with more. Over all of them the app shows ${LOCAL.seen} of the tokens in the counter, for the models that answered.</p>
 <p class="limit"><b>Does the request list always fit?</b> No. In my own logs it has exactly one request per answer in ${LOCAL.requests[0]} of ${LOCAL.requests[1]} log files. In most of the others it is longer. A request that was stopped or sent again would explain that, but I did not trace each one. The app does not use this list.</p>`)}
 ${so('So the answers are all there, and you know what is not. Next: why is the total so big?')}
 ${step(4,'Is most of it really the same conversation, read again?',`<p>Yes. Claude does not keep the conversation in its head. Every call reads it again from the start. If that is true, each call should re-read exactly what the call before it re-read and stored.</p>
 <div class="bars">${[a,b,c].map((u,i) => row(`Call ${i+1} re-read`,seg('cached',u[2])+seg('write',u[1],num(u[1]),'min-width:64px')+`<i class="none" style="flex:${end-u[2]-u[1]}"></i>`,'then stored new text')).join('')}</div>
 <p class="limit">${num(a[2])} + ${num(a[1])} = ${num(b[2])}, which is what call 2 re-read. ${num(b[2])} + ${num(b[1])} = ${num(c[2])}, which is what call 3 re-read.</p>
 ${two('The re-read amount would not follow the call before it.',`It follows to the exact token in all ${n-1} calls that have a call before them. Added up, re-reading is ${share(f.all[2],f.total)} of the conversation.`)}
-<p class="limit">This is a tidy example. In all my logs it follows exactly in ${num(LOCAL.reread[0])} of ${num(LOCAL.reread[1])} calls. In the others the cache changed in between, for example through a background call or a long pause. I did not check each one.</p>`)}
+<p class="limit">This is a tidy example. In all my logs on 23 December 2026 it follows exactly in ${num(LOCAL.reread[0])} of ${num(LOCAL.reread[1])} calls. In the others the cache changed in between, for example through a background call or a long pause. I did not check each one.</p>`)}
 ${so('So the size is explained. Next: does re-reading cost as much as new text?')}
 ${step(5,'Is re-read text really cheaper?',`<p>Yes, by Anthropic’s own price list. This step cannot come from the file, so here is the source. Compared with new input, for this model:</p>
 <div class="bars">${row('Stored for one hour',seg('write',200,'2 times as much'))}${row('New input',seg('new',100,'1')+'<i class="none" style="flex:100"></i>')}${row('Re-read',seg('cached',5,'')+'<i class="none" style="flex:195;place-items:center start;padding-left:12px">0.05, or 20 times less</i>')}</div>
 ${two(`Anthropic’s price list would show other numbers. Prices can change, so look for yourself: ${outside('https://platform.claude.com/docs/en/about-claude/pricing','Claude pricing')}`,`These are the prices for Claude Sonnet 5.5, read on 22 December 2026. Re-reading is ${share(f.all[2],f.total)} of the tokens but about ${Math.round(100*shown)}% of the cost at list prices. That ${Math.round(100*shown)}% is an estimate.`)}`)}
 ${so('One step is left, and it matters just as much.')}
-${step(6,'What can this not prove?',`<p>The app can only be as complete as the notes Claude Code leaves.</p>
+${step(6,'What can you not prove?',`<p>The app can only be as complete as the notes Claude Code leaves.</p>
 <div class="three"><div><h3>Background calls</h3><p>Step 3 shows they exist and use tokens. The app’s totals do not include them. Each conversation’s page shows them separately, as “Background use”. Smaller helper models can also run: here one used ${num(total(helper))} tokens that only the counter shows.</p></div>
-<div><h3>Claude Code’s own counting</h3><p>The check is that its records agree with each other. The words are not counted again.</p></div>
+<div><h3>Claude Code’s own counting</h3><p>You can check that its records agree with each other. The words are not counted again.</p></div>
 <div><h3>Your bill or plan limit</h3><p>Tokens are not money. Anthropic does not say how each kind of token uses up a plan’s limit.</p></div></div>`,'last')}
 <section class="own"><h2>Now check your own conversation</h2><p>The app runs its checks on every conversation it finds. On Day, press “Check these numbers” on any of yours to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
 ${advanced('claude')}

@@ -67,18 +67,27 @@ function bar(items,picked,range,total,name) {
 const level = (color,name,detail,content) => `<div class="lvl"><div class="name" style="background:${color}">${name}<small>${detail}</small></div><div class="bar_h">${content}</div></div>`
 const wedge = (from,fill,line) => `<svg class="wedge" data-from="${from}" data-fill="${fill}" data-line="${line}"></svg>`
 
+// The reader knows a turn by what they typed, not by its number.
+const asked = turn => `<span title="${html(turn.prompt)}">${turn.prompt ? '“'+html(turn.prompt)+'”' : 'no typed prompt in the log'}</span>`
+
 function anatomy(entry,state) {
   const { turns, usage } = entry, turn = turns[state.turn], call = turn.calls[state.call]
   const grouped = boxes(turns,state.turn,state.turns).some(b=>b.from!==b.to) || (call && boxes(turn.calls,state.call,state.calls).some(b=>b.from!==b.to))
   const third = !call ? '' : wedge('.pick','#e0e0e0','#757575') +
     level('#757575','AI call '+(state.call+1),`${num(call.usage.total)} tokens · ${percent(call.usage.total,usage.total)} of conversation`,
       callParts.map(([key,color,name,min])=>`<div class="seg" style="flex:${Math.max(call.usage[key],1)} 1 0;min-width:${min}px!important;background:${color}"><b>${name}</b><span>${num(call.usage[key])} · ${percent(call.usage[key],call.usage.total)}</span></div>`).join(''))
-  return level('#000','Conversation',num(usage.total)+' tokens',bar(turns,state.turn,state.turns,usage.total,'Turn')) +
+  return `<p class="ask"><b>Turn ${state.turn+1} · ${percent(turn.usage.total,usage.total)} of the tokens · </b>${asked(turn)}<a href="/#turn/${encodeURIComponent(entry.id)}/${entry.start}/${state.turn+1}">Open this turn →</a></p>` +
+    level('#000','Conversation',num(usage.total)+' tokens',bar(turns,state.turn,state.turns,usage.total,'Turn')) +
     wedge('.sel','#ececec','#4d4d4d') +
     level('#4d4d4d','Turn '+(state.turn+1),`${num(turn.usage.total)} tokens · ${count(turn.calls.length,'AI call')}`,
       call ? bar(turn.calls,state.call,state.calls,turn.usage.total,'Call') : '<div class="seg" style="flex:1">The log has no AI calls for this turn.</div>') + third +
     `<p class="intro wide">Opens on the biggest turn and its biggest AI call. Click any box to open that one instead.${grouped ? ' Click a box with a range, such as 1–5, to see inside it.' : ''} Box widths follow tokens, with a minimum.${
       state.turns || state.calls ? ' <button type="button" class="all" data-open="start">Back to the first view</button>' : ''}</p>`
+}
+
+function grew(calls) {
+  const first = calls[0].usage.total, last = calls.at(-1).usage.total
+  return last > 2*first ? ` Every AI call reads the conversation again: the first used ${num(first)} tokens, the last ${num(last)}. A new conversation for a new task starts small again.` : ''
 }
 
 const TURNS = 8
@@ -102,7 +111,7 @@ function growth(entry,all) {
     const u = turn.usage, far = sum(entry.turns.slice(0,i+1)), end = before+turn.calls.length
     const chart = `<g opacity="0.4">${bars.slice(0,before).join('')}</g>${bars.slice(before,end).join('')}`
     before = end
-    return `<div class="turn"><div class="tl"><h4>Conversation turn ${i+1}<span>${num(u.total)} tokens · ${count(turn.calls.length,'AI call')}</span></h4><svg width="100%" viewBox="-6 0 692 176" aria-hidden="true">${chart}</svg></div>
+    return `<div class="turn"><div class="tl"><h4>Conversation turn ${i+1}<span>${num(u.total)} tokens · ${count(turn.calls.length,'AI call')}</span></h4><p class="ask">${asked(turn)}</p><svg width="100%" viewBox="-6 0 692 176" aria-hidden="true">${chart}</svg></div>
 <div class="tr">${kinds.map(([key,color,name],k)=>`<div class="pl${k ? '' : ' main'}"><i style="background:${color}"></i><span>${name}</span><b>${num(u[key])}</b><em>${percent(u[key],u.total)} of turn</em></div>`).join('')}</div>
 <div class="cum"><p>After turn ${i+1}: <b>${num(far.total)}</b> tokens so far, <b class="big">${num(far.carried)}</b> of them cached context (${percent(far.carried,far.total)})</p><div class="stk">${kinds.map(([key,color])=>`<i style="width:${(100*far[key]/total).toFixed(2)}%;background:${color}"></i>`).join('')}</div></div></div>`
   }).join('')
@@ -130,7 +139,7 @@ export function conversation(entry,state,failed=false) {
     failed ? '<p class="intro"><b>An accuracy check failed for this conversation’s log, so these numbers may be wrong.</b> Open “Check these numbers” on its Day card for details.</p>' : ''}`
   if (!usage.total) return head+'<p class="lead">The log has no AI calls for this conversation, so there is no cost to show.</p>'+background(entry)
   return `${head}<h2>Conversation anatomy</h2><div class="sec"><div class="side">Where the tokens went</div><div id="anatomy">${anatomy(entry,state)}</div></div>
-<div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are cached context.</p>
+<div class="rule"></div>${background(entry)}${entry.background ? '<div class="rule"></div>' : ''}<h2>Growth trends of cost</h2><p class="lead">By the end, <b>${num(usage.carried)} of ${num(usage.total)} tokens (${percent(usage.carried,usage.total)})</b> are cached context.${grew(calls)}</p>
 <div class="leg">${kinds.map(([,color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
 <div class="sec"><div class="side">Growth trends of cost</div><div id="growth">${growth(entry,state.all)}</div></div>`
 }
@@ -142,6 +151,7 @@ export function background(entry) {
   if (!b) return ''
   const box = content => `<section id="background" tabindex="-1">${BACKGROUND}${content}</section>`
   const what = '<p>Claude Code also calls the AI <b>in the background</b>, apart from the calls that answer you. For example, it shortens a long conversation, writes a recap while you are away, suggests your next prompt, or sums up a web page. These calls use tokens too. An answer you stopped early can also be in here.</p>'
+  if (b.status==='subagents') return box(what+'<p><b>Not known for this session.</b> It used subagents, which have their own logs and are listed as their own conversations. It is not known whether Claude Code’s own count includes them, so you see no number instead of counting tokens twice.</p>')
   if (b.status==='pending') return box(what+'<p><b>Not known yet for this session.</b> Claude Code writes its own token count into the log when the session closes. Close the session, then reload this page.</p>')
   if (b.status==='unclear') return box(what+'<p><b>Not known for this session.</b> Its log and Claude Code’s own token count do not fit together, so you see no number instead of a guess.</p>')
   if (!b.total) return box(what+`<p><b>None in this session.</b> Claude Code’s own count, ${num(b.counted)} tokens, equals the calls listed in the log.</p>`)
@@ -184,7 +194,7 @@ async function show() {
     const failed = failedChecks(result,snapshot.entries.indexOf(entry)).length>0
     let state = start(entry)
     document.title = 'TokenCostLens · ' + name(entry)
-    for (const link of document.querySelectorAll('[data-day]')) link.href = '/#day/'+dayText(entry.start)
+    for (const link of document.querySelectorAll('[data-day]')) link.href = `/#day/${dayText(entry.start)}/${encodeURIComponent(entry.id)}/${entry.start}`
     main.innerHTML = conversation(entry,state,failed)
     wedges()
     // The section is drawn after the browser looked for the link's target.

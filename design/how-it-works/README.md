@@ -1,5 +1,7 @@
 # ConvoTracker: HOW IT WORKS page design
 
+The app shows part 1, the raw log, last and folded (`answerFirst` in `how-it-works.mjs`). These files keep the drawing order.
+
 **This file and `01-how-it-works.html` are the design for the How It Works page.** The owner approved the drawing on 2026-12-22. Built 2026-12-22: `how-it-works.mjs` serves the four width files as `/how-it-works`, so edits to them change the app.
 
 Page brief (owner): show one real trace and how the app reads it, from the whole trace, to its turns, to one turn's parts. Token counts link back to the trace fields they come from, and the page marks which numbers the trace reports and which the app estimates.
