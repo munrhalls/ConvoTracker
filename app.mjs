@@ -402,7 +402,7 @@ function smDates(name, {from,to}) {
   return `${date(from,false)} – ${date(to-1,false)}`
 }
 
-const assumptions = 'Other output: the log does not say what it was. For turns with a result, we assign the last call’s remainder to the answer if it reports detail and has no tools, compaction or known abort. This may include commentary. We estimate the rest as work.'
+const assumptions = 'Other output: the log does not say what it was. For turns with a result, the app assigns the last call’s remainder to the answer if it reports detail and has no tools, compaction or known abort. This may include commentary. The app estimates the rest as work.'
 
 function allocation(split,estimates=true) {
   if (split.unallocated==null) return '<p>Restart the local server to see output details.</p>'
@@ -708,7 +708,7 @@ function showAbout() {
     <h2 class="part">Can you trust these numbers?</h2>
     <div class="arow cards">
       <section class="ac"><h3>What the checks found</h3>${aboutChecks()}</section>
-      <section class="ac"><h3>Check it yourself</h3><ol><li>Open Day and choose a conversation.</li><li>Press “Check these numbers”.</li><li>Open any AI call. The original log numbers are shown under ours.</li></ol>
+      <section class="ac"><h3>Check it yourself</h3><ol><li>Open Day and choose a conversation.</li><li>Press “Check these numbers”.</li><li>Open any AI call. The original log numbers are shown under the app’s numbers.</li></ol>
         <p><button type="button" class="cta" ${action('checkOwn')}>Check a conversation</button></p>
         <p>Or follow one real example, step by step: <button type="button" class="test-link" ${action('evidence','claude')}>Claude Code</button> · <button type="button" class="test-link" ${action('evidence')}>Codex</button></p></section>
       <section class="ac"><h3>What the totals leave out</h3><p>Your real use can be higher than shown.</p><ul>
