@@ -10,6 +10,8 @@ import { howItWorks } from './how-it-works.mjs'
 import { evidenceCodex } from './evidence-tests.mjs'
 import { evidenceClaude, howItWorksClaude } from './claude-pages.mjs'
 import { conversationShell } from './conversation-shell.mjs'
+import { claudeHome, codexHome, shown } from './local-files.mjs'
+import { join } from 'node:path'
 
 // Read the UI on request so a refresh picks up local edits. Only these files
 // are public, never the transcripts or the app's data directory.
@@ -27,10 +29,17 @@ for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-we
 
 // Concurrent reloads must compare the same scan, never a stale result.
 let pendingScan
+// The app's own files add to the logs. One that cannot be read never hides them.
+function unavailable(findings, rule, file, error, empty) {
+  console.error('Could not read ' + file, error.code ?? error.name)
+  findings.push({ rule })
+  return empty
+}
 const currentScan = () => pendingScan ??= scan().finally(() => { pendingScan = undefined })
 async function scan() {
   const readFindings = []
-  const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings), readClaudeQuota()])
+  const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings), readClaude(readFindings),
+    readClaudeQuota().catch(error => unavailable(readFindings, 'limits-unavailable', 'data/claude-quota.jsonl', error, []))])
   const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
   let coverage
   try {
@@ -44,15 +53,16 @@ async function scan() {
 }
 
 const host = '127.0.0.1'
-const port = 4317
+const port = Number(process.argv[2] ?? 4317)
 export const server = createServer(async (req, res) => {
-  const local = host + ':' + port
+  // People also type localhost. No other site can send either name as its own.
+  const local = [host, 'localhost'].map(name => name + ':' + port).find(name => name === req.headers.host)
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   const saving = req.method === 'POST' && req.url === '/notes'
-  if ((!saving && req.method !== 'GET') || req.headers.host !== local ||
+  if ((!saving && req.method !== 'GET') || !local ||
       (req.headers.origin && req.headers.origin !== 'http://' + local)) {
     return res.writeHead(403).end()
   }
@@ -70,7 +80,11 @@ export const server = createServer(async (req, res) => {
       return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
     }
     if (req.url === '/entries') {
-      const snapshot = { ...await currentScan(), notes: readNotes(), claudeSetup: await claudeSetup() }
+      const scanned = await currentScan(), readFindings = [...scanned.readFindings]
+      let notes
+      try { notes = readNotes() } catch (error) { notes = unavailable(readFindings, 'notes-unavailable', 'data/notes.json', error, {}) }
+      const snapshot = { ...scanned, readFindings, notes, claudeSetup: await claudeSetup(),
+        folders: { settings:shown(join(claudeHome(),'settings.json')), claude:shown(join(claudeHome(),'projects')), codex:shown(join(codexHome(),'sessions')) } }
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
     }
     const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence':evidenceCodex, '/evidence/claude':evidenceClaude }[req.url]
@@ -90,8 +104,21 @@ export const server = createServer(async (req, res) => {
     res.writeHead(500).end()
   }
 })
-if (import.meta.main) server.listen(port, host, () => {
-  console.log('TokenCostLens  http://' + host + ':' + server.address().port)
-  // Read every log now, so the first page only waits for what changed since.
-  currentScan().catch(error => console.error(error.message))
-})
+function stop(message) {
+  console.error(message)
+  process.exit(1)
+}
+// Older Node versions do not know import.meta.main and would end here without a word.
+if (import.meta.main === undefined) stop('TokenCostLens needs Node 22.23 or later. This is Node ' + process.versions.node + '. Get a newer one at https://nodejs.org')
+if (import.meta.main) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) stop('The port must be a number from 1024 to 65535, for example: node server.mjs 4318')
+  // Windows can also reserve a port that no program uses. That gives EACCES.
+  server.on('error', error => stop(['EADDRINUSE','EACCES'].includes(error.code)
+    ? 'Port ' + port + ' is not free. If TokenCostLens is already running, open http://' + host + ':' + port + '\nIf not, choose another port, for example: node server.mjs ' + (port === 4318 ? 4319 : 4318)
+    : error.message))
+  server.listen(port, host, () => {
+    console.log('TokenCostLens  http://' + host + ':' + port)
+    // Read every log now, so the first page only waits for what changed since.
+    currentScan().catch(error => console.error(error.message))
+  })
+}

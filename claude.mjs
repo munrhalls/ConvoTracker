@@ -1,12 +1,10 @@
-import { readdir, readFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
-import { homedir } from 'node:os'
+import { readFile } from 'node:fs/promises'
+import { basename, join, win32 } from 'node:path'
 import { claudeFields, checkUsage, validId, validCount } from './read-evidence.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { entriesFor, IDLE_GAP } from './usage.mjs'
 import { parsed } from './file-cache.mjs'
-
-const root = join(homedir(), '.claude', 'projects')
+import { claudeHome, logFiles, readLog } from './local-files.mjs'
 
 function usage(u) {
   const carried = u.cache_read_input_tokens ?? 0
@@ -175,7 +173,7 @@ export function transcript(buffer, id, findings = []) {
       if (turn?.calls.length || r.type !== 'assistant') turn = null
     }
     previous = time
-    if (r.cwd) trace.project ??= basename(r.cwd)
+    if (r.cwd) trace.project ??= win32.basename(r.cwd) // Reads / and \, also for Windows logs seen from WSL.
     const m = r.message
     if (r.type === 'user') {
       // Automatic work still consumes tokens, but has no typed prompt.
@@ -276,12 +274,14 @@ export function transcript(buffer, id, findings = []) {
   return { trace, turns, counter, continues, continuedIn }
 }
 
-export async function readClaude(findings = [], directory = root) {
+export async function readClaude(findings = [], directory = join(claudeHome(), 'projects')) {
   const sessions = []
-  for (const path of await readdir(directory, { recursive: true })) {
+  for (const path of await logFiles(directory, 'Claude Code', findings)) {
     if (!path.endsWith('.jsonl')) continue
     const file = join(directory, path)
-    const log = await parsed(file, async found => transcript(await readFile(file), basename(path, '.jsonl'), found))
+    const id = basename(path, '.jsonl')
+    const log = await readLog(() => parsed(file, async found => transcript(await readFile(file), id, found)), 'Claude Code', id, findings)
+    if (!log) continue
     findings.push(...log.findings)
     if (log.value.turns.length || log.value.continuedIn.length) sessions.push({ ...log.value, findings: log.findings })
   }

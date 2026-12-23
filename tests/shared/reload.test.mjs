@@ -43,10 +43,10 @@ test('a repeated Claude scan equals a full read, also after logs change or go aw
 })
 
 test('a repeated Codex scan equals the first and picks up a new record',async t=>{
-  const home = folder(t), before = process.env.HOME
-  process.env.HOME = home
-  t.after(()=>{ process.env.HOME = before })
-  const dir = join(home,'.codex','sessions'), file = join(dir,'rollout-1.jsonl')
+  const home = folder(t)
+  process.env.CODEX_HOME = home
+  t.after(()=>{ delete process.env.CODEX_HOME })
+  const dir = join(home,'sessions'), file = join(dir,'rollout-1.jsonl')
   mkdirSync(dir,{recursive:true})
   writeFileSync(file,readFileSync(fixture('single.jsonl'),'utf8').trimEnd()+'\nnot json\n')
   const first = await scan(readCodex)

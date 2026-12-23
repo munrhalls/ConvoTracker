@@ -4,13 +4,20 @@ permissions:
   contents: read
 jobs:
   fixtures:
-    runs-on: ubuntu-latest
+    # The same tests on each system, with its own files, paths and shells.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    name: tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
-      - run: node --test
+      - run: node --test --test-timeout=60000
   browsers:
     # Playwright 1.26 brings Chromium 106 and Firefox 104, the oldest versions the README promises.
     # It does not support Ubuntu newer than 22.04.

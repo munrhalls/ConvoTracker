@@ -9,6 +9,7 @@ Run `node --test` from the repository root with Node 22.23 or later. No dependen
 | `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
 | `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. Also grades, summaries, notes, call history and reload. |
 | `pages/` | What each page shows, and who may ask the server for it. |
+| `os/` | The real app as a process on this system: folders, difficult names, open and locked files, a used port, and the status line commands in each shell. |
 | `browser/` | Every screen in real browser engines. Skipped unless you name the browsers. CI always runs it. |
 | `local/` | The same comparison over every log on this computer. Skipped without logs, so CI skips it. Safe while a session is writing its log. |
 

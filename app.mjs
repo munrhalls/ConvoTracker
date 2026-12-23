@@ -78,7 +78,10 @@ function providerQuota(provider, readings) {
 function limitSetup() {
   if (!setup) return '<div class="nolim">no limit reading yet</div>'
   const copy = `<button type="button" ${action('copy')}>Copy</button>`
-  const keep = `<pre>input=$(cat)   # keep this once, at the top
+  // A Windows path starts with a drive or a network share. There the script can also be PowerShell.
+  const powershell = /^"?([a-z]:|\/\/)/i.test(setup.script) ? `<p>In a PowerShell script (.ps1):</p><pre>$json = $input | Out-String   # keep this once, at the top
+$json | node ${html(setup.script)}</pre>${copy}<p>In a Bash script (.sh):</p>` : ''
+  const keep = `${powershell}<pre>input=$(cat)   # keep this once, at the top
 printf %s "$input" | node ${html(setup.script)}</pre>${copy}<small>Your status line looks the same. The added command prints nothing.</small>`
   const box = content => `<div class="setup">${content}</div>`
   if (setup.state === 'on' || (setup.state === 'other' && claudeReadings.length)) {
@@ -89,7 +92,7 @@ printf %s "$input" | node ${html(setup.script)}</pre>${copy}<small>Your status l
   "type": "command",
   "command": ${JSON.stringify('node '+setup.script)}
 }`
-  return box(`<b>Turn on your Claude Code limit (once)</b><ol><li>Add this inside the outer { } of <code>~/.claude/settings.json</code><pre>${html(snippet)}</pre>${copy}</li><li>Send any prompt in Claude Code.</li><li>Reload this page.</li></ol>
+  return box(`<b>Turn on your Claude Code limit (once)</b><ol><li>Add this inside the outer { } of <code>${html(folders.settings)}</code><pre>${html(snippet)}</pre>${copy}</li><li>Send any prompt in Claude Code.</li><li>Reload this page.</li></ol>
     <details><summary>I already have a status line</summary>${keep}</details><small>Needs a Pro, Max or Ultra plan. Saves only the session ID, time, percentages and reset times, on this computer.</small>`)
 }
 
@@ -100,6 +103,7 @@ function currentQuota(list) {
   return rows ? `<div class="pan"><h3>Usage limits · all AI tools</h3>${rows}</div>` : ''
 }
 
+let folders = { settings:'~/.claude/settings.json', claude:'~/.claude/projects', codex:'~/.codex/sessions' }
 let entries, setup, claudeReadings, codexReadings, selected = new Date(), calOpen = false, calMonth, open = -1, index = 0, scroll = 0
 let notes, saving = Promise.resolve()
 const unsaved = new Set()
@@ -133,7 +137,15 @@ document.defaultView.addEventListener('pagehide', () => document.activeElement?.
 
 const action = (name, value = '') => `data-action="${name}" data-value="${value}"`
 let coverage, missingCalls
+// What the scan could not open. It is the likely cause of missing calls, so it comes first.
+const SKIPPED = [
+  [/^unreadable-/,'Some logs could not be opened','Some logs could not be opened, so totals may be too low. They may be in use, too large, or not yours to read.'],
+  [/^notes-unavailable$/,'Notes could not be read','Your Done notes could not be read. The file data/notes.json is damaged or in use. It was not changed.'],
+  [/^limits-unavailable$/,'Limit readings could not be read','The Claude Code limit readings in data/claude-quota.jsonl could not be opened.']
+]
+const skipped = () => SKIPPED.filter(([rule]) => findings.some(f => rule.test(f.rule)))
 function coverageNotice() {
+  if (skipped().length) return skipped()[0][1]
   if (coverage?.unavailable) return 'Call history unavailable'
   if (coverage?.missing) return num(coverage.missing) + (coverage.missing === 1 ? ' missing call' : ' missing calls')
   return ''
@@ -220,6 +232,8 @@ function backgroundLine(e) {
 }
 const REASONS = {
   'invalid-json':'A line of the log is damaged and cannot be read.',
+  'unreadable-folder':'The log folder could not be opened. It may not be yours to read.',
+  'unreadable-log':'The log file could not be opened. It may be in use, too large, or not yours to read.',
   'invalid-record':'A record in the log is damaged and cannot be read.',
   'orphan-usage':'The log has token use with no prompt before it.',
   'unmatched-usage':'The log has token use that belongs to no AI call.',
@@ -302,7 +316,7 @@ function showDay() {
   }).join('')
   render('day', tabs('Day'), `<div class="top"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button><button type="button" class="pill" ${action('today')}>Today</button>
     ${calOpen ? calPopup() : ''}${coverageWarning()}</div>
-    <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || 'No conversations'}</div><div class="side">${currentQuota(list)}
+    <div class="main"><div class="col"><h2 class="ch">Conversations</h2>${rows || (entries.length ? 'No conversations' : `No conversations found on this computer. Looked in <code>${html(folders.claude)}</code> and <code>${html(folders.codex)}</code>.`)}</div><div class="side">${currentQuota(list)}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
     <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     ${failed.length ? `<div class="warn count"><span>⚠ ${failed.length} of ${list.length} conversation${list.length===1?' has':'s have'} a failed check.</span><button type="button" ${action('failed')} aria-pressed="${onlyFailed}">${onlyFailed?'Show all':'Show '+(failed.length===1?'it':'them')}</button></div>` : ''}
@@ -685,7 +699,7 @@ function showAbout() {
   render('about', tabs('About'), `<div class="top"><div class="date">About TokenCostLens</div>${coverageWarning()}</div>
     <main class="about-page">
     <section class="privacy">${localDrawing}<h2>TokenCostLens never sends your data off your computer. You can turn your internet off and it works the same.</h2></section>
-    ${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
+    ${skipped().map(([,,text]) => `<p><b>Not read.</b> ${text}</p>`).join('')}${alarm ? `<p><b>Call history.</b> ${alarm}</p>` : ''}${missingCallList()}
     <p class="lead">TokenCostLens code runs locally on your computer and reads your local conversation files. Results are accessible only to you.</p>
     <div class="arow answer">
       <section class="ac">${aboutWhere()}</section>
@@ -706,7 +720,7 @@ function showAbout() {
     <h2 class="part">How the numbers are made</h2>
     <div class="arow stages">
       <section class="ac astep"><h2><span class="an">1</span>Read the logs</h2>
-        <p>Claude Code · <code>~/.claude/projects</code></p><p>Codex · <code>~/.codex/sessions</code></p>
+        <p>Claude Code · <code>${html(folders.claude)}</code></p><p>Codex · <code>${html(folders.codex)}</code></p>
         <p>Log files are only read, never changed. Reload to read new records.</p></section>
       <section class="ac astep"><h2><span class="an">2</span>Split each AI call</h2>
         <p>The log gives token counts for every AI call. Each token goes into one of the four types above, never two.</p></section>
@@ -839,7 +853,7 @@ document.addEventListener('click', event => {
       document.defaultView.navigator.clipboard.writeText(el.previousElementSibling.textContent)
         .then(() => { el.textContent = 'Copied ✓' }, () => {
           document.defaultView.getSelection().selectAllChildren(el.previousElementSibling)
-          el.textContent = 'Press Ctrl+C to copy'
+          el.textContent = `Press ${/Mac/.test(document.defaultView.navigator.userAgent) ? '⌘C' : 'Ctrl+C'} to copy`
         })
       break
     case 'day':
@@ -942,6 +956,7 @@ try {
   entries = snapshot.entries
   claudeReadings = snapshot.claudeReadings
   setup = snapshot.claudeSetup
+  folders = snapshot.folders ?? folders
   attachClaudeQuota(entries, claudeReadings)
   codexReadings = entries.filter(e => e.provider === 'Codex')
     .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)

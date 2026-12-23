@@ -4,8 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { calls } from '../helpers.mjs'
 
-export function folder(name) {
-  const path = join(homedir(),name)
+export function folder(moved,home,name) {
+  const path = join(moved || join(homedir(),home),name)
   return { path, missing:!existsSync(path) && 'no logs on this computer' }
 }
 

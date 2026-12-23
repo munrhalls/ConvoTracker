@@ -1,10 +1,17 @@
 # TokenCostLens
 
-TokenCostLens reads local Claude Code and Codex conversations. Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
+**See where your Claude Code and Codex CLI tokens go: by conversation, turn and AI call. On Windows, macOS and Linux, and only on your computer.**
+
+- **Start with one command.** `node server.mjs`, with Node 22.23 or later. No install, account or Docker.
+- **Private.** It reads the logs the two tools already keep. Nothing leaves your computer, and it works offline.
+- **Tested on real Windows, macOS and Linux machines** for every change: [what that covers](#windows-macos-and-linux).
+- **Checked against the raw logs.** A total that does not add up is marked, not hidden.
+
+Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
 
 ## Run locally
 
-From this directory with Node 22.23 or later, run `node server.mjs` and open [TokenCostLens](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
+It works the same on Windows, macOS and Linux. From this directory with Node 22.23 or later, run `node server.mjs` and open [TokenCostLens](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
 
 **If Summaries does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
 
@@ -24,6 +31,23 @@ Click **+ done** on an entry or write in **Done today** for the selected date. C
 
 Run `node --test` for all checks. The logs are the source of truth: [the tests](tests/README.md) compare what the app shows with the raw log lines, on small examples and on every log on this computer. Without local logs that last part is skipped.
 
+## Windows, macOS and Linux
+
+- **Other folders.** If you moved your logs with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, start the server with the same variable. About shows the folders it reads. One tool is enough.
+- **Difficult paths work.** Spaces, accents, apostrophes and paths longer than 260 characters.
+- **One bad file never hides the rest.** A log that is locked, deleted, damaged or not yours to read is skipped, and the page says so.
+- **Port in use.** Add another one: `node server.mjs 4318`.
+- **WSL.** Claude Code and Codex keep their logs where they run. If you use them inside WSL, run TokenCostLens inside WSL too, and open the address in your Windows browser.
+- **No Docker.** A container would still need your log folders, and the status line runs outside it. It would also count days in its own time zone. Node is the only thing to install.
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Claude Code logs | `%USERPROFILE%\.claude\projects` | `~/.claude/projects` | `~/.claude/projects` |
+| Codex logs | `%USERPROFILE%\.codex\sessions` | `~/.codex/sessions` | `~/.codex/sessions` |
+| Status line runs in | Git Bash or PowerShell | your shell | your shell |
+
+CI runs every test on all three systems. It starts the real app from a folder with spaces and accents, reads logs that are still being written, and pastes the status line commands from the page into Bash, and on Windows also into PowerShell.
+
 ## Browsers
 
 TokenCostLens is made for desktop windows 960px and wider. It works in current Chrome, Edge, Firefox and Safari, and in versions back to Chrome and Edge 106 and Firefox 104 (2022). Windows high contrast mode keeps the bars and their colors.
@@ -35,8 +59,10 @@ CI opens every screen in Chromium, Firefox and WebKit, the engine of Safari, and
 Day shows these steps with your own file path and a copy button. If you already have a status line, it shows the line to add to your script instead. To do it by hand, add this top-level property to `~/.claude/settings.json`, with a comma between adjacent properties.
 
 ```json
-"statusLine": {"type":"command","command":"node /home/jan/work/projects/ConvoTracker/claude-quota.mjs"}
+"statusLine": {"type":"command","command":"node /path/to/TokenCostLens/claude-quota.mjs"}
 ```
+
+On Windows write the path with forward slashes, such as `C:/Users/you/TokenCostLens/claude-quota.mjs`, in `%USERPROFILE%\.claude\settings.json`.
 
 Start a Claude Code session, get a response and reload TokenCostLens. The [Claude Code status line](https://code.claude.com/docs/en/statusline) can supply either or both quota windows. The script runs silently and saves only the session ID, timestamp, percentages and reset times in `data/claude-quota.jsonl`. It works while the app is closed.
 

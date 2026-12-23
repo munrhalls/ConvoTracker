@@ -96,6 +96,8 @@ for (const name of engines) test(name,async t => {
         const bar = await page.evaluate(async () => {
           await document.fonts.ready
           const header = document.querySelector('.appbar'), box = el => el.getBoundingClientRect()
+          // Wait for the logo. One that is missing or broken still has no width.
+          await header.querySelector('img').decode().catch(() => {})
           const below = box(header.nextElementSibling).top
           // A positioned part of the page, scrolled under the bar, must stay under it.
           const layered = [...document.querySelectorAll('body *')].find(el => !header.contains(el) && el.offsetWidth && getComputedStyle(el).position==='relative')
