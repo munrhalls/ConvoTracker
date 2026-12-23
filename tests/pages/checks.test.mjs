@@ -24,7 +24,7 @@ for (const corrupt of [false,true]) {
     click('inspect',0)
     assert.ok(dialog.open)
     const about = click('about')
-    assert.match(about,/<main class="about-page">\s*<section class="privacy"><h2>ConvoTracker never sends your data off your computer, so you can turn your internet off and it works the same/)
+    assert.match(about,/<main class="about-page">\s*<section class="privacy"><svg[\s\S]*?<\/svg><h2>TokenCostLens never sends your data off your computer\. You can turn your internet off and it works the same/)
     assert.doesNotMatch(about,/I flipped|trace-choice|class="proof"|327,831|01a2796b|c14eefd6/)
     assert.match(about,/data-action="checkOwn" data-value="">Check a conversation/)
     // The verdict leads the dialog, and About counts the same result.
