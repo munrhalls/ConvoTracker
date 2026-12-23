@@ -1,0 +1,165 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { request } from 'node:http'
+import { once } from 'node:events'
+import { verify } from '../../accuracy.mjs'
+import { server } from '../../server.mjs'
+import { entriesFor } from '../../usage.mjs'
+
+// Opens every screen in real browser engines. BROWSERS names them, for example
+// BROWSERS="chromium firefox webkit". Without it these tests are skipped.
+// The logs are made up, and nothing is written to disk.
+const engines = process.env.BROWSERS?.split(/[ ,]+/).filter(Boolean) ?? []
+const playwright = engines.length ? await import('playwright') : undefined
+
+const at = (day,hour,minute = 0) => +new Date(2026,11,day,hour,minute)
+const made = (id,provider,day,count) => entriesFor({ id, provider, project:'shop', title:id+' with a title too long to fit in one row of the page'.repeat(2) },
+  Array.from({ length:count },(_,i) => ({ start:at(day,9,i*3), end:at(day,9,i*3+1), prompt:'A long prompt line.\n'.repeat(20), result:'A result line.\n'.repeat(60), model:'model', effort:'high', readings:[],
+    calls:Array.from({ length:3 },(_,j) => ({ time:at(day,9,i*3)+j*9000, thinking:true, tools:j<2 ? [{ name:'Bash', argument:'ls /a/long/path/'.repeat(9) }] : [],
+      usage:{ carried:9000*(i+1), write:500, fresh:400, output:100, reasoning:20, total:9000*(i+1)+1000 } })) })))
+const entries = [...made('beta','Codex',16,22),...made('alpha','Claude Code',15,4)]
+const snapshot = JSON.stringify({ entries, readFindings:[], coverage:{}, claudeReadings:[], accuracy:verify(entries,[]), notes:{}, claudeSetup:{ state:'off', script:'/x/claude-quota.mjs' } })
+
+const own = '127.0.0.1:4317', day = '/#day/2026-12-16'
+const range = `/#summaries/${at(1,8)}-${at(17,8)}`
+const conversation = `/conversations/beta/${at(16,9)}`
+const screens = [day,`/#turn/beta/${at(16,9)}/3`,range,'/#summaries','/#about','/#evidence','/#evidence/claude','/how-it-works','/how-it-works/claude',conversation]
+
+for (const name of engines) test(name,async t => {
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const { port } = server.address()
+  // Scrollbars take room on Windows and Linux, so headless Chromium must show them.
+  const browser = await playwright[name].launch(name==='chromium' ? { ignoreDefaultArgs:['--hide-scrollbars'] } : {})
+  t.after(async () => { await browser.close(); server.close() })
+  t.diagnostic(name+' '+browser.version())
+
+  // The page asks for the app's fixed address. The real server answers on a free port.
+  async function open(path,options) {
+    const context = await browser.newContext({ viewport:{ width:1280, height:800 }, locale:'en-US', timezoneId:Intl.DateTimeFormat().resolvedOptions().timeZone, ...options })
+    t.after(() => context.close())
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    page.saved = []
+    page.errors = []
+    page.on('pageerror',error => page.errors.push(error.message))
+    page.on('console',message => { if (message.type()==='error') page.errors.push(message.text()) })
+    await context.route('**/*',async route => {
+      const url = new URL(route.request().url())
+      if (url.host!==own) return route.abort()
+      if (url.pathname==='/favicon.ico') return route.fulfill({ status:204 })
+      if (url.pathname==='/entries') return route.fulfill({ contentType:'application/json', body:snapshot })
+      if (url.pathname==='/notes') {
+        page.saved.push(route.request().postDataJSON().text)
+        return route.fulfill({ status:204 })
+      }
+      const call = request({ host:'127.0.0.1', port, path:url.pathname, agent:false, headers:{ Host:own } })
+      call.end()
+      const [res] = await once(call,'response')
+      let body = ''
+      for await (const chunk of res.setEncoding('utf8')) body += chunk
+      return route.fulfill({ status:res.statusCode, headers:res.headers, body })
+    })
+    page.show = async path => {
+      await page.goto('about:blank')
+      await page.goto('http://'+own+path)
+      await page.waitForSelector('.top .tabs, .appbar')
+      await page.waitForSelector('[role=status]',{ state:'detached' })
+    }
+    await page.show(path)
+    return page
+  }
+
+  await t.test('every screen fits from 960px up, without errors',async () => {
+    const page = await open(day)
+    for (const width of [960,1024,1280,1920]) {
+      await page.setViewportSize({ width, height:720 })
+      for (const path of screens) {
+        await page.show(path)
+        if (path===day) await page.click('[data-action=expand]')
+        if (path===range) await page.click('.sm-cu')
+        // A turn's chart is meant to scroll sideways.
+        const wide = await page.evaluate(() => [document.documentElement,...document.querySelectorAll('body *:not(.scroll)')]
+          .filter(el => (el===document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX)) && el.scrollWidth>el.clientWidth+1).map(el => el.tagName+'.'+el.className))
+        assert.deepEqual([wide,page.errors],[[],[]],`${path} at ${width}px`)
+      }
+    }
+  })
+
+  await t.test('Back returns to the same place on Day',async () => {
+    const page = await open(day), top = () => page.evaluate(() => document.querySelector('.col').scrollTop)
+    await page.click('[data-action=expand]')
+    await page.click('[data-action=moreTurns]')
+    await page.click('.tr[data-value="18"]')
+    await page.waitForSelector('.pager')
+    await page.goBack()
+    await page.waitForSelector('.col')
+    assert.ok(await top()>300,'scrolled to '+await top())
+  })
+
+  await t.test('a note grows with its text and is saved however you leave it',async () => {
+    const page = await open('/#about'), note = '.dn textarea'
+    await page.click('[data-action=checkOwn]')
+    await page.fill('.done textarea','1\n2\n3\n4')
+    const [shown,text] = await page.evaluate(() => { const el = document.querySelector('.done textarea'); return [el.clientHeight,el.scrollHeight] })
+    assert.ok(shown>60 && shown>=text,`${shown} of ${text}px`)
+    await page.fill(note,'button')
+    await page.click('[data-action=summary]')
+    await page.goBack()
+    await page.fill(note,'back')
+    await page.goBack()
+    await page.waitForSelector('.about-page')
+    assert.deepEqual(page.saved,['1\n2\n3\n4','button','back'])
+  })
+
+  await t.test('calendar and proof open, close with Escape and give focus back',async () => {
+    const page = await open(day), focus = () => page.evaluate(() => document.activeElement.dataset.action)
+    await page.click('.cal')
+    await page.keyboard.press('Escape')
+    assert.deepEqual([await page.locator('.calpop').count(),await focus()],[0,'cal'])
+    await page.focus('[data-action=inspect]')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('dialog[open]')
+    await page.keyboard.press('Escape')
+    assert.deepEqual([await page.locator('dialog[open]').count(),await focus()],[0,'inspect'])
+  })
+
+  await t.test('a custom range shows whole dates and times, and applies',async () => {
+    const page = await open('/#summaries')
+    await page.click('.sm-cu')
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.sm-f input')].filter(input => {
+      const free = input.cloneNode()
+      free.style.cssText = 'position:absolute;width:auto;flex:none'
+      input.after(free)
+      const needed = free.offsetWidth
+      free.remove()
+      return input.offsetWidth<needed-1 || input.getBoundingClientRect().right>input.parentElement.getBoundingClientRect().right
+    }).map(input => input.id))
+    assert.deepEqual(cut,[])
+    for (const [id,value] of [['fd','2026-12-16'],['ft','08:00'],['td','2026-12-16'],['tt','14:00']]) await page.fill('#sm-'+id,value)
+    await page.click('.sm-go')
+    assert.equal(new URL(page.url()).hash,`#summaries/${at(16,8)}-${at(16,14)+1}`)
+  })
+
+  await t.test('How it works: only the tab is a link, not the page around it',async () => {
+    const page = await open('/how-it-works')
+    const hit = await page.evaluate(() => {
+      const box = document.querySelector('h1').getBoundingClientRect()
+      return document.elementFromPoint(box.left+box.width/2,box.top+box.height/2).tagName
+    })
+    assert.equal(hit,'H1')
+    await page.click('#tabs a')
+    assert.equal(new URL(page.url()).pathname,'/how-it-works/claude')
+  })
+
+  // WebKit has no high contrast mode.
+  await t.test('Windows high contrast keeps the bars and the chosen tab',{ skip:name==='webkit' },async () => {
+    const page = await open(day,{ forcedColors:'active' })
+    const color = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundColor,selector)
+    assert.equal(await color('.bar i'),'rgb(47, 109, 181)')
+    assert.notEqual(await color('.tabs .on'),await color('.tabs button:not(.on)'))
+    await page.show(conversation)
+    assert.equal(await color('.leg i'),'rgb(201, 206, 214)')
+    assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar nav a:not([aria-current])'))
+  })
+})

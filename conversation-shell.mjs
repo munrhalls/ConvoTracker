@@ -22,5 +22,5 @@ button.seg:focus-visible{outline:3px solid #2f6db5;outline-offset:-6px}
 #background .key{border:0;background:none;margin:0;padding:0}#background .key td{font-weight:700;border-top:2px solid #1a1a1a}#background .in{padding-left:34px;color:#5c5f66}#background .bgf{margin:0;font-size:15px;color:#5c5f66}#background a{color:#185f50}
 @media (min-width:1280px) and (max-width:1399.98px){.intro.wide{font-size:18px}}
 </style><script type="module" src="/conversation.mjs"></script></head><body>
-${bar('Conversation','Day','<a class="back" data-day href="/">‹ Day</a>')}<main><p class="lead" role="status">Reading your local logs…</p></main></body></html>`
+${bar('Conversation','Day','<a class="back" data-day href="/">‹ Day</a>')}<main><p class="lead" role="status">Reading your local logs…</p><noscript>This page needs JavaScript. Turn it on and reload.</noscript></main></body></html>`
 }

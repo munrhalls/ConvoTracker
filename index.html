@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ConvoTracker</title>
 <link rel="stylesheet" href="/01-day.css" id="day">
 <link rel="stylesheet" href="/02-turn.css" id="turn" media="not all">
@@ -270,15 +271,14 @@ button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font
 .sm-page .sm-r .sm-v{text-align:right}
 .sm-page .sm-r .sm-p{text-align:right;color:var(--g1);font-weight:400}
 .sm-page .sm-l0 .sm-b i{background:var(--ink)!important}
-.sm-page .sm-rng{display:flex;align-items:flex-end;gap:14px;margin:0 24px 6px;padding:14px 16px;background:#fff;border:1px solid var(--ink);border-radius:10px}
+.sm-page .sm-rng{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin:0 24px 6px;padding:14px 16px;background:#fff;border:1px solid var(--ink);border-radius:10px}
 .sm-page .sm-rng label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--g2);font-weight:650;margin-bottom:4px}
 .sm-page .sm-f{display:flex;gap:8px}
 .sm-page .sm-f div{border:1px solid var(--line);border-radius:7px;padding:8px 10px;display:flex;align-items:center;gap:8px;white-space:nowrap}
-.sm-page .sm-f div:last-child{width:76px}
 .sm-page .sm-f input{border:0;padding:0;font:inherit;color:inherit;background:transparent;min-width:0}
 .sm-page .sm-arr{color:var(--g2);padding-bottom:9px}
 .sm-page .sm-quick{display:flex;gap:6px;font-size:12px;color:var(--g1);align-items:center;padding-bottom:6px}
-.sm-page .sm-quick button{border:1px solid var(--line);border-radius:99px;padding:3px 10px}
+.sm-page .sm-quick button{white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:3px 10px}
 .sm-page .sm-len{margin-left:auto;font-size:13px;color:var(--g1);padding-bottom:9px}
 .sm-page .sm-len b{color:var(--ink)}
 .sm-page .sm-act{display:flex;gap:8px}
@@ -294,8 +294,8 @@ button.back{padding:6px 12px;border:1px solid var(--line);border-radius:6px;font
 .sm-page .sm-qt b{color:var(--ink);margin-left:6px;font-weight:600}
 .sm-page .sm-qt i{font-style:normal;color:var(--g2)}
 .sm-page .sm-qt em{font-style:normal;color:var(--g2)}
-.sm-page .sm-f input[type=time]{width:112px}
 .sm-page .sm-f input{font:inherit;border:0;background:none;padding:0}
+@media(max-width:1100px){.sm-page .sm-sc{padding-left:14px;padding-right:14px}.sm-page .sm-r{grid-template-columns:1fr 56px 38px}.sm-page .sm-r .sm-b{display:none}}
 .rank-table{margin:4px 24px 20px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 20px}
 .rk-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.rk-h h2{font-size:18px;margin:0}.rk-h>span{font-size:12.5px;color:var(--g1)}
 .rk-seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
@@ -308,6 +308,11 @@ a.rk-r:hover{background:#f3f2ec}
 .rk-n small{display:block;color:var(--g1);font-size:12px;margin-left:17px}.rk-n em{font-style:normal;color:#932420;font-weight:600}
 .rk-b{display:flex;height:10px}.rk-b i{display:block;height:100%}.rk-v{text-align:right}.rk-v .no{color:var(--g1)}
 .sm-page .rk-more{border:0;padding:8px 0 0;font-size:12.5px;text-decoration:underline}.rank-table p{font-size:12.5px;color:var(--g1);margin:8px 0 0}
+@media (forced-colors:active){
+  /* Windows high contrast removes backgrounds. Bars and color keys are data, so they keep theirs. */
+  .bar,.qb,.bb,.sm-b,:is(.bar,.m,.mb,.bb,.qb,.sm-b,.rk-b,.grow) i,:is(.leg,.prov,.crumb,.where,.sm-r,.rk-n) s{forced-color-adjust:none}
+  :is(.tabs,.cg) :is(.on,.sel),.sm-page :is(.sm-on,.rk-seg [aria-pressed=true]){forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}
+}
 </style>
 <script type="module" src="/app.mjs"></script>
-</head><body></body></html>
+</head><body><p>Reading your local logs… If this text stays, update your browser.</p><noscript>ConvoTracker needs JavaScript. Turn it on for this page and reload.</noscript></body></html>

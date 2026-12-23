@@ -24,6 +24,12 @@ Click **+ done** on an entry or write in **Done today** for the selected date. C
 
 Run `node --test` for all checks. The logs are the source of truth: [the tests](tests/README.md) compare what the app shows with the raw log lines, on small examples and on every log on this computer. Without local logs that last part is skipped.
 
+## Browsers
+
+ConvoTracker is made for desktop windows 960px and wider. It works in current Chrome, Edge, Firefox and Safari, and in versions back to Chrome and Edge 106 and Firefox 104 (2022). Windows high contrast mode keeps the bars and their colors.
+
+CI opens every screen in Chromium, Firefox and WebKit, the engine of Safari, and in those two 2022 versions. Edge uses the same engine as Chrome. Safari itself on a Mac, and Safari versions before the current one, are not tested. [How to run these checks](tests/README.md#browsers).
+
 ## Turn on the Claude Code limit
 
 Day shows these steps with your own file path and a copy button. If you already have a status line, it shows the line to add to your script instead. To do it by hand, add this top-level property to `~/.claude/settings.json`, with a comma between adjacent properties.

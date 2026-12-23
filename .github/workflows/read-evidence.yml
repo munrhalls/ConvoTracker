@@ -11,3 +11,27 @@ jobs:
         with:
           node-version: '22.x'
       - run: node --test
+  browsers:
+    # Playwright 1.26 brings Chromium 106 and Firefox 104, the oldest versions the README promises.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, playwright: 1.66.1, deps: --with-deps }
+          - { browser: firefox, playwright: 1.66.1, deps: --with-deps }
+          - { browser: webkit, playwright: 1.66.1, deps: --with-deps }
+          - { browser: chromium, playwright: 1.26.1 }
+          - { browser: firefox, playwright: 1.26.1 }
+    name: ${{ matrix.browser }} (Playwright ${{ matrix.playwright }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm install --no-save --prefix . playwright@${{ matrix.playwright }}
+      - run: npx playwright install ${{ matrix.deps }} ${{ matrix.browser }}
+      - run: node --test tests/browser/browser.test.mjs
+        env:
+          BROWSERS: ${{ matrix.browser }}
