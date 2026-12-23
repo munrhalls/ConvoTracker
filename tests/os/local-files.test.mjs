@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { claudeHome, codexHome, logFiles, readLog, replaceFile, shown } from '../../local-files.mjs'
@@ -63,8 +63,14 @@ test('a file held by another program is replaced once it is free',{ skip:process
   const dir = folder(t), file = join(dir,'notes.json'), temp = file+'.tmp'
   writeFileSync(file,'old')
   writeFileSync(temp,'new')
-  const holder = spawn('powershell',['-NoProfile','-Command',`$f = [IO.File]::Open('${file}','Open','Read','Read'); 'held'; [Threading.Thread]::Sleep(400); $f.Close()`])
+  const holder = spawn('powershell',['-NoProfile','-Command',`$f = [IO.File]::Open('${file}','Open','Read','Read'); 'held'; Start-Sleep 60`])
+  t.after(() => holder.kill())
   await once(holder.stdout,'data')
-  replaceFile(temp,file)
+  // The first try meets the real Windows error. Only then does the other program end.
+  const refused = []
+  replaceFile(temp,file,(from,to) => {
+    try { return renameSync(from,to) } catch (error) { refused.push(error.code); holder.kill(); throw error }
+  })
+  assert.ok(refused.length)
   assert.equal(readFileSync(file,'utf8'),'new')
 })

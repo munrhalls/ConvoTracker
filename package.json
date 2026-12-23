@@ -2,6 +2,8 @@
   "name": "tokencostlens",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "repository": "github:munrhalls/TokenCostLens",
   "description": "See where your Claude Code and Codex CLI tokens go: by conversation, turn and AI call. Runs only on your computer, on Windows, macOS and Linux.",
   "keywords": [
     "claude-code",
