@@ -151,14 +151,14 @@ export function background(entry) {
   if (!b) return ''
   const box = content => `<section id="background" tabindex="-1">${BACKGROUND}${content}</section>`
   const what = '<p>Claude Code also calls the AI <b>in the background</b>, apart from the calls that answer you. For example, it shortens a long conversation, writes a recap while you are away, suggests your next prompt, or sums up a web page. These calls use tokens too. An answer you stopped early can also be in here.</p>'
-  if (b.status==='subagents') return box(what+'<p><b>Not known for this session.</b> It used subagents, which have their own logs and are listed as their own conversations. We could not check whether Claude Code’s own count includes them, so we show no number instead of counting tokens twice.</p>')
+  if (b.status==='subagents') return box(what+'<p><b>Not known for this session.</b> It used subagents, which have their own logs and are listed as their own conversations. It is not known whether Claude Code’s own count includes them, so you see no number instead of counting tokens twice.</p>')
   if (b.status==='pending') return box(what+'<p><b>Not known yet for this session.</b> Claude Code writes its own token count into the log when the session closes. Close the session, then reload this page.</p>')
-  if (b.status==='unclear') return box(what+'<p><b>Not known for this session.</b> Its log and Claude Code’s own token count do not fit together, so we show no number instead of guessing.</p>')
+  if (b.status==='unclear') return box(what+'<p><b>Not known for this session.</b> Its log and Claude Code’s own token count do not fit together, so you see no number instead of a guess.</p>')
   if (!b.total) return box(what+`<p><b>None in this session.</b> Claude Code’s own count, ${num(b.counted)} tokens, equals the calls listed in the log.</p>`)
   const same = b.total-b.helper
   return box(`<p class="bgn"><b>+ ${num(b.total)} tokens</b> in the whole session, <b>not included</b> in any other number in this app</p>
 <div class="bgs"><div><h3>What is this?</h3>${what}</div>
-<div><h3>Why is it separate?</h3><p>The log gives the tokens of each call that answered you, but not of these. It only has one sum for the whole session. So we cannot say when each one ran, what it was for, or which turn or day it belongs to.</p></div>
+<div><h3>Why is it separate?</h3><p>The log gives the tokens of each call that answered you, but not of these. It only has one sum for the whole session. So there is no way to say when each one ran, what it was for, or which turn or day it belongs to.</p></div>
 <div><h3>Is it a lot?</h3><p>It is ${percent(b.total,b.counted)} of all tokens in this session. ${percent(b.usage.carried,b.total)} of it is the conversation being read again from the cache, the cheapest kind of token.</p></div></div>
 <table><tr><td>Claude Code’s own count for the whole session</td><td>${num(b.counted+b.earlier)}</td></tr>${
     b.earlier ? `<tr><td>− Tokens of the session that this one continues, included in that count</td><td>${num(b.earlier)}</td></tr>` : ''}<tr><td>− Calls listed in the log, which this app shows</td><td>${num(b.listed)}</td></tr><tr class="key"><td>= Background use</td><td>${num(b.total)}</td></tr>${

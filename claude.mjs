@@ -93,7 +93,7 @@ function perModel(counter) {
 // A session that continues another one starts from that session's counter: pass it as
 // `earlier`, or null when it is not known.
 export function backgroundUse(counter, turns, problems = [], earlier = {}, subagents = false) {
-  // We have no real log that shows whether the counter includes subagents. A number here
+  // The app have no real log that shows whether the counter includes subagents. A number here
   // could repeat tokens that their own logs already list.
   if (subagents) return { status: 'subagents' }
   if (!counter) return { status: 'pending' }

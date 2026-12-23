@@ -84,7 +84,7 @@
 <div class="top"><span>‹ About</span><b>How do you know?</b><nav><span>Day</span><span>Summaries</span><span>About</span></nav></div>
 <main class="ev">
 <h1>How do you know the numbers are right?</h1>
-<p class="lead">We follow one real Codex conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see? Further down, “Advanced” shows how the app itself is tested.</p>
+<p class="lead">Follow one real Codex conversation. Each step stands on the one before it. At each step ask: if this were wrong, what would you see? Further down, “Advanced” shows how the app itself is tested.</p>
 
 <section class="step"><div class="no">1</div><div class="box">
 <h2>Where do the numbers come from?</h2>
@@ -97,9 +97,9 @@
 <tr class="in"><td>of that, thinking (reasoning)</td><td>42</td></tr>
 <tr class="key"><td>Total, as written by Codex</td><td>39,383</td></tr></table></div>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>The app would show more or fewer AI calls than the file has notes.</p></div>
-<div class="good"><h3>What we found</h3><p>36 notes in the file, 36 AI calls in the app. Each note has its own ID, so none is counted twice.</p></div></div>
+<div class="good"><h3>What you find</h3><p>36 notes in the file, 36 AI calls in the app. Each note has its own ID, so none is counted twice.</p></div></div>
 </div></section>
-<p class="so">So we have the right notes. Next: do we read a note correctly?</p>
+<p class="so">So you know these are the right notes. Next: is a note read correctly?</p>
 
 <section class="step"><div class="no">2</div><div class="box">
 <h2>Do the parts add up for one AI call?</h2>
@@ -109,7 +109,7 @@
 <span>The app’s parts</span><div class="bar"><i class="cached" style="flex:30780">Cached context<br>30,780</i><i class="new" style="flex:7590">New input<br>7,590</i><i class="out" style="flex:1013;min-width:74px">Output<br>1,013</i></div></div>
 <p class="sum">30,780 + 7,590 + 1,013 = 39,383</p>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>Say cached context were extra, not part of the input. The sum would be 70,163, far more than Codex’s total.</p></div>
-<div class="good"><h3>What we found</h3><p>The parts equal Codex’s total exactly, in all 36 calls. The same holds for all 2,721 calls in the 157 Codex files we tested on 23 December 2026.</p></div></div>
+<div class="good"><h3>What you find</h3><p>The parts equal Codex’s total exactly, in all 36 calls. The same holds for all 2,721 calls in the 157 Codex files I tested on 23 December 2026.</p></div></div>
 <p class="limit">OpenAI describes the same split: ordinary input is what is left after taking away cached tokens. <a href="https://developers.openai.com/api/docs/guides/prompt-caching" target="_blank" rel="noreferrer">OpenAI’s caching guide</a></p>
 </div></section>
 <p class="so">So each call is right. Next: are all the calls there?</p>
@@ -126,7 +126,7 @@
 <tr><td>Turn 6</td><td>921,331</td><td>921,331</td><td class="ok">0</td></tr>
 <tr class="key"><td>Turn 7, the whole conversation</td><td>1,015,461</td><td>1,015,461</td><td class="ok">0</td></tr></table>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>Leave out just one call, the one from step 1. The app would say 976,078, which is 39,383 too low.</p></div>
-<div class="good"><h3>What we found</h3><p>The two match after every one of the 36 calls, not only at the end. They also match for each part. The same holds for all 2,721 calls we tested.</p></div></div>
+<div class="good"><h3>What you find</h3><p>The two match after every one of the 36 calls, not only at the end. They also match for each part. The same holds for all 2,721 calls I tested.</p></div></div>
 </div></section>
 <p class="so">So the total is right. Next: why is it so big?</p>
 
@@ -139,27 +139,27 @@
 <span>Call 12 re-read<small>then got new text</small></span><div class="bar"><i class="cached" style="flex:30780">30,780</i><i class="new" style="flex:7590">7,590</i></div></div>
 <p class="limit">Call 11 was given 27,031 + 3,752 = 30,783 in total. Call 12 then re-read 30,780 of it.</p>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>The re-read amount would not follow the size of the call before it.</p></div>
-<div class="good"><h3>What we found</h3><p>It follows in all 35 calls that have a call before them. Each re-read all but 3 to 19 tokens. Added up, re-reading is 95.6% of the conversation.</p></div></div>
-<p class="limit"><b>Why the app shows “Cache write 0”.</b> To be re-read from the cache, text must first be stored there. So storing did happen, but Codex wrote 0 for it in all 2,721 calls we tested. The stored text is counted inside New input. Nothing is lost from the total.</p>
+<div class="good"><h3>What you find</h3><p>It follows in all 35 calls that have a call before them. Each re-read all but 3 to 19 tokens. Added up, re-reading is 95.6% of the conversation.</p></div></div>
+<p class="limit"><b>Why the app shows “Cache write 0”.</b> To be re-read from the cache, text must first be stored there. So storing did happen, but Codex wrote 0 for it in all 2,721 calls I tested. The stored text is counted inside New input. Nothing is lost from the total.</p>
 </div></section>
 <p class="so">So the size is explained. Next: does re-reading cost as much as new text?</p>
 
 <section class="step"><div class="no">5</div><div class="box">
 <h2>Is re-read text really cheaper?</h2>
-<p>Yes, by OpenAI’s own price list. This step cannot come from the file, so we quote the source. For this model, one million tokens cost:</p>
+<p>Yes, by OpenAI’s own price list. This step cannot come from the file, so here is the source. For this model, one million tokens cost:</p>
 <div class="bars">
 <span>New input</span><div class="bar"><i class="new" style="flex:200">200 credits</i></div>
 <span>Cached context</span><div class="bar"><i class="cached" style="flex:10"></i><i class="none" style="flex:190;place-items:center start;padding-left:12px">10 credits, 20 times less</i></div></div>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>OpenAI’s price list would show other numbers. Prices can change, so look for yourself: <a href="https://help.openai.com/en/articles/20001106-codex-rate-card" target="_blank" rel="noreferrer">Codex rate card</a></p></div>
-<div class="good"><h3>What we found</h3><p>200 and 10 credits for GPT-6.3 Astra, read on 22 December 2026. Re-reading is 95.6% of the tokens but about 41% of the credits. That 41% is an estimate.</p></div></div>
+<div class="good"><h3>What you find</h3><p>200 and 10 credits for GPT-6.3 Astra, read on 22 December 2026. Re-reading is 95.6% of the tokens but about 41% of the credits. That 41% is an estimate.</p></div></div>
 </div></section>
 <p class="so">One step is left, and it matters just as much.</p>
 
 <section class="step last"><div class="no">6</div><div class="box">
-<h2>What can we not prove?</h2>
+<h2>What can you not prove?</h2>
 <p>The app can only be as complete as the notes Codex leaves.</p>
-<div class="three"><div><h3>A call with no note</h3><p>If Codex never wrote a call down, we cannot see it. Its own counter may miss it too.</p></div>
-<div><h3>Codex’s own counting</h3><p>We check that the notes agree with each other. We do not count the words again ourselves.</p></div>
+<div class="three"><div><h3>A call with no note</h3><p>If Codex never wrote a call down, you cannot see it. Its own counter may miss it too.</p></div>
+<div><h3>Codex’s own counting</h3><p>You can check that the notes agree with each other. The words are not counted again.</p></div>
 <div><h3>Your bill or plan limit</h3><p>Tokens are not money. OpenAI does not say how each kind of token uses up a plan’s limit.</p></div></div>
 </div></section>
 

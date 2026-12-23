@@ -61,21 +61,21 @@ const USAGE = 'usage:{*input_tokens*, *cache_creation_input_tokens*, *cache_read
 const SOURCE = [
   chunk('#000','Chunk A. The conversation',[
     rec('ai-title',['Conversation title','A short title Claude writes','Conversation. Names it; no token counts'],'{*type*, *aiTitle*, sessionId}')],
-    'Chunk A gives us: Which conversation this is',
+    'Chunk A tells you: Which conversation this is',
     [pick('ai-title','The title shown on the Day card','{aiTitle}'),'<div class="src">The file’s name is the conversation ID</div>'],
     [land('the conversation',[['file name','(no field)','Which conversation this is'],['ai-title','aiTitle','Its title'],['user, assistant','cwd','Its project folder name']])]),
   chunk('#4d4d4d','Chunk B. Each conversation turn',[
     rec('user · prompt',['Your prompt','Text, time and who sent it','Conversation turn. It starts here'],`{parentUuid, isSidechain, promptId, *type*, message:{role, *content*}, uuid, *timestamp*, *rowSource*, permissionMode, *promptSource*, *turnOrigin*, *cwd*, ${COMMON}}`),
     rec('user · tool_result',['What a tool returned','The result and its time','Conversation turn. Only the time is used; its cost is in the next call'],`{parentUuid, *type*, message:{role, content:[{*type*, tool_use_id, content, is_error}]}, uuid, *timestamp*, toolUseResult, *cwd*, ${COMMON}}`),
     rec('system · turn_duration',['A conversation turn ends','That it ended','Conversation turn. Closes it'],`{parentUuid, type, *subtype*, durationMs, messageCount, timestamp, uuid, ${COMMON}}`)],
-    'Chunk B gives us: When each turn ran and what you asked',
+    'Chunk B tells you: When each turn ran and what you asked',
     [pick('user · prompt','Your prompt: text, time and source','{timestamp, promptSource, message:{content}}'),pick('user · tool_result','A tool finished: its time','{timestamp}'),pick('system · turn_duration','The turn is over (only the record type is read)','{subtype}')],
     [land('your prompt and its time',[['user','content','What you asked, also a !command that Claude answered'],['user','promptSource','Keeps your prompts, skips automatic ones'],['user','timestamp','When the turn started']]),
       land('the turn’s end',[['assistant, tool_result','timestamp','The latest one is when the turn ended'],['turn_duration','subtype','What follows is a new turn'],['user, assistant','timestamp','15 minutes with nothing logged: the rest is a new conversation']])]),
   chunk('#757575','Chunk C. Each AI call',[
     rec('assistant',['One piece of Claude’s answer','Thinking, text or a tool request, with the call’s token counts','AI call and its parts. The source of token cost'],
       `{parentUuid, *type*, message:{*model*, *id*, type, role, *content*:[{*type*, thinking, signature, *text*, id, *name*, *input*}], stop_reason, ${USAGE}}, requestId, *uuid*, *timestamp*, *effort*, *perTurnEffort*, *cwd*, ${COMMON}}`)],
-    'Chunk C gives us: What the AI did and how many tokens it cost',
+    'Chunk C tells you: What the AI did and how many tokens it cost',
     [pick('assistant','Which call, which model and what it did','{timestamp, effort, message:{id, model, content:[{type, text, name, input}]}}'),
       pick('assistant · message.usage','Tokens of one AI call. One call can fill several lines with the same ID and the same counts: counted once','{usage:{input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens, output_tokens_details:{thinking_tokens}}}')],
     [land('which AI call',[['message','id','The call’s ID; repeated lines are counted once'],['assistant','timestamp','When the call was recorded'],['message','model','Which model ran it'],['assistant','effort','Which effort level it used']]),
@@ -84,7 +84,7 @@ const SOURCE = [
 ].join('')
 
 const ASIDE = `<aside><h3>Also in the trace, not part of the cost anatomy</h3><div class="a2"><div>
-${rec('cost-state',['Claude Code’s own counter','Tokens per model for the whole session','Not in any total. It is how we check the app and find background use'],'{*type*, sessionId, totalCostUSD, totalDuration, startTime, *modelUsage*:{model:{*inputTokens*, *outputTokens*, thinkingTokens, *cacheReadInputTokens*, *cacheCreationInputTokens*, costUSD}}}')}
+${rec('cost-state',['Claude Code’s own counter','Tokens per model for the whole session','Not in any total. It is how I check the app and find background use'],'{*type*, sessionId, totalCostUSD, totalDuration, startTime, *modelUsage*:{model:{*inputTokens*, *outputTokens*, thinkingTokens, *cacheReadInputTokens*, *cacheCreationInputTokens*, costUSD}}}')}
 ${rec('api-request',['A note of each request sent','Model and settings','Not read. It has no token counts'],'{type, sessionId, id, timestamp, version, querySource, params:{model, max_tokens, output_config:{effort}}}')}
 </div><div>${[
   ['attachment',['Text added for Claude','Instructions, tools, skills, date','Not read. Its cost is in the input counts'],'{parentUuid, attachment:{type}, type, uuid, timestamp, rendered:[{content}]}'],
@@ -157,7 +157,7 @@ function weigh(f) {
 const NARROW = `@media (max-width:1199.98px){main,.rawlog{display:block}.group{display:flex;flex-direction:column;align-items:center;margin-bottom:60px}.group>*{width:min(780px,100%);box-sizing:border-box}
 .chunk .rec{margin-left:280px}.go{transform:rotate(90deg);width:auto}.go,.dn{color:var(--g);font-size:56px;line-height:70px;text-align:center}
 .chunk::before,.trans::before,.col::before{display:block;width:max-content;font:700 16px/22px Jost,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;border:2px solid #000;border-radius:8px;padding:2px 10px;margin:10px 14px;background:#fff;color:#000}
-.chunk::before{content:'1 · Source of data'}.trans::before{content:'2 · Extracting data we need';margin-left:-10px}.col::before{content:'3 · Where each item lands';margin:0 0 -12px}
+.chunk::before{content:'1 · Source of data'}.trans::before{content:'2 · Extracting the data needed';margin-left:-10px}.col::before{content:'3 · Where each item lands';margin:0 0 -12px}
 aside{margin:20px auto}.brace{max-width:100%;height:auto}}
 .chunk .rec{min-height:130px}.src{box-sizing:border-box;max-width:100%;padding:8px 16px;font-size:19px;text-align:center}
 .sh p{flex-wrap:wrap}.term{overflow-wrap:anywhere}`
@@ -174,7 +174,7 @@ ${SOURCE}${ASIDE}${BRACE}<div class="head"><h2>2. Conversation anatomy</h2></div
 <div class="sec" id="growth"><div class="side">Growth trends of cost</div><div>${growth(f)}${weigh(f)}</div></div>`)}</main></body></html>`
 }
 
-const two = (wrong,found) => `<div class="two"><div class="bad"><h3>If this were wrong</h3><p>${wrong}</p></div><div class="good"><h3>What we found</h3><p>${found}</p></div></div>`
+const two = (wrong,found) => `<div class="two"><div class="bad"><h3>If this were wrong</h3><p>${wrong}</p></div><div class="good"><h3>What you find</h3><p>${found}</p></div></div>`
 const step = (n,title,body,last='') => `<section class="step ${last}"><div class="no">${n}</div><div class="box"><h2>${title}</h2>${body}</div></section>`
 const so = text => `<p class="so">${text}</p>`
 const seg = (kind,n,label=num(n),style='') => `<i class="${kind}" style="flex:${n};${style}">${label}</i>`
@@ -190,40 +190,40 @@ export function evidenceClaude() {
   const end = b[2]+b[1]+c[1], shown = f.weighted[2]/total(f.weighted)
   return `<main class="ev">
 <h1>How do you know the numbers are right?</h1>
-<p class="lead">We follow one real Claude Code conversation. Each step stands on the one before it. At each step we ask: if this were wrong, what would we see? Further down, “Advanced” shows how the app itself is tested.</p>
+<p class="lead">Follow one real Claude Code conversation. Each step stands on the one before it. At each step ask: if this were wrong, what would you see? Further down, “Advanced” shows how the app itself is tested.</p>
 ${step(1,'Where do the numbers come from?',`<p>From Claude Code itself. Each time Claude answers you, Claude Code saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one. Only the split of output into work and answer is an estimate, and the app says so.</p>
 <div class="slip"><b>One real note: AI call ${CALL+1} of turn ${T}</b><table>
 <tr><td>Read before and remembered (cache read)</td><td>${num(read)}</td></tr><tr><td>Newly stored for later (cache write)</td><td>${num(write)}</td></tr><tr><td>Other new input</td><td>${num(fresh)}</td></tr><tr><td>Output: everything Claude wrote</td><td>${num(output)}</td></tr><tr class="in"><td>of that, thinking</td><td>${num(f.turns[TURN].calls[CALL].thinking)}</td></tr></table></div>
 ${two(`One answer can fill several lines in the file, and each line repeats the same note. An app that adds up every line would say ${num(f.perLine)} instead of ${num(f.total)}.`,`${example.messageLines} lines, but only ${n} different answer IDs. The app counts each ID once: ${n} AI calls.`)}`)}
-${so('So we have the right notes. Next: do we read a note correctly?')}
+${so('So you know these are the right notes. Next: is a note read correctly?')}
 ${step(2,'Do the parts add up for one AI call?',`<p>Claude Code writes four parts and no total. The app adds the four parts. That is right only if they do not overlap.</p>
 <div class="bars">${row('The app’s parts',seg('cached',read,`Cached context<br>${num(read)}`)+seg('write',write,`Cache write<br>${num(write)}`,'min-width:96px')+seg('new',fresh,`New input<br>${num(fresh)}`,'min-width:84px')+seg('out',output,`Output<br>${num(output)}`,'min-width:74px'))}</div>
 <p class="sum">${num(read)} + ${num(write)} + ${num(fresh)} + ${num(output)} = ${num(cost)}</p>
-${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. In all our logs on 23 December 2026 the two copies agree for all ${num(LOCAL.copies)} answers that have both. ${LOCAL.noCopy} answers have no second copy. The app compares them each time you load it.`)}
+${two(`Say the remembered text were already inside “new input”. Then new input could not be smaller than ${num(read)}. The note says ${num(fresh)}.`,`The parts are separate. Each note also holds a second copy of the four numbers. In all my logs on 23 December 2026 the two copies agree for all ${num(LOCAL.copies)} answers that have both. ${LOCAL.noCopy} answers have no second copy. The app compares them each time you load it.`)}
 <p class="limit">Anthropic gives the same rule: total input = cache read + cache write + input. ${outside('https://platform.claude.com/docs/en/build-with-claude/prompt-caching','Anthropic’s caching guide')}</p>`)}
 ${so('So each call is right. Next: are all the calls there?')}
-${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that are not in the app’s totals. One lists the requests sent for your conversation. The other is its own token counter for the whole session. We compared this example with both.</p>
+${step(3,'Is anything missing or counted twice?',`<p>Claude Code keeps two other records that are not in the app’s totals. One lists the requests sent for your conversation. The other is its own token counter for the whole session. I compared this example with both.</p>
 <table><tr><th>${num(n)} calls in the app, ${num(example.requests)} requests in the list</th><th>The app’s sum</th><th>Claude Code’s own counter</th><th>Not in the app</th></tr>
 ${names.map(([name,i]) => `<tr><td>${name}</td><td>${num(f.all[i])}</td><td>${num(f.counter[i])}</td><td>${num(f.gap[i])}</td></tr>`).join('')}
 <tr class="key"><td>Total</td><td>${num(f.total)}</td><td>${num(total(f.counter))}</td><td>${num(missing)}</td></tr></table>
 ${two('A lost answer would make the request list longer than the app’s list. An answer counted twice would make the app’s list longer.',`Every answer to a prompt is there, once. But the counter is ${num(missing)} higher (${share(missing,total(f.counter))}). So <b>Claude Code made at least one more call and left no note of it.</b>`)}
 <p class="limit"><b>What was that call?</b> The re-read part gives it away. The extra ${num(f.gap[2])} is exactly the size of the finished conversation. So something read the whole conversation once more after the last answer. This log also holds one automatic recap, written while the user was away. That is the likely reason, but the log does not say so. Claude Code can also suggest your next prompt this way. ${outside('https://code.claude.com/docs/en/costs#background-token-usage','Anthropic on background use')}</p>
-<p class="note"><b>Is this common? Yes, when you send more than one prompt, so totals for Claude Code run low.</b> In our own logs on 23 December 2026 the app equals the counter in ${LOCAL.onePrompt[0]} of ${LOCAL.onePrompt[1]} sessions with one prompt, but in only ${LOCAL.morePrompts[0]} of ${LOCAL.morePrompts[1]} sessions with more. Over all of them the app shows ${LOCAL.seen} of the tokens in the counter, for the models that answered.</p>
-<p class="limit"><b>Does the request list always fit?</b> No. In our own logs it has exactly one request per answer in ${LOCAL.requests[0]} of ${LOCAL.requests[1]} log files. In most of the others it is longer. A request that was stopped or sent again would explain that, but we did not trace each one. The app does not use this list.</p>`)}
-${so('So the answers are all there, and we know what is not. Next: why is the total so big?')}
+<p class="note"><b>Is this common? Yes, when you send more than one prompt, so totals for Claude Code run low.</b> In my own logs on 23 December 2026 the app equals the counter in ${LOCAL.onePrompt[0]} of ${LOCAL.onePrompt[1]} sessions with one prompt, but in only ${LOCAL.morePrompts[0]} of ${LOCAL.morePrompts[1]} sessions with more. Over all of them the app shows ${LOCAL.seen} of the tokens in the counter, for the models that answered.</p>
+<p class="limit"><b>Does the request list always fit?</b> No. In my own logs it has exactly one request per answer in ${LOCAL.requests[0]} of ${LOCAL.requests[1]} log files. In most of the others it is longer. A request that was stopped or sent again would explain that, but I did not trace each one. The app does not use this list.</p>`)}
+${so('So the answers are all there, and you know what is not. Next: why is the total so big?')}
 ${step(4,'Is most of it really the same conversation, read again?',`<p>Yes. Claude does not keep the conversation in its head. Every call reads it again from the start. If that is true, each call should re-read exactly what the call before it re-read and stored.</p>
 <div class="bars">${[a,b,c].map((u,i) => row(`Call ${i+1} re-read`,seg('cached',u[2])+seg('write',u[1],num(u[1]),'min-width:64px')+`<i class="none" style="flex:${end-u[2]-u[1]}"></i>`,'then stored new text')).join('')}</div>
 <p class="limit">${num(a[2])} + ${num(a[1])} = ${num(b[2])}, which is what call 2 re-read. ${num(b[2])} + ${num(b[1])} = ${num(c[2])}, which is what call 3 re-read.</p>
 ${two('The re-read amount would not follow the call before it.',`It follows to the exact token in all ${n-1} calls that have a call before them. Added up, re-reading is ${share(f.all[2],f.total)} of the conversation.`)}
-<p class="limit">We chose a tidy example. In all our logs on 23 December 2026 it follows exactly in ${num(LOCAL.reread[0])} of ${num(LOCAL.reread[1])} calls. In the others the cache changed in between, for example through a background call or a long pause. We did not check each one.</p>`)}
+<p class="limit">This is a tidy example. In all my logs on 23 December 2026 it follows exactly in ${num(LOCAL.reread[0])} of ${num(LOCAL.reread[1])} calls. In the others the cache changed in between, for example through a background call or a long pause. I did not check each one.</p>`)}
 ${so('So the size is explained. Next: does re-reading cost as much as new text?')}
-${step(5,'Is re-read text really cheaper?',`<p>Yes, by Anthropic’s own price list. This step cannot come from the file, so we quote the source. Compared with new input, for this model:</p>
+${step(5,'Is re-read text really cheaper?',`<p>Yes, by Anthropic’s own price list. This step cannot come from the file, so here is the source. Compared with new input, for this model:</p>
 <div class="bars">${row('Stored for one hour',seg('write',200,'2 times as much'))}${row('New input',seg('new',100,'1')+'<i class="none" style="flex:100"></i>')}${row('Re-read',seg('cached',5,'')+'<i class="none" style="flex:195;place-items:center start;padding-left:12px">0.05, or 20 times less</i>')}</div>
 ${two(`Anthropic’s price list would show other numbers. Prices can change, so look for yourself: ${outside('https://platform.claude.com/docs/en/about-claude/pricing','Claude pricing')}`,`These are the prices for Claude Sonnet 5.5, read on 22 December 2026. Re-reading is ${share(f.all[2],f.total)} of the tokens but about ${Math.round(100*shown)}% of the cost at list prices. That ${Math.round(100*shown)}% is an estimate.`)}`)}
 ${so('One step is left, and it matters just as much.')}
-${step(6,'What can we not prove?',`<p>The app can only be as complete as the notes Claude Code leaves.</p>
+${step(6,'What can you not prove?',`<p>The app can only be as complete as the notes Claude Code leaves.</p>
 <div class="three"><div><h3>Background calls</h3><p>Step 3 shows they exist and use tokens. The app’s totals do not include them. Each conversation’s page shows them separately, as “Background use”. Smaller helper models can also run: here one used ${num(total(helper))} tokens that only the counter shows.</p></div>
-<div><h3>Claude Code’s own counting</h3><p>We check that its records agree with each other. We do not count the words again ourselves.</p></div>
+<div><h3>Claude Code’s own counting</h3><p>You can check that its records agree with each other. The words are not counted again.</p></div>
 <div><h3>Your bill or plan limit</h3><p>Tokens are not money. Anthropic does not say how each kind of token uses up a plan’s limit.</p></div></div>`,'last')}
 <section class="own"><h2>Now check your own conversation</h2><p>The app runs its checks on every conversation it finds. On Day, press “Check these numbers” on any of yours to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
 ${advanced('claude')}
