@@ -1,79 +1,79 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How do you know?</title>
 <style>
-.ev{overflow:auto;max-height:calc(100% - 56px);font:16px/1.5 system-ui,sans-serif;color:#1a1a1a;padding:0 30px 48px}
+.ev{overflow:auto;max-height:calc(100% - 56px);font:16px/1.5 Jost,system-ui,sans-serif;color:#000;padding:0 30px 48px}
 .ev>*{max-width:1220px;margin-left:auto;margin-right:auto}
 .ev h1{font-size:44px;line-height:1.15;text-align:center;margin-top:40px;margin-bottom:12px}
 .ev .lead{text-align:center;font-size:19px;max-width:820px;margin-bottom:28px;padding:0;font-weight:400}
 .ev .step{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px}
-.ev .no{display:grid;place-items:center;background:#0f4a37;color:#fff;border-radius:14px;font-size:44px;font-weight:700}
-.ev .box{background:#fff;border:2px solid #1a1a1a;border-radius:14px;padding:22px 26px}
+.ev .no{display:grid;place-items:center;background:#000;color:#fff;border-radius:14px;font-size:44px;font-weight:700}
+.ev .box{background:#fff;border:2px solid #000;border-radius:14px;padding:22px 26px}
 .ev h2{font-size:26px;line-height:1.25;margin:0 0 6px}
 .ev .box>p{margin:0 0 16px;max-width:900px}
-.ev .so{text-align:center;color:#0f4a37;font-size:17px;font-weight:600;margin-top:10px;margin-bottom:10px}
+.ev .so{text-align:center;color:#000;font-size:17px;font-weight:600;margin-top:10px;margin-bottom:10px}
 .ev .so::before{content:"↓";display:block;font-size:26px;line-height:1}
 .ev .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
 .ev .two>div{border-radius:10px;padding:14px 18px;border:1.5px solid}
 .ev .two h3{margin:0 0 4px;font-size:15px}
 .ev .two p{margin:0}
-.ev .bad{background:#fbeee9;border-color:#c4572b!important}.ev .bad h3{color:#96401d}
-.ev .good{background:#e9f3ef;border-color:#1f7a5c!important}.ev .good h3{color:#0f4a37}
-.ev .limit{margin:14px 0 0!important;color:#5c5f66;font-size:15px}
+.ev .bad{background:#fafafa;border-color:#757575!important}.ev .bad h3{color:#5c5c5c}
+.ev .good{background:#fff;border-color:#4d4d4d!important}.ev .good h3{color:#000}
+.ev .limit{margin:14px 0 0!important;color:#5c5c5c;font-size:15px}
 .ev table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-.ev th,.ev td{padding:7px 14px;text-align:right;border-top:1px solid #c9ced6}
+.ev th,.ev td{padding:7px 14px;text-align:right;border-top:1px solid #d0d0d0}
 .ev th{font-size:14px;border-top:0;vertical-align:bottom}
 .ev th:first-child,.ev td:first-child{text-align:left}
-.ev tr.key td{font-weight:700;border-top:2px solid #1a1a1a}
-.ev td.ok{color:#0f4a37;font-weight:700}
-.ev .in td:first-child{padding-left:38px;color:#5c5f66}
-.ev .slip{max-width:620px;border:2px dashed #9a9a9a;border-radius:10px;background:#fafaf8;padding:12px 8px}
+.ev tr.key td{font-weight:700;border-top:2px solid #000}
+.ev td.ok{color:#000;font-weight:700}
+.ev .in td:first-child{padding-left:38px;color:#5c5c5c}
+.ev .slip{max-width:620px;border:2px dashed #9a9a9a;border-radius:10px;background:#fafafa;padding:12px 8px}
 .ev .slip b{display:block;padding:0 14px 6px}
 .ev .bars{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px 16px;align-items:center}
 .ev .bars>span{font-weight:600}
-.ev .bars small{display:block;font-weight:400;font-size:14px;color:#5c5f66}
+.ev .bars small{display:block;font-weight:400;font-size:14px;color:#5c5c5c}
 .ev .bar{display:flex;height:56px;overflow:visible;background:none;border-radius:0}
-.ev .bar i{display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:600;line-height:1.2;text-align:center;border:1.5px solid #1a1a1a;margin-left:-1.5px;min-width:0;white-space:nowrap}
-.ev .cached{background:#c9ced6}.ev .new{background:#2f6db5;color:#fff}.ev .out{background:#e0891e}.ev .all{background:#d9ebe4}.ev .none{border-color:transparent!important}
+.ev .bar i{display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:600;line-height:1.2;text-align:center;border:1.5px solid #000;margin-left:-1.5px;min-width:0;white-space:nowrap}
+.ev .cached{background:#d0d0d0}.ev .new{background:#8c8c8c}.ev .write{background:#4d4d4d;color:#fff}.ev .out{background:#000;color:#fff}.ev .all{background:#ececec}.ev .none{border-color:transparent!important}
 .ev .box .sum{text-align:center;font-size:21px;font-weight:600;margin:16px 0 0;max-width:none;font-variant-numeric:tabular-nums}
 .ev .three{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.ev .three div{border:1.5px solid #9a9a9a;border-radius:10px;background:#fafaf8;padding:14px 18px}
+.ev .three div{border:1.5px solid #9a9a9a;border-radius:10px;background:#fafafa;padding:14px 18px}
 .ev .three h3{margin:0 0 4px;font-size:17px}.ev .three p{margin:0}
-.ev .last .no{background:#6b6b6b}
+.ev .last .no{background:#666}
 .ev .own{text-align:center;margin-top:32px}
 .ev .own h2{margin-bottom:8px}.ev .own p{margin:0 auto 16px;max-width:760px}
-.ev .own button{font:inherit;font-weight:600;color:#fff;background:#1a1a1a;border:0;border-radius:8px;padding:12px 24px;cursor:pointer}
-.ev a{color:#185f50}
-.ev .big{font-size:40px;text-align:center;line-height:1.15;margin-top:72px;margin-bottom:12px;padding-top:48px;border-top:3px solid #1a1a1a}
-.ev .big span{display:block;width:max-content;margin:0 auto 14px;padding:4px 16px;border-radius:99px;background:#1a1a1a;color:#fff;font-size:16px;font-weight:600}
+.ev .own button{font:inherit;font-weight:600;color:#fff;background:#000;border:0;border-radius:8px;padding:12px 24px;cursor:pointer}
+.ev a{color:#000}
+.ev .big{font-size:40px;text-align:center;line-height:1.15;margin-top:72px;margin-bottom:12px;padding-top:48px;border-top:3px solid #000}
+.ev .big span{display:block;width:max-content;margin:0 auto 14px;padding:4px 16px;border-radius:99px;background:#000;color:#fff;font-size:16px;font-weight:600}
 .ev .lead{text-wrap:balance}.ev .own .limit{margin-top:12px!important}.ev .own .limit{text-align:center;margin-left:auto!important;margin-right:auto!important}
-.ev .adv .no{background:#1a1a1a}.ev .adv.last .no{background:#6b6b6b}
+.ev .adv .no{background:#000}.ev .adv.last .no{background:#666}
 .ev code{font-size:.92em;overflow-wrap:anywhere}
 .ev .map{display:flex;gap:26px;list-style:none;padding:0;margin-bottom:32px}
-.ev .map li{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:2px solid #1a1a1a;border-radius:10px;padding:10px 8px;font-weight:600;font-size:15px}
+.ev .map li{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:2px solid #000;border-radius:10px;padding:10px 8px;font-weight:600;font-size:15px}
 .ev .map li+li::before{content:"→";position:absolute;left:-23px;font-size:18px}
-.ev .map b{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:6px;background:#1a1a1a;color:#fff}
-.ev .map .on{background:#f1f1ee;border-style:dashed}
+.ev .map b{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:6px;background:#000;color:#fff}
+.ev .map .on{background:#f1f1f1;border-style:dashed}
 .ev .fork{display:grid;grid-template-columns:1fr 44px 1.4fr 44px 1fr;align-items:center;margin:0 0 16px;font-weight:600;text-align:center}
-.ev .fork div div,.ev .fork .src,.ev .fork .end{border:1.5px solid #1a1a1a;border-radius:10px;padding:16px 12px;background:#fafaf8}
-.ev .fork .mid{grid-column:3;display:grid;gap:12px}.ev .fork .mid div:first-child{background:#d9ebe4}.ev .fork .mid div:last-child{background:#c9ced6}
+.ev .fork div div,.ev .fork .src,.ev .fork .end{border:1.5px solid #000;border-radius:10px;padding:16px 12px;background:#fafafa}
+.ev .fork .mid{grid-column:3;display:grid;gap:12px}.ev .fork .mid div:first-child{background:#ececec}.ev .fork .mid div:last-child{background:#d0d0d0}
 .ev .fork .end{grid-column:5;grid-row:1}.ev .fork .src,.ev .fork .mid{position:relative}
 .ev .fork .src::after,.ev .fork .mid::after{content:"→";position:absolute;right:-34px;top:50%;transform:translateY(-50%);font-size:26px;font-weight:400}
 .ev .harm td,.ev .harm th{text-align:left;width:50%}.ev .harm td:last-child{font-weight:600}
 .ev .climb{display:flex;align-items:flex-end;gap:8px;list-style:none;margin:0 0 18px;padding:0}
-.ev .climb li{flex:1;display:grid;align-content:center;text-align:center;font-weight:600;background:#d9ebe4;border:1.5px solid #1f7a5c;border-radius:8px;height:60px}
+.ev .climb li{flex:1;display:grid;align-content:center;text-align:center;font-weight:600;background:#ececec;border:1.5px solid #4d4d4d;border-radius:8px;height:60px}
 .ev .climb li:nth-child(2){height:74px}.ev .climb li:nth-child(3){height:88px}.ev .climb li:nth-child(4){height:102px}.ev .climb li:nth-child(5){height:116px}
-.ev .climb small{font-weight:400;font-size:14px;color:#0f4a37}
+.ev .climb small{font-weight:400;font-size:14px;color:#000}
 .ev .grid{display:grid;grid-template-columns:repeat(25,1fr);gap:4px;margin:0 0 14px}
 .ev .grid i{height:24px;border-radius:4px}
-.ev i.ok{background:#1f7a5c}.ev i.quiet{background:#c9ced6}.ev i.late{background:#c4572b}
+.ev i.ok{background:#4d4d4d}.ev i.quiet{background:#d0d0d0}.ev i.late{background:#757575}
 .ev .key3{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 26px}.ev .key3 i{display:inline-block;width:15px;height:15px;border-radius:3px;margin-right:8px;vertical-align:-2px}
-.ev .run pre{display:inline-block;margin:0;font:600 20px ui-monospace,monospace;background:#1a1a1a;color:#fff;border-radius:8px;padding:12px 26px}
+.ev .run pre{display:inline-block;margin:0;font:600 20px ui-monospace,monospace;background:#000;color:#fff;border-radius:8px;padding:12px 26px}
 @media(max-width:1100px){.ev .step{grid-template-columns:60px minmax(0,1fr)}.ev .bars{grid-template-columns:150px minmax(0,1fr)}.ev .bar i{font-size:13px}}
 </style>
 <style>
 /* Drawing only: the app supplies the page frame. */
-*{box-sizing:border-box}html,body{height:100%;margin:0;background:#fafaf8}
-.top{height:56px;display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid #e6e6e1;background:#fff;font:14px system-ui,sans-serif}
-.top b{font-size:20px}.top nav{margin-left:auto;display:flex;border:1px solid #e6e6e1;border-radius:7px}.top span{padding:6px 16px;font-size:13px;color:#5c5f66}
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#fafafa}
+.top{height:56px;display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid #e4e4e4;background:#fff;font:14px Jost,system-ui,sans-serif}
+.top b{font-size:20px}.top nav{margin-left:auto;display:flex;border:1px solid #e4e4e4;border-radius:7px}.top span{padding:6px 16px;font-size:13px;color:#5c5c5c}
 </style></head><body>
 <div class="top"><span>‹ About</span><b>How do you know?</b><nav><span>Day</span><span>Summaries</span><span>About</span></nav></div>
 <main class="ev">

@@ -118,6 +118,28 @@ for (const name of engines) test(name,async t => {
     }
   })
 
+  await t.test('every screen keeps the look of the bar: greys, and one font',async () => {
+    const page = await open(day)
+    for (const path of screens) {
+      await page.show(path)
+      if (path===day) await page.click('[data-action=expand]')
+      const odd = await page.evaluate(() => {
+        // Only these reds, which mark a failed check, are not grey.
+        const reds = ['rgb(147, 36, 32)','rgb(125, 31, 27)','rgb(200, 86, 79)','rgb(255, 232, 229)'], found = new Set
+        for (const el of document.querySelectorAll('body, body *')) {
+          const style = getComputedStyle(el)
+          for (const name of ['color','backgroundColor','borderTopColor','borderLeftColor','fill','stroke']) {
+            const [r,g,b,a] = style[name].match(/[\d.]+/g)?.map(Number) ?? []
+            if (r!==undefined && a!==0 && !(r===g && g===b) && !reds.includes(style[name])) found.add(`${el.tagName}.${el.getAttribute('class')} ${name} ${style[name]}`)
+          }
+          if (!/^"?Jost|monospace/.test(style.fontFamily)) found.add(`${el.tagName}.${el.getAttribute('class')} ${style.fontFamily}`)
+        }
+        return [...found].slice(0,8)
+      })
+      assert.deepEqual(odd,[],path)
+    }
+  })
+
   await t.test('Back returns to the same place on Day',async () => {
     const page = await open(day), top = () => page.evaluate(() => document.querySelector('.col').scrollTop)
     await page.click('[data-action=expand]')
@@ -188,10 +210,10 @@ for (const name of engines) test(name,async t => {
   await t.test('Windows high contrast keeps the bars and the chosen tab',{ skip:name==='webkit' },async () => {
     const page = await open(day,{ forcedColors:'active' })
     const color = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundColor,selector)
-    assert.equal(await color('.bar i'),'rgb(47, 109, 181)')
+    assert.equal(await color('.bar i'),'rgb(140, 140, 140)')
     assert.notEqual(await color('.tabs .on'),await color('.tabs button:not(.on)'))
     await page.show(conversation)
-    assert.equal(await color('.leg i'),'rgb(201, 206, 214)')
+    assert.equal(await color('.leg i'),'rgb(208, 208, 208)')
     assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar nav a:not([aria-current])'))
     // The chosen page must also stand out from the bar itself.
     assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar'))

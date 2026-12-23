@@ -18,10 +18,10 @@ export const bar = (current, back = '') => topbar(`${back}<nav aria-label="Scree
   `<a href="${href}"${name === current ? ` aria-current="${back ? 'true' : 'page'}"` : ''}${name === 'Day' && back ? ' data-day' : ''}>${name}</a>`).join('')}</nav>`)
 export const BAR_STYLE = `
 #tabs span a{margin:0;font:inherit;color:inherit;text-decoration:none}
-#tabs span{position:relative}#tabs span:has(a):hover{background:#eef4f1;color:#1a1a1a}
+#tabs span{position:relative}#tabs span:has(a):hover{background:#f0f0f0;color:#000}
 #tabs span a::after{content:"";position:absolute;inset:-1.5px;border-radius:10px 10px 0 0}
-#tabs span a:focus-visible{outline:0}#tabs span a:focus-visible::after{outline:3px solid #2f6db5;outline-offset:-3px}
-#tabs>a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#185f50;text-underline-offset:3px}
+#tabs span a:focus-visible{outline:0}#tabs span a:focus-visible::after{outline:3px solid #000;outline-offset:-3px}
+#tabs>a{margin-left:auto;align-self:center;font-size:14px;font-weight:600;color:#000;text-underline-offset:3px}
 @media (max-width:1199.98px){main.wide{display:none!important}}
 @media (min-width:1200px){main.narrow{display:none!important}}
 @media (forced-colors:active){:is(.leg,.pl,.stk) i{forced-color-adjust:none}}`
