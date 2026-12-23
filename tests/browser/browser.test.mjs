@@ -57,9 +57,9 @@ for (const name of engines) test(name,async t => {
       const call = request({ host:'127.0.0.1', port, path:url.pathname, agent:false, headers:{ Host:own } })
       call.end()
       const [res] = await once(call,'response')
-      let body = ''
-      for await (const chunk of res.setEncoding('utf8')) body += chunk
-      return route.fulfill({ status:res.statusCode, headers:res.headers, body })
+      const chunks = []
+      for await (const chunk of res) chunks.push(chunk)
+      return route.fulfill({ status:res.statusCode, headers:res.headers, body:Buffer.concat(chunks) })
     })
     page.show = async path => {
       await page.goto('about:blank')
@@ -83,6 +83,37 @@ for (const name of engines) test(name,async t => {
         const wide = await page.evaluate(() => [document.documentElement,...document.querySelectorAll('body *:not(.scroll)')]
           .filter(el => (el===document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX)) && el.scrollWidth>el.clientWidth+1).map(el => el.tagName+'.'+el.className))
         assert.deepEqual([wide,page.errors],[[],[]],`${path} at ${width}px`)
+      }
+    }
+  })
+
+  await t.test('the black bar stays on top of every screen and covers nothing',async () => {
+    const page = await open(day)
+    for (const width of [960,1280]) {
+      await page.setViewportSize({ width, height:720 })
+      for (const path of screens) {
+        await page.show(path)
+        const bar = await page.evaluate(async () => {
+          await document.fonts.ready
+          const header = document.querySelector('.appbar'), box = el => el.getBoundingClientRect()
+          const below = box(header.nextElementSibling).top
+          // A positioned part of the page, scrolled under the bar, must stay under it.
+          const layered = [...document.querySelectorAll('body *')].find(el => !header.contains(el) && el.offsetWidth && getComputedStyle(el).position==='relative')
+          let over = false
+          if (layered) {
+            window.scrollTo(0,box(layered).top+window.scrollY-20)
+            const { left, top, width, height } = box(layered), y = top+height/2
+            over = y<box(header).bottom && !header.contains(document.elementFromPoint(left+width/2,y))
+          }
+          window.scrollTo(0,1e6)
+          const [brand,next] = [header.querySelector('.brand'),header.querySelector('.brand ~ *')]
+          return { background:getComputedStyle(header).backgroundColor, top:box(header).top,
+            onTop:!over && header.contains(document.elementFromPoint(10,44)), covered:below<box(header).bottom,
+            cut:brand.scrollWidth>brand.clientWidth || box(brand).right>box(next).left, wide:header.scrollWidth>header.clientWidth,
+            logo:header.querySelector('img').naturalWidth>0,
+            font:[...document.fonts].some(f => f.family.includes('Jost') && f.status==='loaded') }
+        })
+        assert.deepEqual(bar,{ background:'rgb(0, 0, 0)', top:0, onTop:true, covered:false, cut:false, wide:false, logo:true, font:true },`${path} at ${width}px`)
       }
     }
   })
@@ -162,5 +193,7 @@ for (const name of engines) test(name,async t => {
     await page.show(conversation)
     assert.equal(await color('.leg i'),'rgb(201, 206, 214)')
     assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar nav a:not([aria-current])'))
+    // The chosen page must also stand out from the bar itself.
+    assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar'))
   })
 })

@@ -19,7 +19,11 @@ for (const name of ['01-day', '02-turn', '03-summary']) {
 }
 // Both evidence pages use the first style block of the Codex design file.
 routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
-for (const path of ['app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs']) routes.set('/' + path, ['text/javascript', path])
+routes.set('/topbar.css', ['text/css', 'topbar.css'])
+routes.set('/icon.svg', ['image/svg+xml', 'design/topbar/icon.svg'])
+routes.set('/logo.svg', ['image/svg+xml', 'design/topbar/logo.svg'])
+routes.set('/jost-light.woff2', ['font/woff2', 'design/topbar/jost-light.woff2'])
+for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 // Concurrent reloads must compare the same scan, never a stale result.
 let pendingScan
@@ -77,9 +81,10 @@ export const server = createServer(async (req, res) => {
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()
     const [type, path] = route
-    const source = await readFile(new URL(path, import.meta.url), 'utf8')
-    const body = type === 'text/css' ? source.match(/<style>([\s\S]*?)<\/style>/)[1] : source
-    res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(body)
+    const source = await readFile(new URL(path, import.meta.url))
+    // Most stylesheets are the first style block of a design file.
+    const body = type === 'text/css' && path.endsWith('.html') ? String(source).match(/<style>([\s\S]*?)<\/style>/)[1] : source
+    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? type + '; charset=utf-8' : type }).end(body)
   } catch (error) {
     console.error(error.message)
     res.writeHead(500).end()

@@ -22,7 +22,7 @@ button.pill { font-size:12px;color:var(--g1) }
 .rs .show-all { color:#c9ccd3 }
 .tabs { margin-left:auto;display:flex;flex:none;border:1px solid var(--line);border-radius:7px;overflow:hidden }
 .tabs .on { background:var(--ink);color:#fff }
-.pager + .tabs,.pager + .coverage-warning { margin-left:0 }
+
 .crumb { flex:1 }
 .warn { display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:10px;background:#ffe8e5;color:#7d1f1b;border-radius:7px;padding:8px 12px;font-size:13px }
 .warn button { flex:none;font:inherit;font-weight:600;background:#fff;border:1px solid #7d1f1b;color:#7d1f1b;border-radius:6px;padding:2px 10px }
@@ -43,7 +43,7 @@ button.pill { font-size:12px;color:var(--g1) }
 .missing-calls { margin:0 24px;overflow-wrap:anywhere }
 .missing-calls summary { cursor:pointer }
 .about-page > p { padding:16px 24px 0;line-height:1.45 }
-.coverage-warning { color:#854300;background:#fff2dc;border:1px solid #edcd98;border-radius:6px;padding:5px 9px;font:inherit;font-size:13px }
+.coverage-warning { margin-left:auto;color:#854300;background:#fff2dc;border:1px solid #edcd98;border-radius:6px;padding:5px 9px;font:inherit;font-size:13px }
 .tabs button { font:inherit;font-size:13px;color:var(--g1);padding:6px 16px;border:0;background:transparent }
 .tabs button:focus-visible { outline-offset:-3px }
 .tabs .on:focus-visible { outline-color:#8db7ea }
@@ -315,5 +315,6 @@ a.rk-r:hover{background:#f3f2ec}
   :is(.tabs,.cg) :is(.on,.sel),.sm-page :is(.sm-on,.rk-seg [aria-pressed=true]){forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}
 }
 </style>
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css">
 <script type="module" src="/app.mjs"></script>
-</head><body><p>Reading your local logs… If this text stays, update your browser.</p><noscript>TokenCostLens needs JavaScript. Turn it on for this page and reload.</noscript></body></html>
+</head><body><header class="appbar"><img src="/logo.svg" alt="" width="82" height="82"><div class="brand"><b>TokenCostLens</b><span>For Claude Code &amp; Codex CLI subscription users, in the terminal</span></div></header><p>Reading your local logs… If this text stays, update your browser.</p><noscript>TokenCostLens needs JavaScript. Turn it on for this page and reload.</noscript></body></html>
