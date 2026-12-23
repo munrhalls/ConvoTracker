@@ -11,6 +11,12 @@ Day and Turn show token usage, tool calls and observed limit changes. Summaries 
 
 ## Run locally
 
+```bash
+git clone https://github.com/munrhalls/ConvoTracker.git
+cd ConvoTracker
+node server.mjs
+```
+
 It works the same on Windows, macOS and Linux. From this directory with Node 22.23 or later, run `node server.mjs` and open [TokenCostLens](http://127.0.0.1:4317/). No install or import is needed. Opening or reloading the page reads `~/.claude/projects` and `~/.codex/sessions`. Logs stay on this computer. The server reads every log once when it starts (a few seconds). After that a reload reads only the logs that changed. Stop the server with Ctrl+C.
 
 **If Summaries does nothing, About is missing or How it works shows an empty page**, stop the old server with Ctrl+C, run `node server.mjs` again and reload the page. The old server kept the UI it loaded at startup. After this one-time restart, reloading picks up UI edits. Restart for server-side changes.
@@ -94,3 +100,9 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - Summary uses local calendar dates and Monday as the start of the week. Relative presets move each minute over the snapshot taken on page load. Reload for new log records. Entry counts and active time follow entry starts. Tokens, tools and turns follow turn starts. A turn can therefore count when its entry began before the window. Chart bars use the same turn rule.
 - In the parts ranking, the answer is the final response's output after removing recorded thinking or reasoning. Other output counts as work, with Codex reasoning listed separately. Five incomplete Claude responses in the checked logs lacked a thinking breakdown. Their 25 output tokens count as work.
 - **Open discrepancy** — Claude trace `c14eefd6` has 735,568 tokens in distinct assistant calls and 1,386,906 in session usage. Use attributable calls for D5 and D6. Keep the difference unassigned unless the logs establish where it belongs.
+
+## License
+
+[MIT](LICENSE): free to use, change and share, also in paid work, if the copyright notice stays. There is no warranty. The font Jost has its own free license, the [SIL Open Font License](design/topbar/OFL.txt).
+
+TokenCostLens is an independent project. It is not made or endorsed by Anthropic or OpenAI.
