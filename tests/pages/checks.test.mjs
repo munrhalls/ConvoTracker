@@ -151,7 +151,7 @@ test('Summary and proof distinguish missing reasoning from reported zero',async 
 })
 
 test('impossible thinking suppresses estimates and retains the original count',async t=>{
-  const entries = await claudeFixtures([])
+  const entries = structuredClone(await claudeFixtures([])) // Later tests share what was read.
   const e = entries.find(e=>e.id==='stream')
   const call = e.turns[0].calls[0]
   call.evidence.usage.output_tokens_details.thinking_tokens = 46962
@@ -188,7 +188,7 @@ test('the evidence page opens from About and from a Codex test, and leads back',
   await settle()
   const page = document.body.innerHTML
   assert.match(page,/<main class="ev">/)
-  assert.match(page,/data-action="about" data-value="">‹ About/)
+  assert.match(page,/data-action="how" data-value="codex">‹ How it works/)
   assert.doesNotMatch(page.match(/<nav class="tabs"[\s\S]*?<\/nav>/)[0],/aria-current/)
   assert.match(page,/data-action="how" data-value="" class="on">How it works</)
   assert.match(page,/class="on" aria-current="page">Codex proof<\/button><button[^>]*data-value="claude">Claude Code proof</)
@@ -234,4 +234,39 @@ test('each Day card links to its own conversation, and the way back opens that d
   assert.ok(click('pick',later.start).includes(link(later)))
   // The address already names the day, so the browser's Back button returns to it.
   assert.equal(stack.at(-1),'/#day/'+dayText(later.start))
+})
+
+test('How it works opens on the tool used last, or the one a button names',async t=>{
+  const entries = await claudeFixtures([])
+  const {click} = await mount(t,entries,[])
+  for (const [value,address] of [['','/how-it-works/claude'],['codex','/how-it-works'],['claude','/how-it-works/claude']]) {
+    click('how',value)
+    assert.equal(document.opened,address)
+  }
+})
+
+const evidence = '<main class="ev"><h1>How do you know?</h1></main>'
+test('the evidence page opens with the reader’s own logs',async t=>{
+  const words = page => page.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
+  const open = async (t,entries,findings,value,options) => { const {click} = await mount(t,entries,findings,{ evidence, ...options }); click('evidence',value); await settle(); return words(document.body.innerHTML) }
+  await t.test('own Claude logs, with the share that is shown',async t=>{
+    const entries = await claudeFixtures([])
+    // Two conversations of one session share one count.
+    const again = structuredClone(entries[0])
+    for (const turn of again.turns) for (const call of turn.calls) call.id += '-again'
+    entries.push(again)
+    for (const e of entries) e.background = { status:'known', counted:1000, listed:875, total:125, helper:0, usage:{} }
+    const page = await open(t,entries,[],'claude')
+    assert.match(page,/Your own 2 Claude Code logs [\s\S]*0 failed a check 87% of Claude Code’s own token count is shown/)
+    assert.match(page,/So totals for Claude Code run low\.[\s\S]*Counted over 2 closed sessions\./)
+    assert.match(page,/\/usage/)
+  })
+  await t.test('own Codex log that failed',async t=>{
+    const findings = []
+    const page = await open(t,parseCodex(single.replace('"cached_input_tokens":0','"cached_input_tokens":1'),findings),findings,'')
+    assert.match(page,/Your own 1 Codex log 0 match and add up 1 failed a check Numbers in a log that failed may be wrong/)
+    assert.doesNotMatch(page,/own token count is shown|\/usage/)
+  })
+  await t.test('no own logs',async t=>assert.match(await open(t,parseCodex(single),[],'claude'),/There are no Claude Code logs on this computer yet/))
+  await t.test('own logs, old server',async t=>assert.match(await open(t,parseCodex(single),[],'',{ old:true }),/Restart the local server to see the checks/))
 })

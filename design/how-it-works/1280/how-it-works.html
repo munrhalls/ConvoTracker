@@ -141,11 +141,11 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 .it:target{background:#f0f0f0;box-shadow:0 0 0 4px #000;border-radius:8px}
 </style>
 
-<nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude</span></nav>
-<h1>OpenAI Codex Conversation tokens cost anatomy</h1>
+<nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude Code</span></nav>
+<h1>Where the tokens of a Codex conversation go</h1>
 <main>
 <div class="head">
-<h2>1. The real conversation data file, called “trace”</h2><p class="intro">Codex log, 282 lines, grouped into three chunks. Underlined: what the app reads.</p></div>
+<h2>1. The real conversation data file, called “trace”</h2><p class="intro">Codex log, 282 lines, grouped into three chunks. Underlined: the main fields the app reads.</p></div>
 <div class="group" style="--g:#000">
 <div class="chunk" style="border-color:#000">
 <h3 style="background:#000">Chunk A. The conversation</h3>
@@ -295,7 +295,7 @@ aside .rec{margin:0 14px 16px 200px;width:auto}aside .rec em{width:170px}aside .
 <div class="sec" id="derived">
 <div class="side">Where the tokens went</div>
 <div>
-<div class="key"><b>From the trace:</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds, subtracts or divides trace numbers. Exact, not estimated.<br>Every percentage is worked out.</div><div class="lvl">
+<div class="key"><b>From the trace (the log file):</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds, subtracts or divides trace numbers. Exact, not estimated.<br>Every percentage is worked out.</div><div class="lvl">
 <div class="name" style="background:#000">Conversation<small>1,015,461 tokens</small></div>
 <div class="bar_h">
 <div class="seg " style="flex:127899 1 0;min-width:200px;"><b>Conversation turn 1</b><span>127,899 · 12.6%</span></div>

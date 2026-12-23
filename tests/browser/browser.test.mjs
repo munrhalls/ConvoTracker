@@ -204,6 +204,9 @@ for (const name of engines) test(name,async t => {
       return document.elementFromPoint(box.left+box.width/2,box.top+box.height/2).tagName
     })
     assert.equal(hit,'H1')
+    // A link to a field opens the folded raw log and shows that field.
+    await page.click('main.wide a[href^="#f-"]')
+    assert.ok(await page.evaluate(() => { const box = document.querySelector(location.hash).getBoundingClientRect(); return box.height>0 && box.top>=0 && box.top<innerHeight }))
     await page.click('#tabs a')
     assert.equal(new URL(page.url()).pathname,'/how-it-works/claude')
   })

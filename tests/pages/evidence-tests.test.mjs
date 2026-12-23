@@ -10,6 +10,12 @@ const file = path => new URL('../'+path,import.meta.url)
 for (const [provider,page] of Object.entries(pages)) {
   test(provider+': every test the page describes exists',()=>{
     for (const [path,name] of sources(provider)) assert.ok(readFileSync(file(path),'utf8').includes(name),path+': '+name)
+    // A test that checks nothing, or is skipped, proves nothing.
+    for (const [path,name] of sources(provider)) {
+      const body = readFileSync(file(path),'utf8').split(name)[1].split(/\n(?:  )?test\(/)[0]
+      assert.match(body,/assert\.|compareWithLogs\(/,path+': '+name)
+      assert.doesNotMatch(body,/skip:true|\.skip\(/,path+': '+name)
+    }
     const named = [...page.matchAll(/<code>tests\/([^<]+)<\/code>/g)].map(m=>m[1])
     assert.ok(named.length>5)
     for (const path of named) assert.ok(existsSync(file(path)),path)

@@ -682,12 +682,35 @@ function aboutGrowth(sample) {
     <p>${all>calls.length ? `The first ${calls.length} of ${all}` : `All ${all}`} AI calls in one of your turns, ${date(turn.start,false)} ${clock(turn.start)}. Whole turn: ${num(turn.usage.total)} tokens. <a href="${turnAddress(entry,i)}">Open this turn</a></p>`
 }
 
+function checkCounts(list) {
+  const failed = list.filter(r=>failedIssues(r).length)
+  const full = list.filter(r=>!failed.includes(r) && r.arithmetic==='Verified').length
+  return { failed, full, some:list.length-full-failed.length }
+}
+// One background count per session: its conversations share it.
+const backgrounds = () => [...new Map(entries.filter(e=>e.provider==='Claude Code').map(e=>[e.id,e.background])).values()].filter(b=>b?.status==='known')
+
+// The evidence page follows our example. The reader's own logs come first.
+function ownAnswer(name) {
+  const list = accuracy.filter(r=>r.provider===name)
+  if (legacyScan || !list.length) return `<section class="mine"><h2>Your own logs</h2><p>${legacyScan ? 'Restart the local server to see the checks of your own logs here.' : `There are no ${name} logs on this computer yet. Below is our example.`}</p></section>`
+  const { failed, full, some } = checkCounts(list)
+  const known = backgrounds(), counted = known.reduce((n,b)=>n+b.counted,0), listed = known.reduce((n,b)=>n+b.listed,0)
+  const share = name==='Claude Code' && counted ? Math.floor(ratio(listed,counted)) : null
+  const facts = [[full,'match and add up'],...(some ? [[some,'no mistake found, but some detail is missing']] : []),[failed.length,'failed a check'],...(share==null ? [] : [[share+'%','of Claude Code’s own token count is shown']])]
+  return `<section class="mine"><h2>Your own ${num(list.length)} ${name} log${list.length===1?'':'s'}</h2>
+    <ul class="big3">${facts.map(([n,text])=>`<li><b>${typeof n==='number' ? num(n) : n}</b>${text}</li>`).join('')}</ul>
+    ${failed.length ? '<p>Numbers in a log that failed may be wrong. Day marks them with ⚠ and the reason.</p>' : ''}
+    ${name==='Codex' ? '<p>A call that Codex never wrote down cannot be seen here.</p>' : share==null ? '<p><b>Totals for Claude Code can run low.</b> It also calls the AI in the background and logs only a sum, once a session has closed.</p>'
+      : `<p><b>${share===100 ? 'Totals for Claude Code can run low.' : 'So totals for Claude Code run low.'}</b> The rest is background use: calls Claude Code makes on its own. The log has only their sum, so no total includes it. Counted over ${num(known.length)} closed session${known.length===1?'':'s'}.</p>
+      <p><b>Check it with Claude Code itself:</b> before you close a session, type <code>/usage</code> and look at “Usage by model”. That is Claude Code’s own count. With background use it can be higher than the app.</p>`}
+    <button type="button" class="cta" ${action('checkOwn')}>Check one of my conversations</button></section>`
+}
+
 function aboutChecks() {
   if (legacyScan) return '<p>Restart the local server and reload to see accuracy checks.</p>'
   if (!accuracy.length) return '<p>No session logs were found yet.</p>'
-  const failed = accuracy.filter(r=>failedIssues(r).length)
-  const full = accuracy.filter(r=>!failed.includes(r) && r.arithmetic==='Verified').length
-  const some = accuracy.length-full-failed.length
+  const { failed, full, some } = checkCounts(accuracy)
   return `<p>On every load, the numbers of each AI call are compared with its log line and every sum is added again. Your ${num(accuracy.length)} session log${accuracy.length===1?'':'s'}:</p>
     <ul class="results"><li><strong class="grade Verified">${num(full)}</strong> match and add up</li>
       ${some ? `<li><strong class="grade Partial">${num(some)}</strong> no mistake found, but the log leaves out some detail</li>` : ''}
@@ -697,7 +720,7 @@ function aboutChecks() {
 // Conversations split by a pause share one session, so each session counts once.
 function aboutBackground() {
   const claude = entries.filter(e=>e.provider==='Claude Code')
-  const known = [...new Map(claude.map(e=>[e.id,e.background])).values()].filter(b=>b?.status==='known').reduce((n,b)=>n+b.total,0)
+  const known = backgrounds().reduce((n,b)=>n+b.total,0)
   return known ? ` Known so far: <b title="${num(known)}">${short(known)}</b>, on top of the ${short(sum(claude).total)} counted for Claude Code.` : ''
 }
 
@@ -794,9 +817,9 @@ async function showEvidence(provider = '') {
   }
   // The reader may have moved on while the page was loading.
   if (address !== asked) return
-  render('evidence', tabs('How it works',true), `<div class="top"><button type="button" class="back" ${action('about')}>‹ About</button>
+  render('evidence', tabs('How it works',true), `<div class="top"><button type="button" class="back" ${action('how',provider || 'codex')}>‹ How it works</button>
     <div class="date">How do you know?</div>
-    <nav class="proofs" aria-label="Proof">${[['','Codex'],['claude','Claude Code']].map(([value,name]) => `<button type="button" ${action('evidence',value)}${value === provider ? ' class="on" aria-current="page"' : ''}>${name} proof</button>`).join('')}</nav>${coverageWarning()}</div>${page}`)
+    <nav class="proofs" aria-label="Proof">${[['','Codex'],['claude','Claude Code']].map(([value,name]) => `<button type="button" ${action('evidence',value)}${value === provider ? ' class="on" aria-current="page"' : ''}>${name} proof</button>`).join('')}</nav>${coverageWarning()}</div>${page.replace('</h1>',() => '</h1>'+ownAnswer(provider ? 'Claude Code' : 'Codex'))}`)
 }
 
 // One address per screen, so the browser's Back button and reload follow it.
@@ -899,7 +922,8 @@ document.addEventListener('click', event => {
       go('/#evidence'+(el.dataset.value && '/'+el.dataset.value))
       break
     case 'how':
-      document.defaultView.location.assign('/how-it-works')
+      // Open on the tool used last, unless the button names one.
+      document.defaultView.location.assign('/how-it-works'+((el.dataset.value || (entries[0]?.provider==='Claude Code' && 'claude'))==='claude' ? '/claude' : ''))
       break
     case 'checkOwn':
       // The newest day with a conversation, so there is something to check.

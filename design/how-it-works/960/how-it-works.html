@@ -119,13 +119,13 @@ svg{max-width:100%;height:auto}.wedge{height:120px}
 .tl h4{font-size:40px;line-height:50px;padding:14px 18px 0}.tl h4 span{font-size:22px}
 .total b{font-size:44px;line-height:56px}.three{grid-template-columns:minmax(0,1fr)}.three strong{font-size:64px;line-height:80px}
 /* H5: H4 + regroup parts 1-3 per chunk (source -> gives us -> lands in), short turn labels */
-main{display:flex;flex-direction:column}main>*{order:50}main>.head:first-child{order:0}
-.top,.top>div,#source,#source>div,#source .row,.top .row.in,#extract,#extract>div,#extract .row,main>.row.in,#flow,#flow>div,#flow .row{display:contents}
+main,.rawlog{display:flex;flex-direction:column}:is(main,.rawlog)>*{order:50}:is(main,.rawlog)>.head:first-child{order:0}
+.top,.top>div,#source,#source>div,#source .row,.top .row.in,#extract,#extract>div,#extract .row,:is(main,.rawlog)>.row.in,#flow,#flow>div,#flow .row{display:contents}
 #source .side,#extract .side,#flow .side{display:none}
 #source .chunk,#extract .trans,#flow .col,aside{width:min(780px,100%);align-self:center;box-sizing:border-box}
-#source .chunk:nth-child(1){order:1}.top .row.in .down:nth-child(1){order:2}#extract .trans:nth-child(1){order:3}main>.row.in .down:nth-child(1){order:4}#flow .col:nth-child(1){order:5}
-#source .chunk:nth-child(2){order:6}.top .row.in .down:nth-child(2){order:7}#extract .trans:nth-child(2){order:8}main>.row.in .down:nth-child(2){order:9}#flow .col:nth-child(2){order:10}
-#source .chunk:nth-child(3){order:11}.top .row.in .down:nth-child(3){order:12}#extract .trans:nth-child(3){order:13}main>.row.in .down:nth-child(3){order:14}#flow .col:nth-child(3){order:15}
+#source .chunk:nth-child(1){order:1}.top .row.in .down:nth-child(1){order:2}#extract .trans:nth-child(1){order:3}:is(main,.rawlog)>.row.in .down:nth-child(1){order:4}#flow .col:nth-child(1){order:5}
+#source .chunk:nth-child(2){order:6}.top .row.in .down:nth-child(2){order:7}#extract .trans:nth-child(2){order:8}:is(main,.rawlog)>.row.in .down:nth-child(2){order:9}#flow .col:nth-child(2){order:10}
+#source .chunk:nth-child(3){order:11}.top .row.in .down:nth-child(3){order:12}#extract .trans:nth-child(3){order:13}:is(main,.rawlog)>.row.in .down:nth-child(3){order:14}#flow .col:nth-child(3){order:15}
 #flow .col:nth-child(1),#flow .col:nth-child(2){margin-bottom:60px}aside{order:16;margin:20px auto}
 #derived .key+.lvl .seg b{font-size:0}#derived .key+.lvl .seg b::before{font-size:15px}
 #derived .key+.lvl .seg:nth-child(1) b::before{content:'Turn 1'}
@@ -163,11 +163,11 @@ aside .rec{margin:0 14px 16px 280px;width:auto}aside .rec em{width:244px}aside .
 .it:target{background:#f0f0f0;box-shadow:0 0 0 4px #000;border-radius:8px}
 </style>
 
-<nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude</span></nav>
-<h1>OpenAI Codex Conversation tokens cost anatomy</h1>
+<nav id="tabs"><span class="on" aria-current="page">Codex</span><span>Claude Code</span></nav>
+<h1>Where the tokens of a Codex conversation go</h1>
 <main>
 <div class="head">
-<h2>1. The real conversation data file, called “trace”</h2><p class="intro">Codex log, 282 lines, grouped into three chunks. Underlined: what the app reads.</p></div>
+<h2>1. The real conversation data file, called “trace”</h2><p class="intro">Codex log, 282 lines, grouped into three chunks. Underlined: the main fields the app reads.</p></div>
 <div class="top">
 <div>
 <div class="sec" id="source">
@@ -322,7 +322,7 @@ aside .rec{margin:0 14px 16px 280px;width:auto}aside .rec em{width:244px}aside .
 <div class="sec" id="derived">
 <div class="side">Where the tokens went</div>
 <div>
-<div class="key"><b>From the trace:</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds, subtracts or divides trace numbers. Exact, not estimated.<br>Every percentage is worked out.</div><div class="lvl">
+<div class="key"><b>From the trace (the log file):</b> the app reads the number as it is.<br><b>Worked out:</b> the app adds, subtracts or divides trace numbers. Exact, not estimated.<br>Every percentage is worked out.</div><div class="lvl">
 <div class="name" style="background:#000">Conversation<small>1,015,461 tokens</small></div>
 <div class="bar_h">
 <div class="seg " style="flex:127899 1 0;min-width:200px;"><b>Conversation turn 1</b><span>127,899 · 12.6%</span></div>

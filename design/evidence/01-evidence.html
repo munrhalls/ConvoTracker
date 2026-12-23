@@ -38,6 +38,12 @@
 .ev .three div{border:1.5px solid #9a9a9a;border-radius:10px;background:#fafafa;padding:14px 18px}
 .ev .three h3{margin:0 0 4px;font-size:17px}.ev .three p{margin:0}
 .ev .last .no{background:#666}
+.ev .note{margin:16px 0 0!important}
+.ev .mine{border:2px solid #000;border-radius:14px;background:#fff;padding:20px 26px;margin-bottom:28px}
+.ev .mine p{margin:0 0 10px}.ev .mine .big3{display:flex;flex-wrap:wrap;gap:10px 40px;margin:8px 0 14px;padding:0;list-style:none}.ev .mine .big3 b{display:block;font-size:34px;line-height:1.15}
+.ev .mine .cta{font-size:16px;padding:10px 20px}
+.ev details.fold{margin-top:56px}.ev .fold>*{margin-left:auto;margin-right:auto}.ev .fold>summary{cursor:pointer;width:max-content;max-width:100%;border:2px solid #000;border-radius:10px;background:#fff;padding:12px 24px;list-style-position:inside}
+.ev .fold>summary:hover{background:#f0f0f0}.ev .fold>summary:focus-visible{outline:3px solid #000;outline-offset:3px}.ev .fold>summary .big{display:inline;font-size:20px;border:0;padding:0;margin:0;font-weight:600}.ev .fold>summary .big span{display:inline;margin:0 10px 0 0;padding:2px 12px;font-size:15px}.ev .fold>.lead{margin-top:28px}
 .ev .own{text-align:center;margin-top:32px}
 .ev .own h2{margin-bottom:8px}.ev .own p{margin:0 auto 16px;max-width:760px}
 .ev .own button{font:inherit;font-weight:600;color:#fff;background:#000;border:0;border-radius:8px;padding:12px 24px;cursor:pointer}
@@ -82,7 +88,7 @@
 
 <section class="step"><div class="no">1</div><div class="box">
 <h2>Where do the numbers come from?</h2>
-<p>From Codex itself. Each time the AI answers, Codex saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one.</p>
+<p>From Codex itself. Each time the AI answers, Codex saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one. Only the split of output into work and answer is an estimate, and the app says so.</p>
 <div class="slip"><b>One real note: AI call 12 of turn 4</b><table>
 <tr><td>Input: everything the AI was given to read</td><td>38,370</td></tr>
 <tr class="in"><td>of that, read before and remembered (cached)</td><td>30,780</td></tr>
@@ -103,7 +109,7 @@
 <span>The app’s parts</span><div class="bar"><i class="cached" style="flex:30780">Cached context<br>30,780</i><i class="new" style="flex:7590">New input<br>7,590</i><i class="out" style="flex:1013;min-width:74px">Output<br>1,013</i></div></div>
 <p class="sum">30,780 + 7,590 + 1,013 = 39,383</p>
 <div class="two"><div class="bad"><h3>If this were wrong</h3><p>Say cached context were extra, not part of the input. The sum would be 70,163, far more than Codex’s total.</p></div>
-<div class="good"><h3>What we found</h3><p>The parts equal Codex’s total exactly, in all 36 calls. The same holds for all 2,721 calls in the 157 Codex files we tested.</p></div></div>
+<div class="good"><h3>What we found</h3><p>The parts equal Codex’s total exactly, in all 36 calls. The same holds for all 2,721 calls in the 157 Codex files we tested on 23 December 2026.</p></div></div>
 <p class="limit">OpenAI describes the same split: ordinary input is what is left after taking away cached tokens. <a href="https://developers.openai.com/api/docs/guides/prompt-caching" target="_blank" rel="noreferrer">OpenAI’s caching guide</a></p>
 </div></section>
 <p class="so">So each call is right. Next: are all the calls there?</p>
