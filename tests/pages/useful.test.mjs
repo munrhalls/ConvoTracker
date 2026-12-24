@@ -24,6 +24,42 @@ test('Day names what used the most, largest first, and opens it',async t=>{
   assert.match(click('jump',3),/data-action="expand" data-value="3" aria-expanded="true"/)
 })
 
+test('Show all ranks every conversation of the day, and another day starts short again',async t=>{
+  const day = [...entry('a',turn(at(1,20),100)),...entry('b',turn(at(1,15),50)),...entry('c',turn(at(1,12),250)),...entry('d',turn(at(1,9),600)),...['e','f','g','h'].flatMap((id,i)=>entry(id,turn(at(2,9+i),10)))]
+  const { click, page } = await show(t,day,{},{ hash:'#day/2026-12-01' })
+  const names = () => [...page().match(/<section class="day-top">[\s\S]*?<\/section>/)[0].matchAll(/title="shop · (\w+)"/g)].map(m=>m[1])
+  click('topall')
+  assert.deepEqual(names(),['d','c','a','b'])
+  click('pick',at(2,9))
+  assert.equal(names().length,3)
+})
+
+const automatic = (start,total,kind,detail) => turn(start,total,{ prompt:'', startedBy:{ kind, detail } })
+test('turns the reader did not type say what started them, on every screen',async t=>{
+  const list = entry('auto',turn(at(1,9),100),automatic(at(1,9,5),300,'task_notification','Build <done>'),automatic(at(1,9,10),400,'auto_continuation','limit'),automatic(at(1,9,12),100,'auto_continuation',''),turn(at(1,9,14),100,{ prompt:'' }))
+  const { click, page } = await show(t,list,{},{ hash:'#day/2026-12-01' })
+  click('expand',0)
+  for (const said of ['A background task reported back: Build &lt;done&gt;','Claude Code continued after your usage limit reset','Claude Code started this turn itself','No prompt in the log'])
+    assert.ok(page().includes(`<span class="p auto" title="${said}">${said}</span>`),said)
+  click('turn',1)
+  assert.match(page(),/NO TYPED PROMPT[\s\S]*A background task reported back: Build &lt;done&gt;/)
+  assert.match(conversation(list[0],{ ...start(list[0]), all:true }),/">A background task reported back: Build &lt;done&gt;<\/span>/)
+})
+
+test('Summaries says what started without a prompt, when it is a real share',async t=>{
+  for (const [name,typed,shown] of [['many untyped turns',300,true],['few untyped turns',9000,false]]) await t.test(name,async t=>{
+    const list = entry('auto',turn(at(1,9),typed),automatic(at(1,9,5),500,'auto_continuation','limit'),automatic(at(1,9,10),200,'task_notification','x'))
+    const { page } = await show(t,list,{},{ hash:range })
+    assert.equal(/70% of these tokens are in 2 turns\. Claude Code continued after your usage limit reset: 1 turn, 500\. A background task reported back: 1 turn, 200\./.test(text(page())),shown)
+    assert.equal(page().includes('Started without a prompt from you'),shown)
+  })
+})
+
+test('Day and Summaries say when the logs were read',async t=>{
+  for (const hash of ['','#summaries']) await t.test('read at '+(hash || 'day'),async t=>
+    assert.match((await show(t,entry('a',turn(at(1,9),50)),{},{ hash })).page(),/data-action="reload"[^>]*>Logs read at \d\d:\d\d · Reload/))
+})
+
 test('Day with few conversations needs no top list',async t=>{
   const { page } = await show(t,entry('one',turn(at(1,9),50)),{},{ hash:'#day/2026-12-01' })
   assert.doesNotMatch(page(),/day-top|of the day/)
@@ -96,5 +132,5 @@ test('a conversation page shows the prompt of the open turn and links to it',()=
   assert.match(page,new RegExp(`Turn 2 · 90.0% of the tokens · </b><span title="fix the &quot;cart&quot;">“fix the &quot;cart&quot;”</span><a href="/#turn/log%20a/${at(1,9)}/2">`))
   assert.match(page,/“small &lt;one&gt;”/)
   assert.match(text(page),/the first used 100 tokens, the last 900/)
-  assert.match(conversation(...(([x])=>[x,start(x)])(entry('b',turn(at(1,9),100,{ prompt:'' })))),/no typed prompt in the log/)
+  assert.match(conversation(...(([x])=>[x,start(x)])(entry('b',turn(at(1,9),100,{ prompt:'' })))),/No prompt in the log/)
 })

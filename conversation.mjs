@@ -1,4 +1,4 @@
-import { attachClaudeQuota, sum } from './usage.mjs'
+import { attachClaudeQuota, NO_PROMPT, starter, sum } from './usage.mjs'
 import { checkResult, dayText, issueValues, reason } from './summary.mjs'
 import { checkPage } from './page-check.mjs'
 import { usageSection } from './estimate.mjs'
@@ -70,7 +70,10 @@ const level = (color,name,detail,content) => `<div class="lvl"><div class="name"
 const wedge = (from,fill,line) => `<svg class="wedge" data-from="${from}" data-fill="${fill}" data-line="${line}"></svg>`
 
 // The reader knows a turn by what they typed, not by its number.
-const asked = turn => `<span title="${html(turn.prompt)}">${turn.prompt ? '“'+html(turn.prompt)+'”' : 'no typed prompt in the log'}</span>`
+function asked(turn) {
+  const own = starter(turn)?.filter(Boolean).join(': ')
+  return `<span title="${html(turn.prompt || own)}">${turn.prompt ? '“'+html(turn.prompt)+'”' : html(own ?? NO_PROMPT)}</span>`
+}
 
 function anatomy(entry,state) {
   const { turns, usage } = entry, turn = turns[state.turn], call = turn.calls[state.call]
