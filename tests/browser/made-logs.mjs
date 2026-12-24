@@ -10,6 +10,8 @@ const made = (id,provider,day,count) => entriesFor({ id, provider, project:'shop
     calls:Array.from({ length:3 },(_,j) => ({ id:id+i+'-'+j, thinkingTokens:20, evidence:evidence(9000*(i+1),10*i+j+1,id+i+'-'+j), time:at(day,9,i*3)+j*9000, thinking:true, tools:j<2 ? [{ name:'Bash', argument:'ls /a/long/path/'.repeat(9) }] : [],
       usage:{ carried:9000*(i+1), write:500, fresh:400, output:100, reasoning:20, total:9000*(i+1)+1000 } })) })))
 const entries = [...made('beta','Codex',16,22),...made('alpha','Claude Code',15,4)]
+// A longer list, all in November, so the other screens stay small.
+for (let i = 0; i<35; i++) entries.push(...made('gamma'+i,i%2 ? 'Codex' : 'Claude Code',-i%20,1))
 for (const { provider, turns } of entries) for (const { calls } of turns) for (const { usage, evidence } of calls) evidence.usage.input_tokens = provider==='Codex' ? usage.total-usage.output : usage.fresh
 // One wrong number: the app shows 100 new output tokens where the log says 60.
 entries[1].turns[0].calls[0].evidence.usage.output_tokens = 60
@@ -17,5 +19,6 @@ export const snapshot = JSON.stringify({ entries, readFindings:[], coverage:{}, 
 
 export const own = '127.0.0.1:4317', day = '/#day/2026-12-16'
 export const range = `/#summaries/${at(1,8)}-${at(17,8)}`
+export const many = `/#summaries/${at(-25,0)}-${at(1,0)}`
 export const conversation = `/conversations/beta/${at(16,9)}`, wrong = `/conversations/alpha/${at(15,9)}`
-export const screens = [day,`/#turn/beta/${at(16,9)}/3`,range,'/#summaries','/#about','/#evidence','/#evidence/claude','/how-it-works','/how-it-works/claude',conversation,wrong]
+export const screens = [day,`/#turn/beta/${at(16,9)}/3`,range,many,'/#summaries','/#summaries/this-month?claude',`/#summaries/${at(-60,0)}-${at(-59,0)}?codex`,'/#about','/#evidence','/#evidence/claude','/how-it-works','/how-it-works/claude',conversation,wrong]

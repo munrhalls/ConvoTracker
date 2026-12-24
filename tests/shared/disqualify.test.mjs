@@ -215,7 +215,7 @@ test('Day and Summaries are checked with the real functions, across midnight',()
   const tool = TOOLS['Claude Code'], entries = tool.read(rows,[]), [result] = verify(entries,[],[tool.log(rows)],+new Date(2026,11,2,12))
   assert.deepEqual(result.issues,[])
   assert.equal(entries.length,1)
-  // Two days with six numbers each. The periods that hold the turns: 7 minus last month.
+  // Two days with six numbers each. The periods that hold the turns: 7, not last month.
   assert.deepEqual([result.compared[0].day,result.compared[0].summary],[12,36])
 })
 

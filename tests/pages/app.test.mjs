@@ -27,18 +27,18 @@ test('Back returns from a turn to its day, and through every screen',async t=>{
   assert.equal(stack.at(-1),`/#turn/log%20a/${at(1,9)}/2`)
   assert.match(back(),/data-action="expand" data-value="0" aria-expanded="true"/)
   click('summary')
-  click('sumpreset','Last 7 days')
-  assert.equal(stack.at(-1),'/#summaries/last-7-days')
+  click('sumpreset','This month')
+  assert.equal(stack.at(-1),'/#summaries/this-month')
   click('about')
   back()
-  assert.match(page(),/data-value="Last 7 days" aria-pressed="true"/)
-  assert.match(back(),/data-value="Overview" aria-pressed="true"/)
+  assert.match(page(),/data-value="This month" aria-pressed="true"/)
+  assert.match(back(),/data-value="Last 7 days" aria-pressed="true"/)
   assert.match(back(),/Tue 1 Dec 2026/)
 })
 
 test('reload opens the same screen, and an address of a lost turn opens Day',async t=>{
   for (const [hash,text] of [[`#turn/log%20a/${at(1,15)}/1`,/Turn 1 of 1/],['#summaries/this-week',/data-value="This week" aria-pressed="true"/],
-    [`#summaries/${at(1,8)}-${at(1,20)}`,/<h2>Custom range<\/h2>/],['#about',/About TokenCostLens/],['#day/2026-12-01',/Tue 1 Dec 2026/],
+    [`#summaries/${at(1,8)}-${at(1,20)}`,/<h3>Custom range<\/h3>/],['#about',/About TokenCostLens/],['#day/2026-12-01',/Tue 1 Dec 2026/],
     ['#turn/gone/1/1',/No conversations on this day|Where your usage went/],['#nonsense',/No conversations on this day|Where your usage went/]]) {
     await t.test(hash,async t=>assert.match((await show(t,conversations(),{},{ hash })).page(),text))
   }
@@ -126,7 +126,7 @@ test('a page that loads late does not replace the screen opened since',async t=>
   click('evidence')
   click('summary')
   await new Promise(resolve=>setImmediate(resolve))
-  assert.match(page(),/class="rank-table"/)
+  assert.match(page(),/class="sm-page"/)
 })
 
 test('a conversation that goes on after midnight keeps its note, turn numbers and share',async t=>{

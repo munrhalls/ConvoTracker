@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
-import { dayStats, summarize } from '../../summary.mjs'
+import { dayStats, rankConversations, summarize } from '../../summary.mjs'
 import { claudeCalls, claudeFixtures, codexCalls, fixture } from '../helpers.mjs'
 
 // What the app shows must be what the log lines say, at every level.
@@ -32,11 +32,9 @@ for (const [name,[raw,read]] of Object.entries(logs)) {
     }
     assert.deepEqual(found,raw)
     const all = add([...raw.values()])
-    const s = summarize(entries,{ from:0, to:Date.now() },{ claude:[], codex:[] })
-    assert.deepEqual(split(s.usage),all)
-    const part = color => s.parts.filter(p => color.includes(p[2])).reduce((n,p) => n+p[3],0)
-    assert.deepEqual([part(['rd']),part(['wr']),part(['in']),part(['rs','out'])],all)
-    for (const list of [s.providers.map(p => p.total),s.traces.map(t => t.usage.total),s.buckets.map(b => b.total)]) assert.equal(total(list),total(all))
+    const ever = { from:0, to:Date.now() }
+    assert.deepEqual(split(summarize(entries,ever).usage),all)
+    assert.deepEqual(add(rankConversations(entries,ever).map(r => split(r.usage))),all)
   })
 }
 

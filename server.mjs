@@ -16,7 +16,7 @@ import { join } from 'node:path'
 // Read the UI on request so a refresh picks up local edits. Only these files
 // are public, never the transcripts or the app's data directory.
 const routes = new Map([['/', ['text/html','index.html']]])
-for (const name of ['01-day', '02-turn', '03-summary']) {
+for (const name of ['01-day', '02-turn']) {
   routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
 }
 // Both evidence pages use the first style block of the Codex design file.

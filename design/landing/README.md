@@ -26,5 +26,5 @@ The question of the page: what used up my limit today? Tested on 30 days of real
 - Over 10 conversations: the first 10, then "Show N more" with the usage they hold. An open one is never hidden.
 - "Your limits now" lists each chosen tool seen that day. Two tools have two limits, and they are never added up.
 
-## Not here yet
-- Weeks and months by usage. Summaries has them, by tokens.
+## Longer periods
+- Weeks and months by usage are on [Summaries](../summaries/README.md), with the same list and tables.

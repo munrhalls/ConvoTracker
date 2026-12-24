@@ -12,7 +12,7 @@ One turn of a made-up conversation. Its nine AI calls used 813,773 tokens, and 9
 - **Works in your browser.** Chrome, Safari, Edge, Firefox, Opera, Brave and Vivaldi, back to 2022 versions: [how that is tested](#browsers).
 - **Tries to prove itself wrong.** A second reader with its own code reads each log too, and every conversation page shows how many numbers were compared and which were wrong.
 
-Day and Turn show token usage, tool calls and observed limit changes. Summaries ranks your conversations by tokens and compares today, this week and this month with the same hours of earlier periods.
+Day and Turn show token usage, tool calls and observed limit changes. Summaries shows what used the most over a week, a month or any other period, by conversation, project and model.
 
 ## Run locally
 
@@ -30,7 +30,7 @@ It works the same on Windows, macOS and Linux. From this directory with Node 22.
 
 Choose a day, click a conversation, then click a turn. Use the arrows or chart to change turns. **‹ Day** or the browser's Back button returns to the open conversation. Every screen has its own address, so reload keeps you where you are. Everything also works from the keyboard.
 
-Open **Summaries** for today, this week and this month, or choose a preset or custom range. **Where your tokens went** lists the conversations that used the most tokens in the period. It counts only turns inside the period, so its rows add up to the period's total. Rows that are parts of one paused session say so and give their sum. When long conversations take a real share, a note says how to use less. Click a row to open that conversation. A comparison needs earlier logs that cover the whole earlier period. Without them it says there is no earlier data.
+Open **Summaries** to see what used up your limit over a longer time. It opens on the last 7 days. Choose another period, a custom range, or one tool. **Where your usage went** is the same list as on Day, and one day gives the same numbers on both. It counts only turns that start inside the period. Rows that are parts of one paused session say so and give their share together. When re-reading long conversations takes 10% or more of a tool's usage, a note says how to use less. Beside the list are your limits now, and the usage by project, AI tool, model and kind of token. **See what used it** beside a weekly limit opens exactly the time that this limit has been counting. Click a row to open that conversation. Back returns to the same place in the list.
 
 A conversation with a failed check is marked ⚠ in the list and shows the reason when open. Choose **Check these numbers** in an open conversation to inspect the full trace across days. Expand a turn and call to see the source lines and original usage fields. **About** shows where your tokens went in the last 7 days, what the checks found in your logs, what the totals leave out, and any record that could not be read. The **Claude Code** and **Codex** examples on About open **How do you know?**, which starts with the checks of your own logs and then explains step by step why the numbers are right and what they miss. Claude Code makes background calls without leaving token counts, so its totals can be too low. Verified arithmetic alone cannot establish that all calls were logged. Work and answer remain estimates.
 
@@ -125,7 +125,7 @@ Start with the [desktop design](design/desktop/README.md) and [build notes](desi
 - An automatic task or a missing user message can have recorded usage without a typed prompt. Keep those calls and show a dash for the unavailable prompt. The server reports unreadable records by trace ID and line number.
 - Count Codex compactions once using `token_usage_record`. Its `thread_token_usage` includes them even when the `token_count` total stays flat. A standalone compaction occupies its own turn row. Within a prompted turn it appears as a Work step, preserving the prompt.
 - Show observed quota changes only when readings are comparable. Concurrent traces can share a quota window.
-- Summary uses local calendar dates and Monday as the start of the week. Relative presets move each minute over the snapshot taken on page load. Reload for new log records. Entry counts and active time follow entry starts. Tokens, tools and turns follow turn starts. A turn can therefore count when its entry began before the window. Chart bars use the same turn rule.
+- Summary uses local calendar dates and Monday as the start of the week. Presets end at the moment the page is drawn. Reload for new log records. Entry counts and active time follow entry starts. Tokens, tools and turns follow turn starts. A turn can therefore count when its entry began before the window.
 - In the parts ranking, the answer is the final response's output after removing recorded thinking or reasoning. Other output counts as work, with Codex reasoning listed separately. Five incomplete Claude responses in the checked logs lacked a thinking breakdown. Their 25 output tokens count as work.
 - **Open discrepancy** — Claude trace `c14eefd6` has 735,568 tokens in distinct assistant calls and 1,386,906 in session usage. Use attributable calls for D5 and D6. Keep the difference unassigned unless the logs establish where it belongs.
 

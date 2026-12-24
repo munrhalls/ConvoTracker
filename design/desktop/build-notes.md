@@ -21,4 +21,4 @@ Superseded. The landing page design is `../landing/README.md`. `01-day.html` is 
 **T6. Chart: every turn of this entry.** One bar per turn of the entry; height = turn total, split carried (cache read) vs new (everything else). Current turn outlined. Click a bar to jump to that turn. It shows how a turn's cost depends on its position in the conversation.
 
 ## Screen 3: Summary
-Superseded. The Summaries design is `../summaries/README.md`. `03-summary.html` is kept only because the app serves its CSS.
+Superseded. The Summaries design is `../summaries/README.md`. Its page uses the CSS of Day.
