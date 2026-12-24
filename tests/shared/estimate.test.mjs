@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../../claude.mjs'
 import { parseCodex } from '../../codex.mjs'
-import { callsOf, compare, explain, limitWindows, proof, ownWindows, rate, usageSection, weigh, weighAll } from '../../estimate.mjs'
+import { FULL, callsOf, compare, explain, limitWindows, ownWindows, proof, rate, spread, usageSection, weigh, weighAll } from '../../estimate.mjs'
+import { CLAUDE, OPENAI, claudeUsage, codexUsage } from '../usage-by-hand.mjs'
+import { claude as readClaude, codex as readCodex, fixture } from '../helpers.mjs'
 
 const T0 = Date.UTC(2026,11,1), H = 3600000
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-9*Math.max(1,Math.abs(b)),a+' '+b)
@@ -36,6 +38,38 @@ test('priced use equals the log lines times the published price, by hand',() => 
   near(weighAll(callsOf(entry),'Codex').parts.reduce((a,b) => a+b)*1e6,30780*10+(38370-30780)*200+1013*1000)
 })
 
+test('every price equals the official list, for every model and kind of token',() => {
+  // One million tokens of one kind cost exactly the listed price. Haiku 5.5 has a second list for long prompts, tested by hand above.
+  const cost = (provider,model,kind,five = 0) => weigh({ usage:{ ...usage(0,0,0,0), [kind]:1e6 }, evidence:{ usage:{ cache_creation:{ ephemeral_5m_input_tokens:five } } } },{ model },provider).reduce((a,b) => a+b)
+  for (const [model,[fresh,five,hour,cached,output]] of Object.entries(CLAUDE)) {
+    const times = model === 'claude-haiku-5-5' ? 5 : 1
+    ;[['fresh',fresh*times],['write',hour*times],['write',five*times,1e6],['carried',cached*times],['output',output]].forEach(([kind,price,stored]) => near(cost('Claude Code',model,kind,stored),price))
+  }
+  // The app has credits. OpenAI's API list has dollars. A mistake in either list breaks the ratio of 25.
+  for (const [model,[fresh,cached,output]] of Object.entries(OPENAI)) [['fresh',fresh],['write',fresh],['carried',cached],['output',output]].forEach(([kind,price]) => near(cost('Codex',model,kind),25*price))
+  // No model has a price in the app that this test does not know.
+  const count = provider => explain(provider,provider==='Codex' ? model : 'claude-opus-5-6',usage(1,1,1,1)).split('All prices the app uses')[1].split('<tr><td>').length-1
+  assert.equal(count('Codex'),Object.keys(OPENAI).length)
+  // Opus 4.5 to 4.8 share a row, and so do Sonnet 4.5 and 4.6.
+  assert.equal(count('Claude Code'),Object.keys(CLAUDE).length-4)
+})
+
+test('a second calculator finds the same usage in the same log lines',() => {
+  // The fixtures keep real counts but name no priced model, so each one is priced as every model in turn.
+  const as = (name,to) => fixture(name).replace(/"model":"[^"]*"/g,`"model":"${to}"`)
+  for (const [provider,names,models,read,byHand,idOf] of [['Claude Code',['claude/stream','claude/fork'],CLAUDE,readClaude,claudeUsage,c => c.id],['Codex',['single','tools'],OPENAI,readCodex,codexUsage,c => c.evidence.responseId]]) {
+    for (const name of names) for (const to of Object.keys(models)) {
+      const log = as(name,to), { turns, entries } = read(log), expected = byHand(log)
+      const found = callsOf({ turns:turns ?? entries.flatMap(e => e.turns) })
+      assert.ok(found.length && expected.size===found.length,name)
+      for (const { call, turn } of found) {
+        assert.ok(expected.get(idOf(call))>0,name+' '+to)
+        near(weigh(call,turn,provider).reduce((a,b) => a+b)*1e6,expected.get(idOf(call)))
+      }
+    }
+  }
+})
+
 test('each model gets its own price, never that of a longer or shorter name',() => {
   const price = (provider,model) => rate(provider,model)?.[2]
   assert.deepEqual(['claude-opus-5-6','claude-opus-5','claude-opus-5-20260101','claude-opus-4-8','claude-opus-5-9','claude-fable-5-2','claude-fable-5'].map(m => price('Claude Code',m)),[4,5,5,5,undefined,8,10])
@@ -66,6 +100,31 @@ test('windows with different tokens but the same price come out equal',() => {
   // Under 5 points, whole percents say too little. Under 3 clear windows, there is nothing to compare.
   assert.equal(limitWindows(codex([[4,mixes[0][1]],[5,mixes[0][1]]]),'Codex').windows.length,1)
   assert.match(text(ownWindows('Codex',limitWindows(codex(mixes.slice(1)),'Codex'))),/Too early to compare\..*Your logs hold 2\./)
+  // 19 points are too few to show, and use of the other tool is not in the window.
+  assert.match(text(ownWindows('Codex',limitWindows(codex([mixes[0],mixes[1],[19,mixes[2][1]]]),'Codex'))),/Your logs hold 2\./)
+  const other = codex(mixes).map(e => ({ ...e, provider:'Claude Code' }))
+  assert.deepEqual(limitWindows([...codex(mixes),...other],'Codex'),limitWindows(codex(mixes),'Codex'))
+  // Tokens of a model without a price still count as tokens, as in the published proof.
+  const auto = codex(mixes.slice(0,1))
+  auto[0].turns[0].calls.push({ time:T0+H/2, model:'codex-auto-review', tools:[], usage:usage(0,0,0,500) })
+  assert.deepEqual(limitWindows(auto,'Codex').windows.map(w => [w.tokens,Math.round(w.used)]),[[40500,40]])
+})
+
+test('the published windows bear out what the pages say about them',() => {
+  near(spread([2,4]),1/3)
+  for (const [provider,most] of [['Codex',0.04],['Claude Code',0.12]]) for (const [when,list] of FULL[provider]) {
+    const tokens = spread(list.map(([,moved,n]) => n/moved)), used = spread(list.map(([,moved,,n]) => n/moved))
+    assert.ok(list.length>=3,when)
+    assert.ok(used<=most+0.005,when+' '+used)
+    assert.ok(used<tokens/2,`${when}: tokens × price is not clearly steadier than tokens`)
+    assert.ok(text(proof(provider)).includes(`up to ±${Math.round(100*tokens)}% up to ±${Math.round(100*used)}%`),when)
+  }
+})
+
+test('the example call on How it works multiplies out',() => {
+  // By hand, in dollars: 475 stored for an hour × $4, and 700 written × $10, per million.
+  const page = text(explain('Claude Code','claude-sonnet-5-5',usage(37810,475,4,700)))
+  for (const part of ['37,810 × 0.1','475 × 4','4 × 2','700 × 10','0.0038','0.0019','0.0070','0.0127']) assert.ok(page.includes(part),part+' | '+page.slice(0,900))
 })
 
 test('Claude Code windows come from logged limit hits, the status line, or both',() => {
@@ -86,19 +145,27 @@ test('a model without a price is left out and named',() => {
   const page = usageSection(entry,[entry])
   assert.match(text(page),/Left out: 1,234 tokens of codex-<new>\./)
   assert.doesNotMatch(page,/codex-<new>/)
+  // Its tokens are not in the table either, or tokens and usage would describe different calls.
+  assert.match(text(page),/Output 40,000 100% 100%/)
   entry.turns.shift()
   assert.doesNotMatch(usageSection(entry,[entry]),/about|NaN|undefined/)
 })
 
 test('a conversation is compared with its own day and tool only',() => {
-  const day = new Date(2026,11,5).getTime(), entry = (id,provider,model,time,out,readings = []) => ({ id, provider, start:time, end:time+1, title:id, turns:[{ start:time, end:time+1, model, readings, calls:[{ time, tools:[], usage:usage(0,0,0,out) }] }] })
-  const seen = (time,used) => ({ time, primary:{ used, reset:day+20*H } })
-  const mine = entry('a','Codex',model,day+10*H,300,[seen(day+10*H,12),seen(day+11*H,21)])
-  const all = [mine,entry('b','Codex',model,day+12*H,700),entry('before','Codex',model,day-1,5000),entry('after','Codex',model,day+24*H,5000),entry('other','Claude Code','claude-opus-5-6',day+10*H,5000)]
-  const page = text(usageSection(mine,all))
-  assert.match(page,/30% of all Codex usage logged on 5 Dec\./)
-  assert.match(page,/12% → 21% Your 5-hour limit while this ran/)
-  assert.doesNotMatch(page,/of your limit was used by|NaN|undefined/)
+  const day = new Date(2026,11,5).getTime()
+  const entry = (id,provider,readings,...uses) => ({ id, provider, start:uses[0][0], end:uses.at(-1)[0]+1, title:id, turns:uses.map(([time,out],i) => ({ start:time, end:time+1, model, readings:i ? [] : readings, calls:[{ time, tools:[], usage:usage(0,0,0,out) }] })) })
+  const seen = (time,used,reset = day+20*H) => ({ time, primary:{ used, reset } })
+  const mine = (...readings) => entry('a','Codex',readings,[day+10*H,300])
+  // Two conversations cross midnight: only their calls of this day count. The other tool names the same model, so only the tool keeps it out.
+  const rest = [entry('b','Codex',[],[day+12*H,500]),entry('from yesterday','Codex',[],[day-1,5000],[day+1,100]),entry('into tomorrow','Codex',[],[day+24*H-1,100],[day+24*H,5000]),entry('other tool','Claude Code',[],[day+10*H,5000])]
+  const page = (...readings) => { const own = mine(...readings); return text(usageSection(own,[own,...rest])) }
+  const good = page(seen(day+10*H,12),seen(day+11*H,21))
+  assert.match(good,/30% of all Codex usage logged on 5 Dec\./)
+  assert.match(good,/12% → 21% Your 5-hour limit while this ran/)
+  assert.doesNotMatch(good,/NaN|undefined/)
+  // A new window, or a percentage that falls, does not measure this conversation.
+  assert.match(page(seen(day+10*H,12),seen(day+11*H,21,day+25*H)),/No limit readings from the start/)
+  assert.match(page(seen(day+10*H,21),seen(day+11*H,12)),/No limit readings from the start/)
   const u = usage(30780,0,7590,1013), table = compare(u,weigh({ usage:u },{ model },'Codex'))
   // By hand: 30,780 × 10 of 2,838,800.
   assert.match(text(table),/Cached context 30,780 78% 11%/)
