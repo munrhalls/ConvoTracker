@@ -60,7 +60,7 @@ const median = list => { const s = [...list].sort((a,b) => a-b), i = s.length>>1
 // `hits` are moments when Claude Code logged that the 5-hour limit was reached.
 export function limitWindows(entries,provider,readings = [],hits = []) {
   const own = entries.filter(e => e.provider===provider)
-  const calls = own.flatMap(callsOf).map(({ call, turn }) => ({ time:call.time, tokens:call.usage.total, parts:weigh(call,turn,provider) })).filter(c => c.parts)
+  const calls = own.flatMap(callsOf).map(({ call, turn }) => ({ time:call.time, tokens:call.usage.total, used:total(weigh(call,turn,provider) ?? [0]) }))
   const all = provider==='Codex' ? own.flatMap(e => e.turns.flatMap(t => t.readings)) : readings
   const from = kind => {
     const groups = new Map()
@@ -74,7 +74,7 @@ export function limitWindows(entries,provider,readings = [],hits = []) {
       if (list.every(r => r.hit)) list = [{ time:list[0].reset-HOURS5, used:0 },list[0]]
       // Sessions side by side can log an old, lower percentage late.
       const first = list[0], top = Math.max(...list.map(r => r.used)), last = list.find(r => r.used===top), moved = top-first.used
-      const own = calls.filter(c => c.time>first.time && c.time<=last.time), used = total(own.map(c => total(c.parts)))
+      const own = calls.filter(c => c.time>first.time && c.time<=last.time), used = total(own.map(c => c.used))
       return moved>=STEP && used ? [{ time:first.time, end:last.time, moved, used, tokens:total(own.map(c => c.tokens)) }] : []
     }).sort((a,b) => a.time-b.time)
   }

@@ -7,13 +7,24 @@ Run `node --test` from the repository root with Node 22.23 or later. No dependen
 | Folder | What it checks |
 | --- | --- |
 | `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
-| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. [disqualify](shared/disqualify.test.mjs): one planted mistake per check, for each tool. Also grades, summaries, notes, call history and reload. |
+| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. [disqualify](shared/disqualify.test.mjs): one planted mistake per check, for each tool. [estimate](shared/estimate.test.mjs): usage. Also grades, summaries, notes, call history and reload. |
 | `pages/` | What each page shows, and who may ask the server for it. |
 | `os/` | The real app as a process on this system: folders, difficult names, open and locked files, a used port, and the status line commands in each shell. |
 | `browser/` | Every screen in real browser engines. Skipped unless you name the browsers. CI always runs it. |
 | `local/` | The same comparison over every log on this computer. Skipped without logs, so CI skips it. Safe while a session is writing its log. |
 
 A new log shape gets a small made-up trace in `claude/` or `codex/`, never a copy of private text.
+
+## Usage: tokens × price
+
+[usage-by-hand.mjs](usage-by-hand.mjs) is the second calculator. It works from the raw log lines, shares no code with `estimate.mjs`, and has the official prices typed again. For Codex it uses another official list than the app: OpenAI's API prices in dollars, which are 1/25 of the credits on every line.
+
+- `shared/estimate.test.mjs` compares every price, and the usage of the fixtures. It also holds the published proof to what the pages say about it.
+- `local/usage.test.mjs` compares every call on this computer. Where the author's logs are, it also finds every window of the published proof again.
+
+On 24 December 2026: 11,569 Claude Code calls and 2,590 Codex calls, 0 differences, all 11 windows found. 34 mistakes were planted in `estimate.mjs`, one at a time. The tests before this missed 14, these miss none.
+
+These tests prove the arithmetic and the prices. That price is the right guide to a limit is shown by the windows, and can only be shown by a real limit.
 
 ## Browsers
 
