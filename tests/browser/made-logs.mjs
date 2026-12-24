@@ -6,7 +6,7 @@ export const at = (day,hour,minute = 0) => +new Date(2026,11,day,hour,minute)
 const evidence = (carried,line,responseId) => ({ line, lines:[line], responseId, usage:{ input_tokens:0, cached_input_tokens:carried, cache_write_input_tokens:500, output_tokens:100, reasoning_output_tokens:20, total_tokens:carried+1000,
   cache_read_input_tokens:carried, cache_creation_input_tokens:500, output_tokens_details:{ thinking_tokens:20 } } })
 const made = (id,provider,day,count) => entriesFor({ id, provider, project:'shop', title:id+' with a title too long to fit in one row of the page'.repeat(2) },
-  Array.from({ length:count },(_,i) => ({ start:at(day,9,i*3), end:at(day,9,i*3+1), prompt:'A long prompt line.\n'.repeat(20), result:'A result line.\n'.repeat(60), model:'model', effort:'high', readings:[],
+  Array.from({ length:count },(_,i) => ({ start:at(day,9,i*3), end:at(day,9,i*3+1), prompt:'A long prompt line.\n'.repeat(20), result:'A result line.\n'.repeat(60), model:provider==='Codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6', effort:'high', readings:[],
     calls:Array.from({ length:3 },(_,j) => ({ id:id+i+'-'+j, thinkingTokens:20, evidence:evidence(9000*(i+1),10*i+j+1,id+i+'-'+j), time:at(day,9,i*3)+j*9000, thinking:true, tools:j<2 ? [{ name:'Bash', argument:'ls /a/long/path/'.repeat(9) }] : [],
       usage:{ carried:9000*(i+1), write:500, fresh:400, output:100, reasoning:20, total:9000*(i+1)+1000 } })) })))
 const entries = [...made('beta','Codex',16,22),...made('alpha','Claude Code',15,4)]

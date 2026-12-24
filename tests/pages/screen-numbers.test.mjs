@@ -28,15 +28,18 @@ for (const [provider,short] of [['Claude Code','Claude'],['Codex','Codex']]) tes
 
   await screen('Day','#day/2026-12-01',({ click }) => {
     const page = click('expand',0)
-    says(page,'900 tokens used',short+' 900 · 100%','New input 7% Cache write 13% Cached context 68% Output 12%','0 tool calls 500 first turn','0 tool calls 400 −100')
+    says(page,'900 tokens used','Cached context – 610 Cache write – 120 New input – 60 Output – 110','New input 7% Cache write 13% Cached context 68% Output 12%','0 tool calls 500 first turn','0 tool calls 400 −100')
     assert.deepEqual([widths(page,'title="500"><span class="m">'),widths(page,'title="400"><span class="m">')],[[8,18,60,14],[4,6,62,8]])
     if (background) says(page,'+ 350 background tokens')
   })
-  await screen('Day top','#day/2026-12-01',({ page }) => {
-    const [top] = page().match(/<section class="day-top">[\s\S]*?<\/section>/)
-    says(top,'shop · one 900 94%','m3 30 3%','m2 20 2%')
-    assert.deepEqual([...top.matchAll(/rk-b">(.*?)<\/span>/g)].map(([,bar]) => Math.round([...bar.matchAll(/width:([\d.]+)%/g)].reduce((n,m) => n+Number(m[1]),0))),[100,3,2])
-  },[entry,...more])
+  // The price in dollars per million, by hand: Opus 5.6 new 4, cached 0.2, stored 8, output 20. GPT-6.3 Astra 8, 0.4, 8, 40.
+  // In units of new input, both tools: new 1, cached 0.05, output 5, stored 2 for Claude Code and 1 for Codex.
+  // "one": 60 + 30.5 + 120 × 2 + 550 = 880.5. m1: 1 + 0.1 + 6 + 20 = 27.1, m2 twice and m3 three times that. Codex: 760.5 and 24.1.
+  const model = provider==='Codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6', named = list => list.map(e => ({ ...e, turns:e.turns.map(t => ({ ...t, model })) }))
+  await screen('Day list','#day/2026-12-01',({ page }) => {
+    const list = page().match(/<section class="day-list">[\s\S]*?<\/section>/)[0]
+    says(list,'2 turns 84% 900','1 turn 8% 30','1 turn 5% 20','1 turn 3% 10')
+  },named([entry,...more]))
   await screen('Turn',`#turn/a/${entry.start}/1`,({ page }) => {
     says(page(),'100 context carried in','from the cache 300 60%','written to cache 90 18%','not cached 40 8%','the answer 70 14%','Total 500','1 — 180','2 — 320','T1 500','T2 400')
     const heights = [...page().matchAll(/class="bar" style="height:([\d.]+)px/g)].map(m => Math.round(m[1]))

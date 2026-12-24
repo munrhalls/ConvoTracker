@@ -18,8 +18,8 @@ for (const corrupt of [false,true]) {
     const findings = []
     const entries = parseCodex(corrupt ? single.replace('"cached_input_tokens":0','"cached_input_tokens":1') : single,findings)
     const {snapshot,click,dialog} = await mount(t,entries,findings)
-    const day = click('pick',entries[0].start)
-    assert.match(day,/Check these numbers/)
+    click('pick',entries[0].start)
+    assert.match(click('expand',0),/Check these numbers/)
     click('inspect',0)
     assert.ok(dialog.open)
     const about = click('about')
@@ -120,7 +120,8 @@ test('each proof opens in the dialog and keeps raw markup inert',async t=>{
   const [entry] = parseCodex(single.replace('id-13','other').replace('"usage":{','"usage":{"note":"</pre><img>",'),findings)
   entry.turns[0].result = "sanitized answer"
   const {click,dialog} = await mount(t,[...entries,entry],findings)
-  assert.match(click('pick',entry.start),/data-action="inspect" data-value="1"/)
+  click('pick',entry.start)
+  assert.match(click('expand',1),/data-action="inspect" data-value="1"/)
   click('inspect',1)
   assert.match(dialog.innerHTML,/Evidence is incomplete/)
   assert.match(dialog.innerHTML,/A check failed/)
@@ -221,7 +222,7 @@ test('How it works sits before About, opens its own page, and leads back to a sc
   assert.equal(document.opened,'/how-it-works')
 })
 
-test('each Day card links to its own conversation, and the way back opens that day',async t=>{
+test('each open conversation on Day links to its own conversation, and the way back opens that day',async t=>{
   const findings = []
   const [first] = parseCodex(single,findings)
   const later = structuredClone(first)
@@ -229,9 +230,10 @@ test('each Day card links to its own conversation, and the way back opens that d
   for (const item of [later,...later.turns]) { item.start += shift; item.end += shift }
   const {click,stack} = await mount(t,[later,first],findings,{ hash:'#day/'+dayText(first.start) })
   const link = e => `href="/conversations/${e.id}/${e.start}"`
-  assert.ok(document.body.innerHTML.includes(link(first)))
+  assert.ok(click('expand',1).includes(link(first)))
   assert.ok(!document.body.innerHTML.includes(link(later)))
-  assert.ok(click('pick',later.start).includes(link(later)))
+  click('pick',later.start)
+  assert.ok(click('expand',0).includes(link(later)))
   // The address already names the day, so the browser's Back button returns to it.
   assert.equal(stack.at(-1),'/#day/'+dayText(later.start))
 })

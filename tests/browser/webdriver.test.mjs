@@ -104,6 +104,7 @@ test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => 
 
   await t.test('a proof opens and closes',async () => {
     await show(day)
+    await click('[data-action=expand]')
     await click('[data-action=inspect]')
     await seen('dialog[open]')
     await run(`document.querySelector('dialog').close()`)

@@ -14,19 +14,64 @@ const show = (t,entries,extra,options) => mount(t,{ entries, accuracy:[], ...ext
 const range = `#summaries/${at(1,0)}-${at(2,0)}`
 const text = page => page.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
 
-test('Day names what used the most, largest first, and opens it',async t=>{
-  const day = [...entry('late',turn(at(1,20),100)),...entry('small',turn(at(1,15),50)),...entry('mid',turn(at(1,12),250)),...entry('big',turn(at(1,9),600))]
-  const { click, page } = await show(t,day,{},{ hash:'#day/2026-12-01' })
-  const [top] = page().match(/<section class="day-top">[\s\S]*?<\/section>/)
-  assert.deepEqual([...top.matchAll(/title="shop · (\w+)"/g)].map(m=>m[1]),['big','mid','late'])
-  assert.match(text(top),/top 3 of 4 conversations · 95% of the day’s tokens/)
-  assert.match(text(page()),/50 tokens logged · 5% of the day/)
-  assert.match(click('jump',3),/data-action="expand" data-value="3" aria-expanded="true"/)
+// Usage differs from tokens on purpose: 'cached' has the most tokens and little usage.
+const priced = (id,provider,model,time,usage) => entriesFor({ id, provider, project:'shop', title:id },
+  [{ start:time, end:time+1000, prompt:'p', readings:[], model, calls:[{ time, tools:[], usage:{ carried:0, write:0, fresh:0, output:0, reasoning:0, ...usage, total:Object.values(usage).reduce((a,b)=>a+b) } }] }])[0]
+// By hand, in dollars: 2M × 0.2 = 0.4 · 50k × 20 = 1 · 60k × 1,000 credits = 60 credits = 2.4 · 10k × 20 = 0.2. Together 4.
+const both = () => [priced('small','Claude Code','claude-opus-5-6',at(1,20),{ output:10000 }),priced('codex','Codex','gpt-6.3-astra',at(1,15),{ output:60000 }),
+  priced('writer','Claude Code','claude-opus-5-6',at(1,12),{ output:50000 }),priced('cached','Claude Code','claude-opus-5-6',at(1,9),{ carried:2000000 })]
+const names = page => [...page.matchAll(/<b title="shop · (\w+)"/g)].map(m=>m[1])
+const shares = page => [...page.matchAll(/<b class="cv-u">([^<]*)</g)].map(m=>m[1])
+
+test('Day ranks by usage, not tokens, with both tools on one scale',async t=>{
+  const { click, page, stack, back } = await show(t,both(),{},{ hash:'#day/2026-12-01' })
+  assert.deepEqual([names(page()),shares(page())],[['codex','writer','cached','small'],['60%','25%','10%','5%']])
+  assert.match(text(page()),/AI tool Usage Tokens Claude Code 40% 2\.06M Codex 60% 60k Kind of token Usage Tokens Cached context 10% 2M Output 90% 120k/)
+  const time = click('order','time')
+  assert.deepEqual([names(time),shares(time)],[['small','codex','writer','cached'],['5%','60%','25%','10%']])
+  // One tool alone: its own 100%, its own numbers, and no word of the other.
+  click('order','')
+  const claude = click('tool','claude')
+  assert.deepEqual([names(claude),shares(claude)],[['writer','cached','small'],['63%','25%','13%']])
+  assert.doesNotMatch(claude,/AI tool<\/th>|both tools/)
+  assert.match(text(claude),/2\.06M tokens used/)
+  // The address keeps the choice, also on the way back from another screen.
+  assert.equal(stack.at(-1),'/#day/2026-12-01?claude')
+  click('about')
+  assert.deepEqual(names(back()),['writer','cached','small'])
+  assert.match(click('leave',2) && stack.at(-1),/^\/#day\/2026-12-01\/writer\/\d+\?claude$/)
 })
 
-test('Day with few conversations needs no top list',async t=>{
-  const { page } = await show(t,entry('one',turn(at(1,9),50)),{},{ hash:'#day/2026-12-01' })
-  assert.doesNotMatch(page(),/day-top|of the day/)
+test('one tool needs no choice, and a tool without use that day says so',async t=>{
+  await t.test('one tool',async t=>{
+    const { page } = await show(t,both().filter(e=>e.provider==='Codex'),{},{ hash:'#day/2026-12-01?claude' })
+    assert.deepEqual([names(page()),page().includes('data-action="tool"')],[['codex'],false])
+  })
+  await t.test('empty',async t=>{
+    const { click, stack } = await show(t,[priced('later','Claude Code','claude-opus-5-6',at(3,9),{ output:9 }),priced('codex','Codex','gpt-6.3-astra',at(1,15),{ output:9 })],{},{ hash:'#day/2026-12-03' })
+    assert.match(click('tool','codex'),/No Codex conversations on this day/)
+    assert.deepEqual([names(click('newest')),stack.at(-1)],[['codex'],'/#day/2026-12-01?codex'])
+  })
+})
+
+test('a model without a price has no share, and its tokens are named',async t=>{
+  const { page } = await show(t,[priced('review','Codex','codex-<new>',at(1,9),{ output:5000 }),...both()],{},{ hash:'#day/2026-12-01' })
+  assert.deepEqual([names(page()).at(-1),shares(page()).at(-1)],['review','no price'])
+  assert.deepEqual(shares(page()).slice(0,4),['60%','25%','10%','5%'])
+  assert.match(page(),/Not in usage:<\/b> 5k tokens of codex-&lt;new&gt;/)
+})
+
+test('a long day shows ten, says what the rest used, and never hides the open one',async t=>{
+  const day = Array.from({ length:12 },(_,i)=>priced('c'+i,'Codex','gpt-6.3-astra',at(1,20,59-i),{ output:i<10 ? 1000 : 500 }))
+  const { click, page } = await show(t,day,{},{ hash:'#day/2026-12-01' })
+  assert.equal(names(page()).length,10)
+  assert.match(page(),/Show 2 more · 9% of usage/)
+  assert.equal(names(click('moreRows')).length,12)
+  await t.test('open',async t=>{
+    const { page } = await show(t,day,{},{ hash:`#day/2026-12-01/c11/${at(1,20,48)}` })
+    assert.equal(names(page()).length,12)
+    assert.match(page(),/<li id="card-11" class="on">/)
+  })
 })
 
 test('previous and next go to the nearest day with conversations',async t=>{
@@ -39,11 +84,11 @@ test('previous and next go to the nearest day with conversations',async t=>{
 })
 
 test('an empty day and a computer without logs say what to do next',async t=>{
-  await t.test('empty day',async t=>assert.match((await show(t,entry('a',turn(at(1,9),50)),{},{ hash:'#day/2026-12-03' })).page(),/No conversations on this day[\s\S]*data-action="checkOwn"/))
+  await t.test('empty day',async t=>assert.match((await show(t,entry('a',turn(at(1,9),50)),{},{ hash:'#day/2026-12-03' })).page(),/No conversations on this day[\s\S]*data-action="newest"/))
   await t.test('no logs',async t=>assert.match((await show(t,[])).page(),/No conversations found on this computer yet[\s\S]*~\/\.claude\/projects/))
 })
 
-test('Back from a conversation page returns to its card',async t=>{
+test('Back from a conversation page returns to it, open',async t=>{
   const list = entry('log a',turn(at(1,9),50)), card = `/#day/2026-12-01/log%20a/${at(1,9)}`
   await t.test('leaving keeps the card in the address',async t=>{
     const { click, stack } = await show(t,list,{},{ hash:'#day/2026-12-01' })
@@ -53,7 +98,7 @@ test('Back from a conversation page returns to its card',async t=>{
   await t.test('arriving scrolls to it',async t=>{
     const asked = []
     const { page } = await show(t,list,{},{ hash:card.slice(1), scrolled:asked })
-    assert.match(page(),/id="card-0"/)
+    assert.match(page(),/id="card-0" class="on"/)
     assert.deepEqual(asked,['card-0'])
   })
 })

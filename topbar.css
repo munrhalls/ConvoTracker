@@ -64,7 +64,7 @@ textarea[data-note] { line-height:20px }
 .nav,button.nav,.cm button { border-radius:50% }
 .cg :is(button,.off) { border-radius:99px }
 .rk-seg { padding:3px;border-radius:99px }
-.sm-page .rk-seg button { border-radius:99px }
+.rk-seg button { border-radius:99px }
 #tabs { border:0;gap:6px;align-items:center }
 #tabs span,#tabs span.on { margin:0;padding:8px 24px;font-size:16px;font-weight:300;border:1px solid #d0d0d0;border-radius:99px;color:#000 }
 #tabs span.on { border-color:#000;color:#fff }

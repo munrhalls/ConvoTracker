@@ -178,6 +178,7 @@ for (const name of engines) test(name,async t => {
     await page.click('.cal')
     await page.keyboard.press('Escape')
     assert.deepEqual([await page.locator('.calpop').count(),await focus()],[0,'cal'])
+    await page.click('[data-action=expand]')
     await page.focus('[data-action=inspect]')
     await page.keyboard.press('Enter')
     await page.waitForSelector('dialog[open]')
@@ -220,7 +221,7 @@ for (const name of engines) test(name,async t => {
   await t.test('Windows high contrast keeps the bars and the chosen tab',{ skip:name==='webkit' },async () => {
     const page = await open(day,{ forcedColors:'active' })
     const color = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundColor,selector)
-    assert.equal(await color('.bar i'),'rgb(140, 140, 140)')
+    assert.equal(await color('.cv .rk-b i'),'rgb(140, 140, 140)')
     assert.notEqual(await color('.tabs .on'),await color('.tabs button:not(.on)'))
     await page.show(conversation)
     assert.equal(await color('.leg i'),'rgb(208, 208, 208)')

@@ -25,7 +25,7 @@ test('Back returns from a turn to its day, and through every screen',async t=>{
   click('turn',0)
   assert.match(click('turn',1),/<nav class="tabs"[\s\S]*Turn 2 of 2/)
   assert.equal(stack.at(-1),`/#turn/log%20a/${at(1,9)}/2`)
-  assert.match(back(),/aria-expanded="true">▾ Hide 2/)
+  assert.match(back(),/data-action="expand" data-value="0" aria-expanded="true"/)
   click('summary')
   click('sumpreset','Last 7 days')
   assert.equal(stack.at(-1),'/#summaries/last-7-days')
@@ -39,7 +39,7 @@ test('Back returns from a turn to its day, and through every screen',async t=>{
 test('reload opens the same screen, and an address of a lost turn opens Day',async t=>{
   for (const [hash,text] of [[`#turn/log%20a/${at(1,15)}/1`,/Turn 1 of 1/],['#summaries/this-week',/data-value="This week" aria-pressed="true"/],
     [`#summaries/${at(1,8)}-${at(1,20)}`,/<h2>Custom range<\/h2>/],['#about',/About TokenCostLens/],['#day/2026-12-01',/Tue 1 Dec 2026/],
-    ['#turn/gone/1/1',/<h2 class="ch">Conversations/],['#nonsense',/<h2 class="ch">Conversations/]]) {
+    ['#turn/gone/1/1',/No conversations on this day|Where your usage went/],['#nonsense',/No conversations on this day|Where your usage went/]]) {
     await t.test(hash,async t=>assert.match((await show(t,conversations(),{},{ hash })).page(),text))
   }
 })
@@ -72,12 +72,12 @@ test('a failed check is on the card with its reason and can be filtered',async t
   const entries = [...entry('bad',turn(at(1,9),50)),...entry('good',turn(at(1,9),50))]
   const accuracy = entries.map((e,i)=>({ provider:e.provider, id:e.id, turns:[{ entryIndex:i, index:0, issues:[] }], issues:i ? [] : [issue('invalid-json',3)] }))
   const { click } = await show(t,entries,{ accuracy })
-  const day = click('pick',at(1,0))
-  assert.equal(day.split('⚠ Check failed').length,2)
+  assert.match(click('pick',at(1,0)),/title="shop · bad"[\s\S]*?⚠ check failed[\s\S]*title="shop · good"/)
+  const day = click('expand',0)
   assert.match(day,/A line of the log is damaged/)
   assert.match(day,/1 of 2 conversations have a failed check/)
-  assert.doesNotMatch(click('failed'),/data-trace="good"/)
-  assert.match(click('failed'),/data-trace="good"/)
+  assert.doesNotMatch(click('failed'),/title="shop · good"/)
+  assert.match(click('failed'),/title="shop · good"/)
 })
 
 test('the limit box follows the setup, and an old server shows no steps',async t=>{
@@ -133,10 +133,10 @@ test('a conversation that goes on after midnight keeps its note, turn numbers an
   const midnight = +new Date(2026,0,2)
   const entries = entriesFor({ id:'night', provider:'Codex' },[turn(midnight-60000,1000,{ prompt:'before' }),turn(midnight,11,{ prompt:'after' })])
   const { click, back } = await show(t,entries)
-  const day = click('pick',midnight)
-  assert.ok(day.includes('data-note="Codex:night:'+(midnight-60000)+'"'))
-  assert.match(day,/Codex 11 · 100%/)
+  assert.match(click('pick',midnight),/class="cv-t" title="11">11</)
   const open = click('expand',0)
+  assert.ok(open.includes('data-note="Codex:night:'+(midnight-60000)+'"'))
+  assert.match(open,/started on an earlier day/)
   assert.match(open,/data-action="turn" data-value="1"/)
   assert.doesNotMatch(open,/before/)
   assert.match(click('turn',1),/Turn 2 of 2/)
