@@ -57,6 +57,8 @@ test('every price equals the official list, for every model and kind of token',(
 test('a second calculator finds the same usage in the same log lines',() => {
   // The fixtures keep real counts but name no priced model, so each one is priced as every model in turn.
   const as = (name,to) => fixture(name).replace(/"model":"[^"]*"/g,`"model":"${to}"`)
+    // The Codex fixtures have no model at all. Codex names it right after a turn starts.
+    .replace(/^.*"task_started".*$/gm,line => line+'\n'+JSON.stringify({ timestamp:JSON.parse(line).timestamp, type:'turn_context', payload:{ model:to } }))
   for (const [provider,names,models,read,byHand,idOf] of [['Claude Code',['claude/stream','claude/fork'],CLAUDE,readClaude,claudeUsage,c => c.id],['Codex',['single','tools'],OPENAI,readCodex,codexUsage,c => c.evidence.responseId]]) {
     for (const name of names) for (const to of Object.keys(models)) {
       const log = as(name,to), { turns, entries } = read(log), expected = byHand(log)
