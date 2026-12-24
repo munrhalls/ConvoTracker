@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
-import { proof } from './estimate.mjs'
+import { FULL, spread } from './estimate.mjs'
 
 // The advanced part of both evidence pages: how the app itself is tested. Every claim names
 // the test behind it, and tests/pages/evidence-tests.test.mjs fails when that test is gone.
-// Measured on 23 Dec 2026. Counts only. How: tests/README.md.
+// Measured on 23 Dec 2026, usage on 24 Dec. Counts only. How: tests/README.md.
 export const MEASURED = {
   compared:{ codex:{ calls:2721, files:157 }, claude:{ calls:10698, files:381 } },
   mistakes:{ planted:100, caught:85, harmless:13, added:2 },
-  repeats:{ small:200, zones:4, real:10 }
+  repeats:{ small:200, zones:4, real:10 },
+  usage:{ codex:2590, claude:11569, planted:34, missed:14 }
 }
 const num = n => n.toLocaleString('en-US')
 
@@ -49,24 +50,31 @@ export const sources = provider => {
   const { local, damage, screen } = PROVIDERS[provider]
   const estimate = ESTIMATE.map(row => row.slice(2))
   return [local,[TRUTH,'every call, turn, conversation, day and summary equals the log lines'],[TRUTH,'the raw reader counts what is written, by hand'],[PLANTED,'funnel: each check catches a mistake that no other check catches'],
-    ...damage.map(row => row.slice(2)),...estimate,screen.slice(1),MIDNIGHT]
+    ...damage.map(row => row.slice(2)),...estimate,[PRICED,'usage on this computer equals its log lines times the official price'],screen.slice(1),MIDNIGHT]
 }
 
-const USAGE = 'shared/estimate.test.mjs'
+const USAGE = 'shared/estimate.test.mjs', PRICED = 'local/usage.test.mjs'
 const ESTIMATE = [
-  ['Price logged calls by hand and compare','Give the same result, also for a cache kept 5 minutes and for long prompts.',USAGE,'priced use equals the log lines times the published price, by hand'],
-  ['Use a model without a published price','Leave it out and say how many tokens are missing.',USAGE,'a model without a price is left out and named'],
-  ['Fill windows with different kinds of tokens at the same total price','Find the same sum in each, and different token counts.',USAGE,'windows with different tokens but the same price come out equal']]
+  ['Change one price in the app','The test sees that it no longer matches the official list.',USAGE,'every price equals the official list, for every model and kind of token'],
+  ['Price logged calls by hand','The app gives the same result, also for a cache kept 5 minutes and for long prompts.',USAGE,'priced use equals the log lines times the published price, by hand'],
+  ['Use a model without a published price','The app leaves it out and says how many tokens are missing.',USAGE,'a model without a price is left out and named'],
+  ['Add use from another day or another tool','It stays out of the conversation’s share.',USAGE,'a conversation is compared with its own day and tool only'],
+  ['Give one conversation many cheap tokens, and another a few dear ones','Day puts the dear one first.','pages/useful.test.mjs','Day ranks by usage, not tokens, with both tools on one scale'],
+  ['Change a number in the proof of step 6','The test sees that the text and the numbers no longer agree.',USAGE,'the published windows bear out what the pages say about them']]
 
-// For every reader: how is usage known? app.mjs puts the reader's own windows in the empty box.
+// Step 6 of both pages: does the limit follow the price? One period as a picture, all of them on How it works.
+// app.mjs puts the reader's own windows in the empty box.
 export function usageProof(provider) {
-  const claude = provider==='claude', name = PROVIDERS[provider].name
-  return `<section class="step" id="usage-proof"><div class="no">×</div><div class="box"><h2>And how do you know the usage?</h2>
-<p>Usage is <b>tokens × price</b>. If that is right, every limit window that ran out must hold about the same sum, whatever was done in it. These are the windows in my own logs:</p>
-${proof(name)}
-<div class="two"><div class="bad"><h3>If price were a bad guide</h3><p>The sums would be as far apart as the token counts.</p></div><div class="good"><h3>What I find</h3><p>In each period the sums are close together, and the token counts are not.${claude ? ' Between November and December the budget itself became about half as big. The logs do not say why.' : ''}</p></div></div>
-<h3>Your own logs</h3><div data-estimate="${name}"></div>
-<p class="limit">The formula, all prices, and what this does not prove: <a href="/how-it-works${claude ? '/claude' : ''}#usage">How it works, part 3</a>.</p></div></section>`
+  const claude = provider==='claude', name = PROVIDERS[provider].name, [[,list]] = FULL[provider==='claude' ? 'Claude Code' : 'Codex']
+  const columns = [['Tokens',list.map(([,moved,n]) => n/moved)],['Tokens × price',list.map(([,moved,,n]) => n/moved)]]
+  const picture = columns.map(([title,values],c) => `<div class="fit"><h3>${title} <small>for 1% of the limit</small></h3>${values.map((n,i) => `<span>${list[i][0]}</span><div><i class="${c ? 'out' : 'new'}" style="width:${(100*n/Math.max(...values)).toFixed(1)}%"></i></div>`).join('')}<p>up to <b>±${Math.round(100*spread(values))}%</b> from the middle</p></div>`).join('')
+  return `<section class="step" id="usage-proof"><div class="no">6</div><div class="box"><h2>Does your limit follow the price?</h2>
+<p>Yes, closely. The app says <b>usage = tokens × price</b>. Think of your limit as a budget. If price is the right measure, 1% of the limit must always hold the same amount of it, whatever you did. So I took ${claude ? 'four 5-hour windows in my own logs that ran out' : 'three 5-hour windows in my own logs that ran out, and one that reached 91%'}:</p>
+<div class="fits">${picture}</div>
+<div class="two"><div class="bad"><h3>If this were wrong</h3><p>The bars on the right would be as uneven as the bars on the left.</p></div><div class="good"><h3>What you find</h3><p>The windows held very different numbers of tokens, but nearly the same tokens × price.${claude ? ' Three full windows in November show it too. The budget itself was about twice as big then. The logs do not say why.' : ' The weekly limit follows the same sum.'}</p></div></div>
+<details class="own-fit"><summary>The same check on your own logs</summary><div data-estimate="${name}"></div></details>
+<p class="limit">The formula on one real call, every window and all prices: <a href="/how-it-works${claude ? '/claude' : ''}#usage">How it works, part 3</a>.</p></div></section>
+<p class="so">One step is left, and it matters just as much.</p>`
 }
 
 const box = (letter,title,body,last = '') => `<section class="step adv ${last}"><div class="no">${letter}</div><div class="box"><h2>${title}</h2>${body}</div></section>`
@@ -78,7 +86,7 @@ export function advanced(provider) {
   const p = PROVIDERS[provider], { compared, mistakes:m, repeats } = MEASURED, own = compared[provider]
   const cells = [['ok',m.caught],['quiet',m.harmless],['late',m.added]].map(([kind,n]) => `<i class="${kind}"></i>`.repeat(n)).join('')
   return `<details class="fold"><summary><h2 class="big"><span>Advanced</span>How the app itself is tested</h2></summary>
-<p class="lead">The steps above prove one conversation. But is the app also right for yours, and does it stay right when I change it? For that there are tests: small programs that try to catch the app making a mistake. The biggest doubt comes first, because every later number depends on it.</p>
+<p class="lead">The steps above follow one conversation. But is the app also right for yours, and does it stay right when I change it? For that there are tests: small programs that try to catch the app making a mistake. The biggest doubt comes first, because every later number depends on it.</p>
 <ol class="map" aria-label="What is tested, in order"><li><b>A</b>Read the log</li><li><b>B</b>Notice damage</li><li><b>C</b>Add up and show</li><li class="on"><b>D</b>Do the tests work?</li><li class="on"><b>E</b>Are they steady?</li><li><b>F</b>Is usage worked out right?</li></ol>
 
 ${box('A',`Does the app read every ${p.name} log right?`,`<p>If the app misreads the log, everything after it is wrong too. So there is a second small reader that shares no code with the first. Both read the same files, and every AI call must come out the same, in the same turn. This also runs in the app each time you load it, and every conversation page shows the result.</p>
@@ -114,14 +122,17 @@ ${three([['Files that change',`${p.name} may write to a log while a test reads i
 ${gives('A red result could be bad luck, and so could a green one.',`I ran the tests with small logs ${repeats.small} times, and the comparison with all my real logs ${repeats.real} times. <b>Every run passed.</b> The tests with small logs also run automatically each time I propose a change to the app.`)}`)}
 <p class="so">So the token numbers are tested. Next: is usage worked out from them correctly?</p>
 
-${box('F','Is usage worked out right?',`<p>Usage is tokens × price. These tests check the arithmetic. Whether price is the right guide is a question for your real limit, and the comparison above answers it.</p>
-<table class="harm"><tr><th>What the test does</th><th>What the app must do</th></tr>${ESTIMATE.map(([what,must]) => `<tr><td>${what}</td><td>${must}</td></tr>`).join('')}</table>
-${files(ESTIMATE.map(row => row[2]))}`)}
+${box('F','Is usage worked out right?',`<p>Usage is tokens × price. A wrong price or a wrong sum would still look normal on the screen. So there is a second calculator. It reads the raw log lines itself, shares no code with the app, and has the official prices typed again${provider==='codex' ? ', from another list of OpenAI: the app uses credits, the second calculator uses dollars' : ''}.</p>
+<div class="fork"><div class="src">The log files</div><div class="mid"><div>The app: tokens × its prices</div><div>The second calculator: tokens × prices typed again</div></div><div class="end">Same usage for every AI call?</div></div>
+<table class="harm"><tr><th>What the test does</th><th>What must happen</th></tr>${ESTIMATE.map(([what,must]) => `<tr><td>${what}</td><td>${must}</td></tr>`).join('')}</table>
+${gives('One wrong price would quietly change the order of your conversations.',`On my computer, on 24 December 2026: ${num(MEASURED.usage[provider])} AI calls priced twice, <b>0 differences</b>. The windows of step 6 came out of the logs again too.</p><p>I also put ${MEASURED.usage.planted} mistakes in the usage code, one at a time. The tests I had then missed ${MEASURED.usage.missed}. I added tests until none was missed.`)}
+<p class="limit">This proves the arithmetic. Whether price is the right measure is another question, and only a real limit can answer it: step 6.</p>
+${files([PRICED,...ESTIMATE.map(row => row[2])])}`)}
 <p class="so">One step is left, as before: the limits.</p>
 
 ${box('G','What can the tests not tell you?','<p>Tests make mistakes unlikely. They do not make them impossible.</p>'+three([
   ['A call that was never logged','The tests compare the app with the log. They cannot see what the log leaves out.'],
-  ['A shared misunderstanding',`The second reader and the app understand the log in the same way. If that idea were wrong, both would be wrong. That is why steps 2 and 3 above compare with ${p.name}’s own numbers.`],
+  ['A shared misunderstanding',`The second reader and the app understand the log in the same way. If that idea were wrong, both would be wrong. That is why steps 2, 3 and 6 above compare with ${p.name}’s own numbers.`],
   ['Tomorrow’s log format',`${p.name} can change how it writes logs. The app points out token kinds it does not know, but I would have to update it.`]]),'last')}
 
 <section class="own run"><h2>Run the tests yourself</h2>
@@ -131,5 +142,5 @@ ${box('G','What can the tests not tell you?','<p>Tests make mistakes unlikely. T
 
 export async function evidenceCodex() {
   const design = await readFile(new URL('design/evidence/01-evidence.html',import.meta.url),'utf8')
-  return design.match(/<main[\s\S]*<\/main>/)[0].replace('<section class="own">',own => usageProof('codex')+'\n'+own).replace('</main>',() => advanced('codex')+'\n</main>')
+  return design.match(/<main[\s\S]*<\/main>/)[0].replace(/<p class="so">[^<]*<\/p>\s*(?=<section class="step last">)/,so => so+usageProof('codex')+'\n').replace('</main>',() => advanced('codex')+'\n</main>')
 }

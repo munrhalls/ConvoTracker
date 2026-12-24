@@ -150,7 +150,7 @@ function weigh(f) {
 <div><h4>Cheap: it is still cached</h4><strong>1/20</strong><p>A cached token costs 20 times less than new input.</p><p class="from">From Anthropic’s price list, for this model.</p></div>
 <div><h4>Expensive: the cache is gone</h4><strong>40×</strong><p>After a break of more than an hour, the whole context has to be stored again. Storing costs 40 times as much as re-reading. This did not happen here.</p><p class="from">Price list: storing for 1 hour costs 2× new input. One hour is Claude Code’s default on a subscription. Subagents, and use beyond your plan’s limit, get 5 minutes: storing then costs 1.25×.</p></div>
 <div><h4>It grows with: size × AI calls</h4><strong>${(many.usage[2]/few.usage[2]).toFixed(1)}×</strong><p>Turn ${f.turns.length} had ${count(few.calls.length,'AI call')}: ${num(few.usage[2])} cached tokens. Turn ${TURN+1} had ${many.calls.length} calls on a context of similar size: ${num(many.usage[2])}.</p><p class="from">Worked out from ${link('read','cache_read_input_tokens')}.</p></div></div>
-<div class="weigh">${bar('Counted in tokens (worked out from the trace)',f.all)}${bar('Weighted by Anthropic’s price list (an estimate)',f.weighted,'<small>Claude Sonnet 5.5, compared with new input: cached ×0.05, cache write ×2 (kept for 1 hour), output ×5. Anthropic does not publish how each kind of token counts towards a plan’s limit.</small>')}</div>`
+<div class="weigh">${bar('Counted in tokens (worked out from the trace)',f.all)}${bar('Tokens × price, from Anthropic’s price list',f.weighted,'<small>Claude Sonnet 5.5, compared with new input: cached ×0.05, cache write ×2 (kept for 1 hour), output ×5. This is what the app calls usage. <a href="#usage">Part 3</a> shows how well it fits a real limit.</small>')}</div>`
 }
 
 // The Codex design has a second markup for narrow windows. Here the same markup is
@@ -225,13 +225,13 @@ ${two('The re-read amount would not follow the call before it.',`It follows to t
 ${so('So the size is explained. Next: does re-reading cost as much as new text?')}
 ${step(5,'Is re-read text really cheaper?',`<p>Yes, by Anthropic’s own price list. This step cannot come from the file, so here is the source. Compared with new input, for this model:</p>
 <div class="bars">${row('Stored for one hour',seg('write',200,'2 times as much'))}${row('New input',seg('new',100,'1')+'<i class="none" style="flex:100"></i>')}${row('Re-read',seg('cached',5,'')+'<i class="none" style="flex:195;place-items:center start;padding-left:12px">0.05, or 20 times less</i>')}</div>
-${two(`Anthropic’s price list would show other numbers. Prices can change, so look for yourself: ${outside('https://platform.claude.com/docs/en/about-claude/pricing','Claude pricing')}`,`These are the prices for Claude Sonnet 5.5, read on 22 December 2026. Re-reading is ${share(f.all[2],f.total)} of the tokens but about ${Math.round(100*shown)}% of the cost at list prices. That ${Math.round(100*shown)}% is an estimate.`)}`)}
-${so('One step is left, and it matters just as much.')}
-${step(6,'What can you not prove?',`<p>The app can only be as complete as the notes Claude Code leaves.</p>
+${two(`Anthropic’s price list would show other numbers. Prices can change, so look for yourself: ${outside('https://platform.claude.com/docs/en/about-claude/pricing','Claude pricing')}`,`These are the prices for Claude Sonnet 5.5, read on 22 December 2026. Re-reading is ${share(f.all[2],f.total)} of the tokens but about ${Math.round(100*shown)}% of the cost at list prices. So a token count alone says little about usage.`)}`)}
+${so('So tokens do not all count the same. Next: does your limit follow the price?')}
+${usageProof('claude')}
+${step(7,'What can you not prove?',`<p>The app can only be as complete as the notes Claude Code leaves.</p>
 <div class="three"><div><h3>Background calls</h3><p>Step 3 shows they exist and use tokens. The app’s totals do not include them. Each conversation’s page shows them separately, as “Background use”. Smaller helper models can also run: here one used ${num(total(helper))} tokens that only the counter shows.</p></div>
 <div><h3>Claude Code’s own counting</h3><p>You can check that its records agree with each other. The words are not counted again.</p></div>
-<div><h3>Your bill or plan limit</h3><p>Tokens are not money. Anthropic does not say how each kind of token uses up a plan’s limit.</p></div></div>`,'last')}
-${usageProof('claude')}
+<div><h3>The exact formula of your limit</h3><p>Anthropic does not publish it. Step 6 shows that price fits. Some other weights fit about as well, so trust big differences, not small ones.</p></div></div>`,'last')}
 <section class="own"><h2>Now check your own conversation</h2><p>The app checks every conversation it finds. Open one, and the box at the top shows how many numbers were compared with the log and what was wrong. On Day, press “Check these numbers” to see each call next to the original note.</p><button type="button" data-action="checkOwn">Check my conversations</button></section>
 ${advanced('claude')}
 </main>`
