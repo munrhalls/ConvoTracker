@@ -15,12 +15,13 @@ Shows a reader with no technical background why the token numbers are right, one
 - It ends with a button to the accuracy test, where readers check their own conversations.
 
 ## The steps
-1 the note Codex writes → 2 one call adds up → 3 all calls are there → 4 why the total is big → 5 why re-reading is cheaper → 6 what cannot be proven.
-Steps 1 to 5 each show a picture, what we would see if it were wrong, and what we found. Step 6 stays: without it the page claims too much.
+1 the note Codex writes → 2 one call adds up → 3 all calls are there → 4 why the total is big → 5 why re-reading is cheaper → 6 does the limit follow the price → 7 what cannot be proven.
+Step 6 is drawn by `usageProof` in `evidence-tests.mjs` for both tools, from the measured windows in `estimate.mjs`. It comes before the limits of the proof, never after them.
+Steps 1 to 6 each show a picture, what we would see if it were wrong, and what we found. Step 7 stays: without it the page claims too much.
 
 ## Advanced: how the app itself is tested
 Below the simple steps and their button, on both pages, drawn by `evidence-tests.mjs`. Order: biggest doubt first, because later numbers depend on earlier ones.
-A reads the log right → B notices damage → C adds up to the screen → D would the tests notice a mistake → E same result every time → F what tests cannot tell. It ends with the command to run the tests.
+A reads the log right → B notices damage → C adds up to the screen → D would the tests notice a mistake → E same result every time → F usage is worked out right → G what tests cannot tell. It ends with the command to run the tests.
 Same boxes as the simple steps, with black letters instead of green numbers. Say what was missed, not only what was caught. Every claim names an existing test.
 
 ## Rules

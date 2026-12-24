@@ -37,7 +37,8 @@ test('a lost, repeated or altered call stops both pages',()=>{
 
 test('every field link on the Claude page has exactly one target',()=>{
   const links = new Set([...how.matchAll(/href="#([^"]+)"/g)].map(m=>m[1]))
-  assert.equal(links.size,5)
+  // Five fields and the part on usage.
+  assert.equal(links.size,6)
   for (const id of links) assert.equal(how.split(`id="${id}"`).length,2,id)
 })
 

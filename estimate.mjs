@@ -216,7 +216,7 @@ export function explain(provider,model,usage) {
 <ul class="est-not">${limits.map(text => `<li>${text}</li>`).join('')}</ul>
 <details class="raw"><summary>All prices the app uses</summary><p>From ${link([url,source])}, read ${READ}. In ${unit} per million tokens.</p>
 <table class="est"><tr><th>Model</th><th>Cached context</th>${claude ? '<th>Cache write, 5 minutes</th><th>Cache write, 1 hour</th>' : ''}<th>New input</th><th>Output</th></tr>${RATES[provider].map(([label,,f,o,c]) => `<tr><td>${label}</td><td>${c}</td>${claude ? `<td>${+(1.25*f).toFixed(3)}</td><td>${2*f}</td>` : ''}<td>${f}</td><td>${o}</td></tr>`).join('')}</table>
-<p class="est-small">${claude ? 'Haiku 5.5 costs five times as much when a prompt is over 100,000 tokens. Fast mode costs twice as much. ' : ''}A model without a price here is left out, and the page says so.</p></details></section>`
+<p class="est-small">${claude ? 'Haiku 5.5 costs five times as much when a prompt is over 100,000 tokens. Fast mode costs twice as much. ' : ''}A model without a price here is left out, and the page says so. Day lists both tools together, in dollars: 25 Codex credits are $1 on every line of OpenAI’s price lists.</p></details></section>`
 }
 
 // How it works is drawn without the reader's logs, so this adds their own windows.

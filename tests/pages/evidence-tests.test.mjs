@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { MEASURED, advanced, evidenceCodex, sources } from '../../evidence-tests.mjs'
 import { evidenceClaude } from '../../claude-pages.mjs'
+import { FULL } from '../../estimate.mjs'
 
 const pages = { codex:await evidenceCodex(), claude:evidenceClaude() }
 const file = path => new URL('../'+path,import.meta.url)
@@ -29,6 +30,19 @@ for (const [provider,page] of Object.entries(pages)) {
     assert.doesNotMatch(page,/undefined|NaN|\/home\/|<script|\son\w+="/)
   })
 }
+
+test('usage is proved before the limits of the proof, and the picture follows the measured windows',()=>{
+  for (const [provider,page] of Object.entries(pages)) {
+    const [simple] = page.split('<h2 class="big">'), name = provider==='claude' ? 'Claude Code' : 'Codex'
+    assert.deepEqual([...simple.matchAll(/<div class="no">(.)<\/div>/g)].map(m=>m[1]),['1','2','3','4','5','6','7'])
+    const step = simple.split('id="usage-proof"')[1].split('</section>')[0], [[,list]] = FULL[name]
+    const widths = [...step.matchAll(/width:([\d.]+)%/g)].map(m=>Number(m[1])), n = list.length
+    assert.equal(widths.length,2*n)
+    // Bars start at zero, and the tallest of each side is full. Same limit, so the lengths compare by eye.
+    for (const [at,column] of [[0,2],[n,3]]) list.forEach((w,i)=>{ const all = list.map(x=>x[column]/x[1]); assert.ok(Math.abs(widths[at+i]-100*all[i]/Math.max(...all))<0.06) })
+    assert.doesNotMatch(simple,/does not say how each kind of token|% is an estimate/)
+  }
+})
 
 test('the picture of the planted mistakes shows each one',()=>{
   const { planted, caught, harmless, added } = MEASURED.mistakes

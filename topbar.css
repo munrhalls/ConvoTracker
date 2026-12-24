@@ -93,7 +93,7 @@ textarea[data-note] { line-height:20px }
 .est-page { box-sizing:border-box;width:auto;max-width:1220px;margin:40px auto 80px;padding:0 30px }
 :is(#estimate,.est-page,#usage-proof,.about-usage) :is(h3,h4) { margin:22px 0 6px;font-size:18px;font-weight:400;letter-spacing:.02em;text-transform:none }
 :is(#estimate,.est-page,#usage-proof,.about-usage) p { margin:0 0 10px }
-:is(#estimate,.est-page) a,.about-usage a { color:#000 }
+:is(#estimate,.est-page,.weigh) a,.about-usage a { color:#000 }
 .est-page>h2 { font-size:36px;text-align:center;margin:0 0 10px }
 #usage>p.lead,#estimate>p.lead { max-width:860px;margin:0 auto 22px;font-size:18px;text-align:center }
 .est-small { font-size:15px;color:#5c5c5c }
@@ -148,6 +148,19 @@ table.est :is(th,td):last-child .est-m i { background:#000 }
 .est-not li { border:1px dotted #8c8c8c;border-radius:12px;padding:14px 18px }
 @media (max-width:700px) { .est-eq { flex-direction:column;gap:6px } .est-eq>div { flex:none } .est-three,.est-not { grid-template-columns:minmax(0,1fr) } .est-box { padding:14px } table.est .est-m>span { display:none } }
 @media (forced-colors:active) { .est-mix i,table.est .est-m i { forced-color-adjust:none } }
+/* Step 6 of the evidence pages: the same windows, in tokens and in tokens x price. */
+.fits { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 40px }
+.fit { display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 14px;align-items:center }
+#usage-proof .fit h3,.fit p { grid-column:1/-1;margin:0 }
+.fit h3 small { font-size:14px;color:#5c5c5c }
+.fit i { display:block;height:26px }
+.fit p { font-size:18px }
+.own-fit { margin-top:18px }
+.own-fit summary { cursor:pointer;text-decoration:underline;text-underline-offset:3px }
+#usage-proof .two h3 { margin-top:0 }
+#usage-proof .own-fit p { margin-top:10px }
+@media (max-width:700px) { .fits { grid-template-columns:minmax(0,1fr) } }
+@media (forced-colors:active) { .fit i { forced-color-adjust:none } }
 
 /* Steps on the evidence pages: a thin number instead of a filled block. */
 .ev .no,.ev .adv .no { background:none;color:#000;border:1px solid #000;border-radius:12px;font-weight:300;font-size:52px }
