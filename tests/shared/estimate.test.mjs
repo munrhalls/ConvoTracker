@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../../claude.mjs'
 import { parseCodex } from '../../codex.mjs'
-import { callsOf, compare, limitWindows, ownWindows, rate, usageSection, weigh, weighAll } from '../../estimate.mjs'
+import { callsOf, compare, explain, limitWindows, proof, ownWindows, rate, usageSection, weigh, weighAll } from '../../estimate.mjs'
 
 const T0 = Date.UTC(2026,11,1), H = 3600000
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-9*Math.max(1,Math.abs(b)),a+' '+b)
@@ -102,4 +102,18 @@ test('a conversation is compared with its own day and tool only',() => {
   const u = usage(30780,0,7590,1013), table = compare(u,weigh({ usage:u },{ model },'Codex'))
   // By hand: 30,780 × 10 of 2,838,800.
   assert.match(text(table),/Cached context 30,780 78% 11%/)
+})
+
+test('part 3 of How it works draws the same numbers as its tables',() => {
+  const page = text(explain('Codex',model,usage(30780,0,7590,1013)))
+  // By hand: 0.3078 + 1.518 + 1.013 credits. The cards repeat the last row of the table.
+  assert.match(page,/Cached context 0\.31 30,780 × 10 \+ New input 1\.52 .* = Usage of this call 2\.84 39,383 tokens/)
+  assert.match(page,/Tokens × price ±4% .*Tokens alone ±27% /)
+  assert.match(page,/Distance from the middle, per 1% up to ±27% up to ±4%/)
+  assert.match(text(explain('Claude Code','claude-sonnet-5-5',usage(37810,475,4,700))),/Tokens × price ±9–12% .*Tokens alone ±33–38% /)
+  // Bars start at zero, the largest is full, and the evidence page's table has none.
+  const widths = [...proof('Codex',true).matchAll(/width:([\d.]+)%/g)].map(m => Number(m[1]))
+  assert.equal(widths.length,8)
+  assert.equal(Math.max(...widths),100)
+  assert.doesNotMatch(proof('Codex'),/est-m|Tokens for 1%<\/th><th>Tokens × price for/)
 })
