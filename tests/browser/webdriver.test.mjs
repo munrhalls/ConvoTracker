@@ -113,6 +113,7 @@ test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => 
 
   await t.test('a note is saved',async () => {
     await show(day)
+    await click('[data-action=expand]')
     await run(`const el = document.querySelector('.done textarea'); el.focus(); el.value = 'done'; el.dispatchEvent(new Event('input',{ bubbles:true })); el.blur()`)
     await until('the note',() => saved.length)
     assert.deepEqual(saved,['done'])
