@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { server } from '../../server.mjs'
-import { at, conversation, day, own, range, screens, snapshot, wrong } from './made-logs.mjs'
+import { at, conversation, day, many, own, range, screens, snapshot, wrong } from './made-logs.mjs'
 
 // Opens every screen in real browser engines. BROWSERS names them, for example
 // BROWSERS="chromium firefox webkit". Without it these tests are skipped.
@@ -142,8 +142,7 @@ for (const name of engines) test(name,async t => {
     await page.show(wrong)
     assert.match(await text(),/wrong numbers found[^]*Turn 1 · AI call 1 · output[^]*?100601/)
     await page.show(range)
-    const rows = await page.evaluate(() => [...document.querySelectorAll('.rk-r .chk')].map(el => el.textContent))
-    assert.match(rows.join('|'),/^✓ [\d,]+ numbers checked\|⚠ \d+ wrong numbers$/)
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('a.cv')].map(el => el.textContent.includes('⚠ check failed'))),[false,true])
     assert.deepEqual(page.errors,[])
   })
 
@@ -156,6 +155,28 @@ for (const name of engines) test(name,async t => {
     await page.goBack()
     await page.waitForSelector('.col')
     assert.ok(await top()>300,'scrolled to '+await top())
+  })
+
+  await t.test('Back returns to the same rows and place on Summaries',async () => {
+    const page = await open(many), place = () => page.evaluate(() => [document.querySelectorAll('a.cv').length,Math.round(document.querySelector('.col').scrollTop)])
+    await page.click('[data-action=moreRows]')
+    await page.locator('a.cv').nth(24).scrollIntoViewIfNeeded()
+    const [rows,top] = await place()
+    assert.ok(rows===30 && top>300,`${rows} rows, scrolled to ${top}`)
+    await page.locator('a.cv').nth(24).click()
+    await page.waitForSelector('#check')
+    await page.goBack()
+    await page.waitForSelector('a.cv')
+    // A late font can move the page by a few pixels.
+    const back = async () => { const [n,y] = await place(); assert.ok(n===rows && Math.abs(y-top)<=8,`${n} rows at ${y}, not ${rows} at ${top}`) }
+    await back()
+    // Opening the dates keeps the place. Another period starts at the top with ten rows.
+    await page.click('.sm-cu')
+    await back()
+    await page.click('[data-value="Last 6 months"]')
+    assert.deepEqual(await place(),[10,0])
+    await page.goBack()
+    await back()
   })
 
   await t.test('a note grows with its text and is saved however you leave it',async () => {
@@ -201,6 +222,8 @@ for (const name of engines) test(name,async t => {
     for (const [id,value] of [['fd','2026-12-16'],['ft','08:00'],['td','2026-12-16'],['tt','14:00']]) await page.fill('#sm-'+id,value)
     await page.click('.sm-go')
     assert.equal(new URL(page.url()).hash,`#summaries/${at(16,8)}-${at(16,14)+1}`)
+    // The chosen button is white on black.
+    assert.deepEqual(await page.evaluate(() => { const { color, backgroundColor } = getComputedStyle(document.querySelector('.sm-cu')); return [color,backgroundColor] }),['rgb(255, 255, 255)','rgb(0, 0, 0)'])
   })
 
   await t.test('How it works: only the tab is a link, not the page around it',async () => {

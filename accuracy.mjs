@@ -256,9 +256,9 @@ function periods(entries,checked,now) {
     const shown = dayStats(entries,new Date(day))
     check('day',turns,new Map(shown.cards.map(c => [c.entry,c.usage])),shown.usage.total)
   }
-  for (const name of [...presets,'This month']) {
+  for (const name of presets) {
     const range = resolveWindow(name,entries,now)
     check('summary',logged.filter(t => t.start>=range.from && t.start<range.to),
-      new Map(rankConversations(entries,range).map(c => [c.entry,c.usage])),summarize(entries,range,{claude:[],codex:[]}).usage.total)
+      new Map(rankConversations(entries,range).map(c => [c.entry,c.usage])),summarize(entries,range).usage.total)
   }
 }

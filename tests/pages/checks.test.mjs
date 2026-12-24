@@ -139,14 +139,14 @@ test('old server without accuracy data cannot be mistaken for an empty scan',asy
   assert.match(click('about'),/Restart the local server/)
 })
 
-test('Summary and proof distinguish missing reasoning from reported zero',async t=>{
+test('the proof distinguishes missing reasoning from reported zero',async t=>{
   const findings = []
   const entries = parseCodex(single.replace('"reasoning_output_tokens":0,',''),findings)
   const [e] = entries
   e.start = e.end = e.turns[0].start = e.turns[0].end = Date.now()-1
   const {click,dialog} = await mount(t,entries,findings)
   click('inspect',0)
-  for (const markup of [dialog.innerHTML,click('summary')]) assert.match(markup,/thinking unknown · <span[^>]*>other 119<\/span> · 1 call without usable detail/)
+  assert.match(dialog.innerHTML,/thinking unknown · <span[^>]*>other 119<\/span> · 1 call without usable detail/)
   assert.match(dialog.innerHTML,/estimated work 119 · estimated answer 0/)
   assert.match(dialog.innerHTML,/commentary/)
 })

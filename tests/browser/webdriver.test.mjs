@@ -68,8 +68,9 @@ test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => 
     await send('POST',session+'/url',{ url:'http://'+address+path })
     await seen('.top .tabs, .appbar')
     await gone('[role=status]')
-    // The page shown before the app starts has a header and one line.
-    await until('content on '+path,() => run('return document.body.innerText.length>400'))
+    // The page shown before the app starts has a header and one line. Summaries can be that short
+    // too, when its period is empty, but only the running app draws it.
+    await until('content on '+path,() => run('return document.body.innerText.length>400 || !!document.querySelector(".sm-page")'))
   }
   const size = async width => {
     await send('POST',session+'/window/rect',{ width, height:800 })

@@ -20,6 +20,8 @@ A new log shape gets a small made-up trace in `claude/` or `codex/`, never a cop
 [usage-by-hand.mjs](usage-by-hand.mjs) is the second calculator. It works from the raw log lines, shares no code with `estimate.mjs`, and has the official prices typed again. For Codex it uses another official list than the app: OpenAI's API prices in dollars, which are 1/25 of the credits on every line.
 
 - `shared/estimate.test.mjs` compares every price, and the usage of the fixtures. It also holds the published proof to what the pages say about it.
+- `pages/summaries.test.mjs` shows one day on Day and on Summaries and expects the same rows, shares and tables. The shares, tables and advice of longer periods are calculated by hand beside each test.
+- `local/summaries.test.mjs` does the same for every day in the logs on this computer, for both tools and for each, and compares order and shares with the raw log lines. On 24 December 2026: 31 days, 1,766 rows, 0 differences.
 - `local/usage.test.mjs` compares every call on this computer. Where the author's logs are, it also finds every window of the published proof again.
 
 On 24 December 2026: 11,569 Claude Code calls and 2,590 Codex calls, 0 differences, all 11 windows found. 34 mistakes were planted in `estimate.mjs`, one at a time. The tests before this missed 14, these miss none.

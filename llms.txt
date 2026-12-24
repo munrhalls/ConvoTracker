@@ -9,7 +9,7 @@
 - Writes: only `data/` in its own folder (Done notes, limit readings, call IDs).
 - Data as JSON: `GET http://127.0.0.1:4317/entries`. It holds prompts and answers, so keep it on the computer.
 - Test: `node --test`.
-- Use it for: which conversations used the most tokens, how context grows in a conversation, how usage compares with earlier periods.
+- Use it for: which conversations, projects and models used the most, over a day, a week or a month, and how context grows in a conversation.
 - Not for: money amounts, use on other computers, or Claude and ChatGPT on the web.
 
 ## Docs

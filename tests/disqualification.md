@@ -8,7 +8,7 @@ The app tries to prove its own numbers wrong. Claude Code and Codex each have th
 | AI call → turn | prompt ID on user records | turn ID on every usage record | `wrong-turn`, `turn-*`, `turn-time` |
 | Turn → conversation | 15 minutes without a record | the same | `wrong-conversation`, `entry-*`, `entry-time` |
 | Conversation → Day | calendar date of the turn's start | the same | `day-*`, `day-sum` |
-| Day → Summaries | the turn's start in each preset | the same | `summary-*`, `summary-sum` |
+| Day → Summaries | the turn's start in each of the seven presets | the same | `summary-*`, `summary-sum` |
 | Number on the page | the page's text | the same | `page` |
 
 `-*` is one check of the total and the four token types. Each check catches a mistake that no other check catches. [disqualify.test.mjs](shared/disqualify.test.mjs) plants those mistakes, for both tools.
@@ -38,11 +38,12 @@ The app tries to prove its own numbers wrong. Claude Code and Codex each have th
 - **Old Codex logs** without a record per call. The page says that they could not be checked.
 - **After a damaged line** the turn can be uncertain. The conversation is marked.
 - **Custom ranges and the other screens** are covered by tests, not on each load.
+- **Usage, shares, projects and models.** On each load only their tokens are checked. Usage is covered by tests, with a second calculator ([usage-by-hand.mjs](usage-by-hand.mjs)).
 
 ## Tried and rejected
 
 - Comparing with `call.evidence`: the app's own reader supplies it, so a misread passes.
-- Reading each log again when a page opens: a growing log then differs, and Day and the top five would have no result.
+- Reading each log again when a page opens: a growing log then differs, and Day and Summaries would have no result.
 - A separate endpoint for the page: the counts add 0.4 MB to a 23 MB answer, so it is not worth a second request.
-- Ranking Day by tokens. Tokens and usage (tokens × price) gave a different top three on 13 of 30 days, and full limit windows follow usage. Day ranks by usage since 24 December 2026. Summaries still ranks by tokens and says so.
+- Ranking Day by tokens. Tokens and usage (tokens × price) gave a different top three on 13 of 30 days, and full limit windows follow usage. Day and Summaries rank by usage since 24 December 2026.
 - Ranking both tools by each one's share of its own tool. A $1.90 Codex conversation then stood above a $9.90 Claude Code one, because Codex had little use that day. Dollars are the shared scale: 25 Codex credits are $1 on every line of OpenAI's lists.

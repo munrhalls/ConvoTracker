@@ -19,14 +19,12 @@ html body { padding-top:88px;font-synthesis:none;font-variant-numeric:tabular-nu
 /* Type: large text is light, like the name in the bar. Small capitals are spaced. */
 :is(h1,h2,.q),:is(.about-page,#inspection) :is(h2,h2.part),.rk-h h2,.ch,.top .date,.pager .t,.ev :is(h1,h2,.big),#background h2,.tl h4 { font-weight:300;letter-spacing:.02em }
 :is(.chunk,.calc,aside) h3,:is(.trans,.land,.three) h4,.sh h5,.lvl .name,.res,.sec>.side,.src { font-weight:400;letter-spacing:.02em }
-:is(.nums,.st,.sm-st) b,:is(.nums,.main .side .nums) div b,.sm-page :is(.sm-big,.sm-st) b,.about-page .big b,.big,.three strong,:is(.res,.total) b,.pl.main b,.cum .big,#background .bgn>b:first-child { font-weight:300 }
-.main .side .nums div b,.st b,.sm-page .sm-st b { font-size:21px }
-.sm-page .sm-big b { font-size:42px }
+:is(.nums,.st) b,:is(.nums,.main .side .nums) div b,.about-page .big b,.big,.three strong,:is(.res,.total) b,.pl.main b,.cum .big,#background .bgn>b:first-child { font-weight:300 }
+.main .side .nums div b,.st b { font-size:21px }
 .ch,.rk-h h2,.about-page h2.part { font-size:23px }
 .about-page h2,#inspection h2 { font-size:19px }
 .top .date,.pager .t { font-size:21px }
-:is(.pan,.about-page) h3,.card .sec,.tr.th,.rk-th,.tag,.sm-page :is(.sm-sh h2,.sm-cap,.sm-rng label) { font-weight:400;letter-spacing:.1em }
-.sm-page .sm-cap { letter-spacing:.05em }
+:is(.pan,.about-page) h3,.card .sec,.tr.th,.tag,.sm-rng label { font-weight:400;letter-spacing:.1em }
 :is(h1,h2,h3,h4) { text-wrap:balance }
 
 /* Lines are thin. */
@@ -40,7 +38,7 @@ html body { padding-top:88px;font-synthesis:none;font-variant-numeric:tabular-nu
 .ev .big { border-top-width:1px }
 .brace path { stroke-width:3 }
 .equation { border-left-width:1px }
-.card,.pan,.sm-page .sm-sc,.rank-table,.about-page .ac { border-radius:12px }
+.card,.pan,.about-page .ac { border-radius:12px }
 .card { border-left:1px solid var(--line) }
 textarea[data-note] { line-height:20px }
 .card.bad { border:1px solid #c8564f }
@@ -76,7 +74,7 @@ textarea[data-note] { line-height:20px }
 :is(.tabs,.top,.sm-page,.about-page,.ev,#tabs) :is(a,button):focus-visible { outline-color:#000 }
 
 /* Data is in the four greys of the ring in the logo, with a thin gap between parts. */
-.bar,.qb,.cs .bb,.sm-page .sm-r .sm-b { background:#f1f1f1 }
+.bar,.qb,.cs .bb { background:#f1f1f1 }
 .ev .bar { background:none }
 .ev i.ok { background:#8c8c8c }
 .ev i.late { background:#000 }

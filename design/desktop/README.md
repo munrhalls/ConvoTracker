@@ -11,7 +11,7 @@ Desktop only. No mobile. Landing page (Day) design lives in `../landing/`; it wi
 |---|---|---|
 | 1 Day | superseded by `../landing/README.md` | `01-day.html` (CSS only, the app serves it) |
 | 2 Turn: one turn (prompt, work, result, cost) | `02-turn.png` | `02-turn.html` |
-| 3 Summaries | superseded by `../summaries/README.md` | `03-summary.html` (CSS only, the app serves it) |
+| 3 Summaries | superseded by `../summaries/README.md` | none: it uses the CSS of Day |
 
 Navigation: Day | Summaries | About tabs. A turn row on Day opens Turn. "‹ Day" goes back. About opens "How do you know?" (`../evidence/`); "‹ About" goes back. Frame size 1280x800. Click behaviour and collapsed/expanded states are described in the notes, not drawn.
 

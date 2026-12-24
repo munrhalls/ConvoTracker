@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
 import { entriesFor, sum } from '../../usage.mjs'
-import { periodStats, summarize } from '../../summary.mjs'
+import { outputParts, rankConversations } from '../../summary.mjs'
 import { check as verify, claudeFixtures as claude, encode, fixture, rows } from '../helpers.mjs'
 
 const empty = {claude:[],codex:[]}
@@ -96,9 +96,9 @@ test('reasoning and thinking shifts cannot create negative answer or work', asyn
       const [r] = verify([entry],[])
       assert.equal(r.components[field],'Disqualified')
       assert.equal(r.arithmetic,'Verified')
-      const s = summarize([entry],{from:turn.start,to:turn.start+1},empty)
-      assert.ok(s.parts.every(p=>p[3]>=0))
-      assert.equal(s.parts.reduce((n,p)=>n+p[3],0),s.usage.total)
+      const o = outputParts(entry,turn)
+      assert.ok((o.measured??0)>=0 && o.unallocated>=0)
+      assert.equal((o.measured??0)+o.unallocated,turn.usage.output)
     }
   }
 })
@@ -188,7 +188,7 @@ function entry(provider,details,last={}) {
 const range = {from:0,to:10}
 
 for (const provider of ['Codex','Claude Code']) {
-  test(provider+' distinguishes unknown, zero and mixed measurements through Summary',()=>{
+  test(provider+' distinguishes unknown, zero and mixed measurements in a turn',()=>{
     for (const n of [undefined,0,3,5]) {
       const [r] = verify([entry(provider,[n])],[])
       const [t] = r.turns
@@ -200,9 +200,7 @@ for (const provider of ['Codex','Claude Code']) {
     const e = entry(provider,[3,undefined,2])
     const [t] = verify([e],[])[0].turns
     assert.deepEqual([t.measured,t.unknown,t.unallocated,t.work,t.answer],[5,1,10,7,3])
-    const [p] = periodStats([e],range,empty).prov
-    assert.deepEqual([p.output.measured,p.output.unknown,p.output.unallocated],[5,1,10])
-    assert.equal(p.u.output,15)
+    assert.equal(e.turns[0].usage.output,15)
     for (const last of [{tools:[{}]},{compaction:true}]) {
       assert.equal(verify([entry(provider,[2],last)],[])[0].turns[0].answer,0)
     }
@@ -215,8 +213,7 @@ for (const provider of ['Codex','Claude Code']) {
       assert.equal(r.components.answer,'Disqualified')
       assert.equal(r.turns[0].measured,2)
       assert.equal(r.turns[0].unallocated,8)
-      const s = summarize([e],range,empty)
-      assert.equal(s.parts.reduce((n,p)=>n+p[3],0),10)
+      assert.equal(e.turns[0].usage.output,10)
     }
   })
 }
@@ -226,10 +223,8 @@ test('mixed providers conserve output independently and exclude turns outside th
   const outside = entry('Codex',[5])
   outside.turns[0].start = range.to
   const entries = [a,b,outside]
-  const s = summarize(entries,range,empty)
-  assert.deepEqual([s.output.measured,s.output.unallocated,s.output.answer,s.output.work],[8,7,6,1])
-  assert.deepEqual(s.parts.slice(0,2).map(p=>p[3]),[8,7])
-  assert.deepEqual(periodStats(entries,range,empty).prov.map(({output:o})=>[o.measured,o.unallocated]),[[5,5],[3,2]])
+  const outputs = rankConversations(entries,range).map(r=>outputParts(r.entry,r.turns[0]))
+  assert.deepEqual(outputs.map(o=>[o.measured,o.unallocated,o.answer,o.work]),[[5,5,4,1],[3,2,2,0]])
   a.turns[0].usage.output--
   assert.equal(verify([a],[])[0].components.answer,'Disqualified')
   b.turns[0].calls[0].usage.reasoning++

@@ -45,11 +45,13 @@ for (const [provider,short] of [['Claude Code','Claude'],['Codex','Codex']]) tes
     const heights = [...page().matchAll(/class="bar" style="height:([\d.]+)px/g)].map(m => Math.round(m[1]))
     assert.deepEqual(heights,[110,88])
   })
+  // The same units, of "one" alone: cached 30.5, stored 240 or 120, new 60, output 550, of 880.5 or 760.5.
+  const kinds = provider==='Codex' ? [4,16,8,72] : [3,27,7,62]
   await screen('Summaries',`#summaries/${at(0)}-${at(23)}`,({ page }) => {
-    says(page(),'900 tokens used',provider+' 900 100%','Cached context 610 68%','Cache write 120 13%','New input 60 7%','Output 110 12%')
-    const row = text(page().split('shop · one').at(-1)).slice(0,300)
-    assert.match(row,/900 .*100%/)
-  })
+    says(page(),'1 conversations started 5 m 1 s conversation time 900 tokens used 0 AI tool calls 2 conversation turns','2 turns 100% 900',
+      `Kind of token Usage Tokens Cached context ${kinds[0]}% 610 Cache write ${kinds[1]}% 120 New input ${kinds[2]}% 60 Output ${kinds[3]}% 110`)
+  },named([entry]))
+  await screen('Summaries list',`#summaries/${at(0)}-${at(23)}`,({ page }) => says(page(),'2 turns 84% 900','1 turn 8% 30','1 turn 5% 20','1 turn 3% 10'),named([entry,...more]))
   const now = Date.now()-60000, today = structuredClone(entry)
   for (const item of [today,...today.turns]) { item.start = now; item.end = now+1000 }
   await screen('About','#about',({ page }) => says(page(),'900 tokens','610 68%','120 13%','60 7%','110 12%',short+' 900 · 100%'),[today])

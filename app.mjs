@@ -1,7 +1,7 @@
 import { sum, attachClaudeQuota, groupBy, IDLE_GAP } from './usage.mjs'
 import { topbar } from './topbar.mjs'
 import { limitWindows, ownWindows, usageOf } from './estimate.mjs'
-import { callOutput, checkResult, dayStats, dayText, failedChecks, issueValues, periodStats, presets, rankConversations, reason, resolveWindow, trend } from './summary.mjs'
+import { callOutput, dayStats, dayText, failedChecks, issueValues, presets, rankConversations, reason, resolveWindow, summarize } from './summary.mjs'
 
 const html = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const num = n => n.toLocaleString('en-US')
@@ -64,13 +64,14 @@ function quota(readings, inline = false) {
     return `<div class="qr" title="Observed change during activity"><span>${name}</span><div class="qb"><i class="a" style="width:${a.used}%"></i><i class="d" style="width:${gain}%"></i></div><em><u>+${gain}</u> → ${b.used}%</em></div>`
   }).filter(Boolean).join(inline ? ' · ' : '')
 }
-function providerQuota(provider, readings) {
+const WEEK = 7*86400000
+function providerQuota(provider, readings, weekLink) {
   const rows = windows.map(([key,name]) => {
     const v = readings.findLast(r => r[key])?.[key]
     if (!v || !(v.reset > Date.now())) return ''
     const m = Math.ceil((v.reset - Date.now()) / 60000)
     const reset = m >= 1440 ? Math.ceil(m/1440)+' d' : Math.floor(m/60)+' h '+m%60+' m'
-    return `<div class="wq"><span>${name}</span><div class="qb"><i class="a" style="width:${v.used}%"></i></div><em>${v.used}%</em><span>resets in ${reset}</span></div>`
+    return `<div class="wq"><span>${name}</span><div class="qb"><i class="a" style="width:${v.used}%"></i></div><em>${v.used}%</em><span>resets in ${reset}</span></div>${key==='secondary' && weekLink ? `<a class="wq-a" href="${rangeAddress({ from:v.reset-WEEK, to:Date.now()+1 },provider==='Codex' ? 'codex' : 'claude')}">See what used it</a>` : ''}`
   }).join('')
   return rows ? `<div class="${provider==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${provider}</div>${rows}</div>` : ''
 }
@@ -97,9 +98,9 @@ printf %s "$input" | node ${html(setup.script)}</pre>${copy}<small>Your status l
     <details><summary>I already have a status line</summary>${keep}</details><small>Needs a Pro, Max or Ultra plan. Saves only the session ID, time, percentages and reset times, on this computer.</small></details>`
 }
 
-function currentQuota(list) {
-  const present = new Set(list.map(e => e.provider))
-  const rows = [['Claude Code',claudeReadings],['Codex',codexReadings]].filter(([p]) => inTool({provider:p})).map(([p,r]) => providerQuota(p,r) ||
+function currentQuota(list, weekLink) {
+  const present = new Set(list.map(v => v.entry.provider))
+  const rows = [['Claude Code',claudeReadings],['Codex',codexReadings]].filter(([p]) => inTool({provider:p})).map(([p,r]) => providerQuota(p,r,weekLink) ||
     (present.has(p) ? `<div class="${p==='Claude Code'?'cl':'cx'}"><div class="prov"><s></s>${p}</div>${p==='Claude Code' ? limitSetup() : '<div class="nolim">no limit reading yet</div>'}</div>` : '')).join('')
   return rows ? `<div class="pan"><h3>Your limits now</h3>${rows}</div>` : ''
 }
@@ -178,6 +179,8 @@ if (fitNotes) document.addEventListener('input', event => { if (event.target.mat
 let shown
 function focused() {
   const el = document.activeElement
+  // One link for each tool, told apart by its address.
+  if (el?.matches?.('.wq-a')) return `.wq-a[href$="${CSS.escape(el.getAttribute('href').split('?')[1])}"]`
   if (!el?.dataset?.action) return
   const label = el.getAttribute('aria-label')
   return label ? `[aria-label="${CSS.escape(label)}"]` : `[data-action="${el.dataset.action}"][data-value="${CSS.escape(el.dataset.value ?? '')}"]`
@@ -187,9 +190,8 @@ function render(view, nav, content) {
   const focus = view === shown && focused()
   shown = view
   if (view !== 'day') calOpen = false
-  document.defaultView.clearTimeout(summaryTimer)
-  const style = view === 'about' || view === 'evidence' ? 'day' : view
-  for (const id of ['day','turn','summary']) {
+  const style = view === 'turn' ? 'turn' : 'day'
+  for (const id of ['day','turn']) {
     const link = document.getElementById(id), media = id === style ? 'all' : 'not all'
     // Safari applies the attribute later, too late for the scroll position set after drawing.
     // The attribute is for a stylesheet that is still loading.
@@ -281,25 +283,42 @@ const pills = (name,value,label,items) => `<div class="rk-seg" role="group" aria
   `<button type="button" ${action(name,key)} aria-pressed="${key===value}">${text}</button>`).join('')}</div>`
 const toolPills = () => new Set(entries.map(e => e.provider)).size > 1 ? pills('tool',tool,'AI tool',TOOLS) : ''
 
-// Every conversation of the day once, the biggest use first. A row opens in place.
+// Day and Summaries show the same numbers of a list of conversations. Each row is { entry, turns, usage }.
+const usedShare = (n,all) => n === undefined ? 'no price' : all ? pct(ratio(n,all)) : '–'
+const usedBy = list => list.reduce((n,v) => n+v.used,0)
+const withUsage = v => { const u = usageOf(v.turns,v.entry.provider); return { ...v, ...u, used:u.parts.reduce((a,b) => a+b) } }
+// Undefined when nothing here has a price: that is not the same as no usage.
+const priced = list => usedBy(list) || (list.some(v => v.unpriced) ? undefined : 0)
+const bySize = (a,b) => b.used-a.used || b.usage.total-a.usage.total
+const byProvider = list => Object.entries(groupBy(list,v => v.entry.provider)).sort(([a],[b]) => a.localeCompare(b))
+const usageLink = (list,text) => `<a href="/how-it-works${byProvider(list)[0]?.[0]==='Codex' ? '' : '/claude'}#usage">${text}</a>`
+
 const TOP = 10
 let moreRows = false
-const usedShare = (n,all) => all ? pct(ratio(n,all)) : '–'
-function dayList(list,used) {
-  const size = (a,b) => b.used-a.used || b.usage.total-a.usage.total
-  const rows = byTime ? list : [...list].sort(size)
-  // An open conversation is never behind the button.
-  const cut = rows.length > TOP && !moreRows && !onlyFailed && !rows.slice(TOP).some(v => v.entry === entries[open])
-  const shown = cut ? rows.slice(0,TOP) : rows, rest = rows.slice(shown.length)
-  const max = Math.max(...list.map(v => v.used)), most = Math.max(...list.map(v => v.usage.total))
-  const items = shown.map(v => {
-    const {entry:e,turns,usage} = v, id = entries.indexOf(e), on = open===id, note = notes[noteKey(e)]
-    return `<li id="card-${id}"${on?' class="on"':''}><button type="button" class="cv" ${action('expand',id)} aria-expanded="${on}"><span class="cv-n"><b title="${title(e)}">${title(e)}</b>
-      <small>${clock(v.start)} · <s style="background:var(--${providerColor(e)})"></s>${html(e.provider)} · ${turns.length} turn${turns.length===1?'':'s'}${failures(e,turns).length ? ' · <em>⚠ check failed</em>' : ''}${note && !on ? ' · Done: '+html(note) : ''}</small></span>
-      <span class="rk-b">${swatch(providerColor(e),ratio(v.used,max))}</span><b class="cv-u">${v.used || !v.unpriced ? usedShare(v.used,used) : 'no price'}</b><span class="cv-t" title="${num(usage.total)}">${short(usage.total)}</span><span class="cv-c">${on?'▾':'▸'}</span></button>${on ? card(v,most) : ''}</li>`
-  }).join('')
+// `row` gets the row's cells and puts them in a button or a link. `rest` names the rows that are left.
+function usageList(rows,used,count,row,rest) {
+  const max = Math.max(...rows.map(v => v.used)), left = rows.slice(count)
+  const items = rows.slice(0,count).map(v => row(v,(when,turns,note,arrow) => `<span class="cv-n"><b title="${title(v.entry)}">${title(v.entry)}</b>
+      <small>${when} · <s style="background:var(--${providerColor(v.entry)})"></s>${html(v.entry.provider)} · ${turns}${failures(v.entry,v.turns).length ? ' · <em>⚠ check failed</em>' : ''}${note}</small></span>
+      <span class="rk-b">${swatch(providerColor(v.entry),ratio(v.used,max))}</span><b class="cv-u">${usedShare(priced([v]),used)}</b><span class="cv-t" title="${num(v.usage.total)}">${short(v.usage.total)}</span><span class="cv-c">${arrow}</span>`)).join('')
   return `<div class="cv cv-h"><span>Conversation</span><span></span><span class="cv-u">Usage</span><span class="cv-t">Tokens</span><span></span></div><ol>${items}</ol>
-    ${cut ? `<button type="button" class="show-all" ${action('moreRows')}>Show ${rest.length} more · ${usedShare(rest.reduce((n,v) => n+v.used,0),used)} of usage</button>` : ''}`
+    ${left.length ? `<button type="button" class="show-all" ${action('moreRows')}>${rest(left,part => used ? ` · ${usedShare(usedBy(part),used)} of usage` : '')}</button>` : ''}`
+}
+const usageSection = (list,order,content) => `<section class="day-list"><div class="rk-h"><h2 class="ch">Where your usage went</h2>${order}</div>
+      <p>Usage = tokens × published price${byProvider(list).length > 1 ? ', so both tools share one scale' : ''}. ${usageLink(list,'How is that known?')}</p>
+      ${content}</section>`
+const turnCount = n => `${n} turn${n===1?'':'s'}`
+
+// Every conversation of the day once, the biggest use first. A row opens in place.
+function dayList(list,used) {
+  const rows = byTime ? list : [...list].sort(bySize)
+  // An open conversation is never behind the button.
+  const all = moreRows || onlyFailed || rows.slice(TOP).some(v => v.entry === entries[open])
+  const most = Math.max(...list.map(v => v.usage.total))
+  return usageList(rows,used,all ? rows.length : TOP,(v,cells) => {
+    const id = entries.indexOf(v.entry), on = open===id, note = notes[noteKey(v.entry)]
+    return `<li id="card-${id}"${on?' class="on"':''}><button type="button" class="cv" ${action('expand',id)} aria-expanded="${on}">${cells(clock(v.start),turnCount(v.turns.length),note && !on ? ' · Done: '+html(note) : '',on?'▾':'▸')}</button>${on ? card(v,most) : ''}</li>`
+  },(left,share) => `Show ${left.length} more${share(left)}`)
 }
 
 // The nearest days with conversations, so a click never lands on an empty one.
@@ -314,43 +333,53 @@ function dayStep() {
   return button(before,'‹','Previous')+button(after,'›','Next')
 }
 
-function noConversations() {
+function noConversations(when) {
   if (!entries.length) return `<div class="empty"><b>No conversations found on this computer yet.</b><p>TokenCostLens reads the logs that Claude Code keeps in <code>${html(folders.claude)}</code> and Codex keeps in <code>${html(folders.codex)}</code>.</p><p>Use one of them, then reload this page.</p></div>`
-  return `<div class="empty"><b>No ${tool ? TOOLS.find(([key]) => key===tool)[1]+' ' : ''}conversations on this day.</b><p><button type="button" class="cta" ${action('newest')}>Go to the newest conversation</button></p></div>`
+  return `<div class="empty"><b>No ${tool ? TOOLS.find(([key]) => key===tool)[1]+' ' : ''}conversations ${when}.</b><p><button type="button" class="cta" ${action('newest')}>Go to the newest conversation</button></p></div>`
 }
 
 // Rows of [color, name, tokens, usage]: the same two numbers as in the list.
 const useTable = (head,rows,used) => `<table class="est"><tr><th>${head}</th><th>Usage</th><th>Tokens</th></tr>${rows.map(([color,name,tokens,n]) =>
-  `<tr><td><i style="background:var(--${color})"></i>${name}</td><td><b>${usedShare(n,used)}</b></td><td title="${num(tokens)}">${short(tokens)}</td></tr>`).join('')}</table>`
+  `<tr><td>${color ? `<i style="background:var(--${color})"></i>` : ''}${html(name)}</td><td><b>${usedShare(n,used)}</b></td><td title="${num(tokens)}">${short(tokens)}</td></tr>`).join('')}</table>`
+const useRow = (name,items,color) => [color,name,sum(items).total,priced(items)]
+// One row for each name, the biggest first. One name alone needs no table.
+function groupTable(head,list,key,used,top = Infinity,others) {
+  const groups = Object.entries(groupBy(list,key)).map(([name,items]) => ({ name, items, used:usedBy(items), usage:sum(items) })).sort(bySize)
+  if (groups.length < 2) return ''
+  const rest = groups.slice(top)
+  return useTable(head,[...groups.slice(0,top).map(g => useRow(g.name,g.items)),...(rest.length ? [useRow(`${others} (${rest.length})`,rest.flatMap(g => g.items))] : [])],used)
+}
+const toolTable = list => { const groups = byProvider(list); return groups.length > 1 ? useTable('AI tool',groups.map(([name,items]) => useRow(name,items,providerColor(items[0].entry))),usedBy(list)) : '' }
+function kindTable(list) {
+  const u = sum(list), parts = list.reduce((all,v) => all.map((n,i) => n+v.parts[i]),[0,0,0,0])
+  return useTable('Kind of token',[['rd','Cached context',u.carried,parts[0]],['wr','Cache write',u.write,parts[1]],['in','New input',u.fresh,parts[2]],['out','Output',u.output,parts[3]]].filter(r => r[2]),usedBy(list))
+}
+function leftOut(list) {
+  const unpriced = {}
+  for (const v of list) for (const [model,n] of Object.entries(v.unpriced ?? {})) unpriced[model] = (unpriced[model] ?? 0)+n
+  return Object.entries(unpriced).map(([model,n]) => `<p><b>Not in usage:</b> ${short(n)} tokens of ${html(model)}, which has no published price here.</p>`).join('')
+}
+function numbers(list,count,active) {
+  const turns = list.flatMap(v => v.turns)
+  const time = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
+  const stats = [[num(count),'conversations started'],[time,'conversation time'],[short(sum(list).total),'tokens used'],[num(turns.flatMap(tools).length),'AI tool calls'],[num(turns.filter(t=>!t.continued).length),'conversation turns']]
+  return `<div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`
+}
 
 let onlyFailed = false
 function showDay() {
-  const {cards,count,active,usage:cost} = dayStats(entries.filter(inTool),selected)
-  const list = cards.map(v => { const u = usageOf(v.turns,v.provider); return {...v, ...u, used:u.parts.reduce((a,b) => a+b)} })
-  const used = list.reduce((n,v) => n+v.used,0)
+  const {cards,count,active} = dayStats(entries.filter(inTool),selected)
+  const list = cards.map(withUsage)
   const today = day(selected) === day(Date.now())
-  const turns = list.flatMap(e => e.turns)
-  const activeTime = active >= 3600000 ? Math.floor(active/3600000)+' h '+Math.floor(active/60000)%60 : duration(active)
-  const stats = [[count,'conversations started'],[activeTime,'conversation time'],[short(cost.total),'tokens used'],[turns.flatMap(tools).length,'AI tool calls'],[turns.filter(t=>!t.continued).length,'conversation turns']]
   const failed = list.filter(v => failures(v.entry,v.turns).length)
   if (!failed.length) onlyFailed = false
-  const groups = Object.entries(groupBy(list,v => v.provider)).sort(([a],[b]) => a.localeCompare(b))
-  const both = groups.length > 1
-  const parts = list.reduce((all,v) => all.map((n,i) => n+v.parts[i]),[0,0,0,0])
-  const unpriced = {}
-  for (const v of list) for (const [model,n] of Object.entries(v.unpriced ?? {})) unpriced[model] = (unpriced[model] ?? 0)+n
-  const left = Object.entries(unpriced).map(([model,n]) => `<p><b>Not in usage:</b> ${short(n)} tokens of ${html(model)}, which has no published price here.</p>`).join('')
-  const how = `<a href="/how-it-works${groups[0]?.[0]==='Codex' ? '' : '/claude'}#usage">How is that known?</a>`
   render('day', tabs('Day'), `<div class="top">${toolPills()}<div class="when"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button>${calOpen ? calPopup() : ''}</div>${dayStep()}<button type="button" class="pill" ${action('today')}>Today</button>
     ${coverageWarning()}</div>
-    <div class="main"><div class="col">${!list.length ? noConversations() : `<section class="day-list"><div class="rk-h"><h2 class="ch">Where your usage went</h2>${list.length>1 ? pills('order',byTime?'time':'','Order',[['','Most usage'],['time','Latest']]) : ''}</div>
-      <p>Usage = tokens × published price${both ? ', so both tools share one scale' : ''}. ${how}</p>
-      ${dayList(onlyFailed ? failed : list,used)}</section>`}</div><div class="side">${currentQuota(list)}
+    <div class="main"><div class="col">${!list.length ? noConversations('on this day') : usageSection(list,list.length>1 ? pills('order',byTime?'time':'','Order',[['','Most usage'],['time','Latest']]) : '',dayList(onlyFailed ? failed : list,usedBy(list)))}</div><div class="side">${currentQuota(list)}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
-    <div class="nums">${stats.map(([v,k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    ${numbers(list,count,active)}
     ${failed.length ? `<div class="warn count"><span>⚠ ${failed.length} of ${list.length} conversation${list.length===1?' has':'s have'} a failed check.</span><button type="button" ${action('failed')} aria-pressed="${onlyFailed}">${onlyFailed?'Show all':'Show '+(failed.length===1?'it':'them')}</button></div>` : ''}
-    ${both ? useTable('AI tool',groups.map(([name,items]) => [providerColor(items[0]),name,sum(items).total,items.reduce((n,v) => n+v.used,0)]),used) : ''}
-    ${list.length ? useTable('Kind of token',[['rd','Cached context',cost.carried,parts[0]],['wr','Cache write',cost.write,parts[1]],['in','New input',cost.fresh,parts[2]],['out','Output',cost.output,parts[3]]].filter(r => r[2]),used) : ''}${left}</div>
+    ${toolTable(list)}${list.length ? kindTable(list) : ''}${leftOut(list)}</div>
     <div class="pan"><h3>${doneTitle()}</h3><div class="dn">${noteField()}</div></div></div></div>`)
   document.querySelector('.col').scrollTop = scroll
 }
@@ -417,16 +446,15 @@ function showTurn() {
   document.querySelector('.chart .cur').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
-let preset = 'Overview', customRange = null, rangeOpen = false, summaryTimer
-const DAY = 86400000
+let preset = 'Last 7 days', customRange = null, rangeOpen = false, periodRows = TOP, periodScroll = 0
 function lengthText(ms) {
   const minutes = Math.floor(ms/60000), days = Math.floor(minutes/1440), hours = Math.floor(minutes/60)%24
   return (days ? days + (days === 1 ? ' day ' : ' days ') : '') + (days || hours ? hours + ' h ' : '') + minutes%60 + ' m'
 }
 
 function smDates(name, {from,to}) {
-  if (name === 'Custom range') return `${date(from,false)} ${clock(from)} – ${date(to-1,false)} ${clock(to-1)}`
-  if (name === 'Today') return date(from,false)
+  if (name === 'Custom range') return `${date(from)} ${clock(from)} – ${date(to-1)} ${clock(to-1)}`
+  if (day(from) === day(to-1)) return date(from,false)
   if (name === 'This month') return `${new Date(from).getDate()} – ${new Date(to-1).toLocaleDateString('en-GB',{day:'numeric', month:'short', year:'numeric'})} · so far`
   return `${date(from,false)} – ${date(to-1,false)}`
 }
@@ -441,114 +469,77 @@ function allocation(split,estimates=true) {
   return `<div class="allocation">Of the output: thinking ${value} · <span title="The log does not say what it was">other ${num(split.unallocated)}</span>${missing}${split.invalid ? '<br>Conflicting output counts' : estimate}</div>`
 }
 
-function smCard(name, dates, s, change, single) {
-  const active = s.active >= 3600000 ? Math.floor(s.active/3600000)+' h '+Math.floor(s.active/60000)%60+' m' : duration(s.active)
-  const arrow = !change ? '' : change.ratio > 1.25 ? '↑' : change.ratio < 0.8 ? '↓' : '≈'
-  const trendLine = change?.early ? '<div class="sm-dl">Too early to compare</div>' : change
-    ? `<div class="sm-dl${change.ratio > 1.5 ? ' sm-up' : ''}">${arrow} <b>${change.ratio.toFixed(1)}×</b> ${change.unit}<i class="sm-base">${change.note} ${short(Math.round(change.avg))}</i></div>`
-    : '<div class="sm-dl"><i style="margin:0">No earlier data to compare with</i></div>'
-  const quota = Object.entries(s.quota).map(([p,v]) => `<b>${p}</b> ${v == null ? '<i>no reading</i>' : Math.round(v)+'%'}`).join('<em>·</em>')
-  const row = (level, label, color, value, of, dot) => `<div class="sm-r sm-${level}"><span class="sm-n">${dot ? `<s style="background:var(--${color})"></s>` : ''}${label}</span><span class="sm-b"><i style="width:${ratio(value,of)}%;background:var(--${color})"></i></span><span class="sm-v">${short(value)}</span><span class="sm-p">${pct(ratio(value,of))}</span></div>`
-  const lines = [row('l0', 'All AI tools', 'ink', s.total, s.total, false)]
-  for (const {p,u,output} of s.prov) {
-    lines.push(row('l1', p, p === 'Claude Code' ? 'claude' : 'codex', u.total, s.total, false))
-    for (const [label,value,color] of [['Cached context',u.carried,'rd'],['Cache write',u.write,'wr'],['New input',u.fresh,'in'],['Output',u.output,'out']]) {
-      if (value > 0) lines.push(row('l2', label, color, value, u.total, true))
-    }
-    if (u.output) lines.push(allocation(output,false))
-  }
-  return `<section class="sm-sc${single ? ' sm-one' : ''}"><div class="sm-sh"><h2>${name}</h2><span>${dates}</span></div>
-    <div class="sm-big"><b>${short(s.total)}</b><span>tokens used</span></div>${trendLine}
-    <div class="sm-st"><div><b>${num(s.count)}</b><span>conversations</span></div><div><b>${active}</b><span>conversation time</span></div><div><b>${num(s.tools)}</b><span>AI tool calls</span></div><div><b>${num(s.turns)}</b><span>conversation turns</span></div></div>
-    <div class="sm-qt"><span>Highest weekly limit used</span>${quota}</div>
-    <div class="sm-cap">Where the tokens go <i>each % is the share of the line above it</i></div>${lines.join('')}</section>`
-}
-
-const RANKED = 5
-let rankPeriod = 'This week', rankShown = RANKED
-function limitMoved(turns) {
-  const readings = turns.flatMap(t => t.readings)
-  for (const [key,name] of windows) {
-    const change = limitGain(readings,key)
-    if (change) return `+${change.gain}% of ${name}`
-  }
-  return `<span class="no">${readings.length > 1 ? 'not comparable' : 'no reading'}</span>`
-}
-// The result of the check, for one row. The conversation page has the details.
-function checkNote(e) {
-  const check = checkResult(accuracy[traceOf(e)],entries.indexOf(e))
-  if (!check) return ''
-  const wrong = check.wrong.filter(i => i.actual !== undefined).length
-  return ' · <span class="chk">' + (wrong ? `<em>⚠ ${num(wrong)} wrong number${wrong===1?'':'s'}</em>` : check.wrong.length ? '<em>⚠ check failed</em>'
-    : check.source ? `✓ ${num(check.compared)} numbers checked` : 'could not be checked') + '</span>'
-}
 // A pause of 15 minutes starts a new row. Say when rows are parts of one session,
 // or its real size stays hidden.
-function sessionNote(e,list,all) {
-  const parts = list.filter(r => r.entry.id===e.id && r.entry.provider===e.provider)
-  if (parts.length < 2) return ''
-  const total = sum(parts).total
-  return ` · <b>one of ${parts.length} parts of a paused session: ${short(total)} together, ${pct(ratio(total,all))}</b>`
+function sessionNote({ entry:e },list) {
+  const parts = list.filter(v => v.entry.id===e.id && v.entry.provider===e.provider), used = priced(parts)
+  return parts.length < 2 ? '' : ` · one of ${parts.length} parts of a paused session${used ? `: ${usedShare(used,usedBy(list))} together` : ''}`
 }
 
 const HEAVY = 150000
-function advice(list,all) {
-  const heavy = list.flatMap(r => r.turns).flatMap(t => t.calls).filter(c => c.usage.carried > HEAVY)
-  const share = ratio(sum(heavy).total,all)
-  if (share < 10) return ''
-  return `<p class="advice"><b>How to use less:</b> ${pct(share)} of these tokens are in AI calls that each re-read more than ${short(HEAVY)} tokens of earlier conversation. Start a new conversation for a new task, or use <code>/compact</code> in a long one, and later calls carry less. Cached context is charged at the cheapest rate, so your limit will likely move less than this share.</p>`
+// Only the re-read context of long calls can be saved, so only that is counted.
+function advice(list) {
+  const found = byProvider(list).flatMap(([provider,items]) => {
+    const long = items.flatMap(v => v.turns).map(t => ({ ...t, calls:t.calls.filter(c => c.usage.carried > HEAVY) }))
+    const share = ratio(usageOf(long,provider).parts[0],usedBy(items))
+    return share < 10 ? [] : [`${pct(share)} of your ${html(provider)} usage`]
+  })
+  return found.length ? `<p class="advice"><b>How to use less:</b> ${found.join(' and ')} is AI calls re-reading long conversations (over ${short(HEAVY)} tokens each). Start a new conversation for a new task, or use <code>/compact</code>, to save part of that.</p>` : ''
 }
 
-function ranking(name, range) {
-  const list = rankConversations(entries,range), all = sum(list).total, max = list[0]?.usage.total
-  const pick = !customRange && preset === 'Overview'
-  const rows = list.slice(0,rankShown).map(({entry:e,turns,usage},i) => {
-    const prompted = list => list.filter(t => !t.continued).length
-    const n = prompted(turns), whole = turns.length === e.turns.length
-    return `<li><a class="rk-r" href="/conversations/${encodeURIComponent(e.id)}/${e.start}"><b>${i+1}</b>
-      <span class="rk-n"><span title="${title(e)}"><s style="background:var(--${providerColor(e)})"></s>${title(e)}</span><small>${html(e.provider)} · ${date(e.start,false)} · ${whole ? n : `${n} of ${prompted(e.turns)}`} turn${(whole ? n : prompted(e.turns))===1?'':'s'}${whole ? '' : ' in this period'}${sessionNote(e,list,all)}${checkNote(e)}</small></span>
-      <span class="rk-b">${bar(usage,max)}</span><span class="rk-v" title="${num(usage.total)}">${short(usage.total)}</span><span class="rk-v">${pct(ratio(usage.total,all))}</span><span class="rk-v">${limitMoved(turns)}</span><span>›</span></a></li>`
-  }).join('')
-  const left = list.length-rankShown, next = Math.min(20,left)
-  return `<section class="rank-table"><div class="rk-h"><h2>Where your tokens went: most tokens first</h2>${pick ? `<div class="rk-seg" role="group" aria-label="Period">${['Today','This week','This month'].map(p =>
-      `<button type="button" ${action('rankperiod',p)} aria-pressed="${p===name}">${p}</button>`).join('')}</div>` : `<span>${name}</span>`}</div>
-    ${rows ? `${advice(list,all)}<div class="rk-r rk-th"><b>#</b><span>Conversation · click to open its breakdown</span><span>Tokens by type</span><span class="rk-v">Tokens</span><span class="rk-v">Share</span><span class="rk-v">Limit moved</span><span></span></div>
-    <ol>${rows}</ol>${left>0 ? `<button type="button" class="rk-more" ${action('rankmore')}>Show ${next} more${left>next ? ` (${num(left)} left)` : ''}</button>` : ''}
-    <p>Sorted by tokens, not by price. Cached context costs much less than output, so the most expensive conversations by price can be others. “Limit moved” is the change seen on your account while the conversation ran; other sessions can add to it.</p>` : '<p>No conversations in this period.</p>'}</section>`
+// The conversations of the period, each with its turns that start inside it. The biggest use first, as on Day.
+function periodList(list) {
+  return usageList(list,usedBy(list),periodRows,(v,cells) => {
+    const { entry:e, turns } = v, all = e.turns.length
+    return `<li><a class="cv" href="/conversations/${encodeURIComponent(e.id)}/${e.start}">${cells(date(turns[0].start,false),turns.length === all ? turnCount(all) : `${turns.length} of ${turnCount(all)} in this period`,sessionNote(v,list),'›')}</a></li>`
+  },(left,share) => left.length > MORE ? `Show ${MORE} more of ${num(left.length)} left${share(left)}` : `Show ${left.length} more${share(left)}`)
+}
+const MORE = 20
+
+function modelTable(list) {
+  const calls = list.flatMap(v => v.turns.flatMap(t => t.calls.map(call => withUsage({ entry:v.entry, turns:[{ ...t, calls:[call] }], usage:call.usage, model:call.model ?? t.model ?? 'unknown model' }))))
+  const table = groupTable('Model',calls,v => v.model,usedBy(list))
+  return table && `${table}<p>A smaller model has a lower price for the same tokens. See the prices: ${byProvider(list).map(([name,items]) => usageLink(items,name)).join(' · ')}</p>`
 }
 
-function showSummary() {
-  const readings = {claude:claudeReadings,codex:codexReadings}
-  const periods = customRange ? [['Custom range', customRange]]
-    : preset === 'Overview' ? ['Today','This week','This month'].map(name => [name, resolveWindow(name, entries)])
-    : [[preset, resolveWindow(preset, entries)]]
-  const cards = periods.map(([name, range]) => {
-    const s = periodStats(entries, range, readings)
-    const change = trend(entries, name, range, readings)
-    return smCard(name, smDates(name, range), s, change, periods.length === 1)
-  }).join('')
-  const table = preset === 'Overview' && !customRange ? [rankPeriod, resolveWindow(rankPeriod, entries)] : periods[0]
-  const chips = ['Overview', ...presets].map(name => {
+let drawn
+function showSummary(range = customRange ?? resolveWindow(preset,entries)) {
+  drawn = range
+  const name = customRange ? 'Custom range' : preset
+  const own = entries.filter(inTool), { count, active } = summarize(own,range)
+  const list = rankConversations(own,range).map(withUsage).sort(bySize)
+  const first = Math.min(...own.map(e => e.start)), toolName = tool && TOOLS.find(([key]) => key===tool)[1]+' '
+  const early = own.length && range.from < new Date(first).setHours(0,0,0,0) ? ` · your ${toolName}logs start ${new Date(first).toLocaleDateString('en-GB',{ day:'numeric', month:'short', year:'numeric' })}` : ''
+  const chips = presets.map(name => {
     const on = !customRange && name === preset
     return `<button type="button" class="sm-chip${on ? ' sm-on' : ''}" ${action('sumpreset', name)} aria-pressed="${on}">${name}</button>`
   }).join('')
   const custom = `<button type="button" aria-expanded="${rangeOpen}" class="sm-chip sm-cu${rangeOpen ? ' sm-open' : ''}${customRange && !rangeOpen ? ' sm-on' : ''}" ${action('sumcustom')}>
     <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>Custom range ${rangeOpen ? '▴' : '▾'}</button>`
-  const shown = customRange ? { from: customRange.from, to: customRange.to - 1 } : { from: Date.now() - 7*DAY, to: Date.now() }
+  const dates = customRange ? { from: customRange.from, to: customRange.to - 1 } : { from: Date.now() - WEEK, to: Date.now() }
   const field = (id, value, type) => `<input type="${type}" id="${id}" value="${value}">`
   const calIcon = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3.5" width="14" height="12" rx="2"/><path d="M2 7.5h14M6 2v3M12 2v3"/></svg>'
   const strip = !rangeOpen ? '' : `<div class="sm-rng">
-      <div role="group" aria-label="From"><label>From</label><div class="sm-f"><div>${calIcon}${field('sm-fd', dayText(shown.from), 'date')}</div><div>${field('sm-ft', clock(shown.from), 'time')}</div></div></div>
+      <div role="group" aria-label="From"><label>From</label><div class="sm-f"><div>${calIcon}${field('sm-fd', dayText(dates.from), 'date')}</div><div>${field('sm-ft', clock(dates.from), 'time')}</div></div></div>
       <span class="sm-arr">→</span>
-      <div role="group" aria-label="To"><label>To</label><div class="sm-f"><div>${calIcon}${field('sm-td', dayText(shown.to), 'date')}</div><div>${field('sm-tt', clock(shown.to), 'time')}</div></div></div>
+      <div role="group" aria-label="To"><label>To</label><div class="sm-f"><div>${calIcon}${field('sm-td', dayText(dates.to), 'date')}</div><div>${field('sm-tt', clock(dates.to), 'time')}</div></div></div>
       <div class="sm-quick">Quick: <button type="button" ${action('sumquick', 1)}>Last hour</button><button type="button" ${action('sumquick', 6)}>Last 6 hours</button><button type="button" ${action('sumquick', 24)}>Last 24 hours</button></div>
       <div class="sm-len">Length${customRange ? ` <b>${lengthText(customRange.to - customRange.from)}</b>` : ''}</div>
       <div class="sm-err" id="sm-err" role="alert"></div><div class="sm-act"><button type="button" ${action('sumcancel')}>Cancel</button><button type="button" class="sm-go" ${action('sumapply')}>Apply</button></div>
     </div>`
-  render('summary', tabs('Summary'), `<div class="top"><div class="date">Summaries</div>${coverageWarning()}</div><main class="sm-page">
+  render('summary', tabs('Summary'), `<div class="top">${toolPills()}<div class="date">Summaries</div>${coverageWarning()}</div><main class="sm-page">
     <div class="sm-bar">${chips}${custom}</div>${strip}
-    ${ranking(...table)}<div class="sm-cards">${cards}</div></main>`)
-  if (!rangeOpen) summaryTimer = document.defaultView.setTimeout(showSummary, 60000-Date.now()%60000)
+    <div class="main"><div class="col">${list.length ? usageSection(list,'',advice(list)+periodList(list)) : noConversations('in this period')}</div><div class="side">${currentQuota(list,true)}
+    <div class="pan"><h3>${name}</h3><p>${smDates(name,range)}${early}</p>${list.length ? `
+    ${groupTable('Project',list,v => v.entry.project || 'No project name',usedBy(list),5,'Other projects')}
+    ${numbers(list,count,active)}${toolTable(list)}${modelTable(list)}${kindTable(list)}${leftOut(list)}` : ''}</div></div></div></main>`)
+  document.querySelector('.col').scrollTop = periodScroll
+}
+
+function redrawSummary() {
+  periodScroll = document.querySelector('.col').scrollTop
+  // The same period, also when midnight has passed since.
+  showSummary(drawn)
 }
 
 function missingCallList() {
@@ -851,21 +842,25 @@ const dayChoice = () => { const text = [tool,byTime && 'time'].filter(Boolean).j
 const dayAddress = (time = selected) => (day(time) !== day(Date.now()) ? '/#day/'+dayText(time) : dayChoice() ? '/#today' : '/')+dayChoice()
 const slug = name => name.toLowerCase().replaceAll(' ','-')
 const turnAddress = (e,i) => `/#turn/${encodeURIComponent(e.id)}/${e.start}/${i+1}`
-const summaryAddress = () => '/#summaries'+(customRange ? `/${customRange.from}-${customRange.to}` : preset === 'Overview' ? '' : '/'+slug(preset))
+const rangeAddress = ({ from, to }, only) => `/#summaries/${from}-${to}${only && '?'+only}`
+const summaryAddress = () => customRange ? rangeAddress(customRange,tool) : '/#summaries/'+slug(preset)+(tool && '?'+tool)
 
 function route(to) {
   // Leaving a note saves it, also when the browser's Back button leaves it.
   if (document.activeElement?.dataset?.note) document.activeElement.blur()
   address = to
-  scroll = document.querySelector('.col')?.scrollTop ?? scroll
+  if (shown === 'day') scroll = document.querySelector('.col').scrollTop
   const [path,choice = ''] = to.replace(/^\/?#?/,'').split('?')
-  const [screen,...rest] = path.split('/')
+  const [screen,...rest] = path.split('/'), chosen = choice.split('&')
+  const askedTool = () => TOOLS.find(([key]) => key && chosen.includes(key) && entries.some(e => providerColor(e)===key))?.[0] ?? ''
   if (screen === 'summaries') {
     const [,from,until] = rest[0]?.match(/^(\d{1,15})-(\d{1,15})$/)?.map(Number) ?? []
     customRange = until > from ? { from, to:until } : null
-    preset = presets.find(name => slug(name) === rest[0]) ?? 'Overview'
-    rangeOpen = false
-    rankShown = RANKED
+    preset = presets.find(name => slug(name) === rest[0]) ?? 'Last 7 days'
+    tool = askedTool()
+    rangeOpen = false;
+    // Kept when this place was left, so Back returns to it. A new address starts at the top.
+    ({ rows:periodRows = TOP, top:periodScroll = 0 } = document.defaultView.history.state ?? {})
     return showSummary()
   }
   if (screen === 'about') return showAbout()
@@ -889,8 +884,7 @@ function route(to) {
     onlyFailed = moreRows = false
   }
   selected = next
-  const chosen = choice.split('&')
-  tool = TOOLS.find(([key]) => key && chosen.includes(key) && entries.some(e => providerColor(e)===key))?.[0] ?? ''
+  tool = askedTool()
   byTime = chosen.includes('time')
   const arriving = !shown
   // Coming back from a conversation's own page, which is a new page load.
@@ -924,7 +918,7 @@ document.addEventListener('keydown', event => {
     document.querySelector('.cal').focus()
   } else if (rangeOpen && shown === 'summary') {
     rangeOpen = false
-    showSummary()
+    redrawSummary()
     document.querySelector('.sm-cu').focus()
   }
 })
@@ -935,6 +929,7 @@ function redrawDay() {
 }
 
 document.addEventListener('click', event => {
+  if (shown === 'summary') document.defaultView.history.replaceState({ rows:periodRows, top:document.querySelector('.col').scrollTop },'',address)
   const el = event.target.closest('[data-action]')
   if (!el && calOpen && !event.target.closest('.calpop, dialog')) {
     calOpen = false
@@ -973,13 +968,20 @@ document.addEventListener('click', event => {
       tool = el.dataset.value
       open = -1
       moreRows = onlyFailed = false
-      go(dayAddress(),true)
+      go(shown === 'summary' ? summaryAddress() : dayAddress(),true)
       break
     case 'order':
       byTime = !!el.dataset.value
       go(dayAddress(),true)
       break
     case 'moreRows':
+      if (shown === 'summary') {
+        const first = periodRows
+        periodRows += MORE
+        redrawSummary()
+        document.querySelectorAll('a.cv')[first]?.focus({preventScroll:true})
+        break
+      }
       moreRows = true
       redrawDay()
       document.querySelectorAll('button.cv')[TOP]?.focus({preventScroll:true})
@@ -999,30 +1001,20 @@ document.addEventListener('click', event => {
       showDay()
       document.querySelector('.col').scrollTop = 0
       break
-    case 'rankperiod':
-      rankPeriod = el.dataset.value
-      rankShown = RANKED
-      showSummary()
-      break
-    case 'rankmore': {
-      const first = rankShown
-      rankShown += 20
-      showSummary()
-      document.querySelectorAll('.rank-table li a')[first]?.focus({preventScroll:true})
-      break
-    }
     case 'sumpreset':
+      // About counts both tools, so its link shows both.
+      if (shown === 'about') tool = ''
       preset = el.dataset.value
       customRange = null
       go(summaryAddress())
       break
     case 'sumcustom':
       rangeOpen = !rangeOpen
-      showSummary()
+      redrawSummary()
       break
     case 'sumcancel':
       rangeOpen = false
-      showSummary()
+      redrawSummary()
       document.querySelector('.sm-cu').focus()
       break
     case 'sumquick':
