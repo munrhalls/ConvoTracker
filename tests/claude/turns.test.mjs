@@ -102,6 +102,17 @@ test('automatic work counts without a prompt, and the program’s own messages a
     assert.equal(read(typed(0,'hi'),answer('a',1),own,answer('b',6)).turns.length,1)
 })
 
+test('a turn nobody typed keeps what started it, as the log names it',()=>{
+  const started = (text,more) => transcript(Buffer.from([user(0,text,{ promptSource:'system', ...more }),answer('a',1)].map(r=>JSON.stringify(r)).join('\n')),'s').turns.map(t=>[t.prompt,t.startedBy])
+  assert.deepEqual(started('<task-notification><summary>Background command "a &amp;&amp; b"\n done</summary></task-notification>',{ turnOrigin:'task_notification' }),[['',{ kind:'task_notification', detail:'"a && b" done' }]])
+  assert.deepEqual(started('Your claude.ai usage limit has reset. Continue the task.',{ turnOrigin:'auto_continuation' }),[['',{ kind:'auto_continuation', detail:'limit' }]])
+  assert.deepEqual(started('Continue.',{ turnOrigin:'auto_continuation' }),[['',{ kind:'auto_continuation', detail:'' }]])
+  assert.deepEqual(started('Another <cross-session-message from="x" from-name="Docs">hi',{ origin:{ kind:'peer' } }),[['',{ kind:'peer', detail:'Docs' }]])
+  // A note that arrives while a typed turn runs does not take the turn over.
+  const [typedTurn,...rest] = transcript(Buffer.from([typed(0,'hi'),answer('a',1),user(2,'x',{ promptSource:'system', turnOrigin:'peer' }),answer('b',3)].map(r=>JSON.stringify(r)).join('\n')),'s').turns
+  assert.deepEqual([typedTurn.prompt,typedTurn.startedBy,typedTurn.calls.length,rest.length],['hi',undefined,2,0])
+})
+
 test('a message Claude Code wrote itself is not an AI call',()=>{
   const own = answer('x',2)
   own.message.model = '<synthetic>'

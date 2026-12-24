@@ -51,6 +51,18 @@ function tool({ name, input = {} }) {
   return { name, argument: String(arg).split('\n')[0].slice(0, 160) }
 }
 
+// What started a turn that nobody typed. Claude Code writes the kind on the record.
+function startedBy(r) {
+  const text = typeof r.message.content === 'string' ? r.message.content : ''
+  const kind = String(r.turnOrigin ?? r.origin?.kind ?? '').replaceAll('-', '_')
+  const detail = kind === 'task_notification' ? text.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]
+    : kind === 'peer' ? text.match(/ from-name="([^"]*)"/)?.[1]
+    : kind === 'auto_continuation' && /usage limit has reset/.test(text) ? 'limit' : ''
+  const plain = (detail ?? '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
+  const line = plain.replace(/\s+/g, ' ').trim().replace(/^Background command /, '')
+  return { kind, detail: line.length > 160 ? line.slice(0, 160) + '…' : line }
+}
+
 // Skip large request snapshots and attachments without decoding their contents.
 function* messages(buffer, report) {
   let start = 0, line = 0
@@ -202,7 +214,10 @@ export function transcript(buffer, id, findings = []) {
       promptId = r.promptId
       // Automatic work still consumes tokens, but has no typed prompt.
       if (r.promptSource === 'system') {
-        if (!turn) begin(time)
+        if (!turn) {
+          begin(time)
+          turn.startedBy = startedBy(r)
+        }
         continue
       }
       const text = typeof m.content === 'string' ? m.content : ''

@@ -7,6 +7,17 @@ export function groupBy(list, key) {
   return groups
 }
 
+// Why a turn without a typed prompt ran, as [short reason, detail]. A typed turn has no startedBy.
+export function starter({ startedBy }) {
+  if (!startedBy) return
+  const { kind, detail } = startedBy
+  if (kind === 'task_notification') return ['A background task reported back', detail]
+  if (kind === 'peer') return ['Another Claude session sent a message', detail]
+  if (kind === 'auto_continuation' && detail === 'limit') return ['Claude Code continued after your usage limit reset', '']
+  return ['Claude Code started this turn itself', '']
+}
+export const NO_PROMPT = 'No prompt in the log'
+
 // Status-line commands run asynchronously. Allow one second for the final
 // response update, but never assign it across a session or next turn start.
 export function attachClaudeQuota(entries, readings) {

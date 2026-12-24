@@ -74,6 +74,16 @@ for (const name of engines) test(name,async t => {
     }
   })
 
+  await t.test('"show all" appears only when a prompt is cut',async () => {
+    const page = await open(day), short = JSON.parse(snapshot), turnPage = screens[1]
+    await page.show(turnPage)
+    assert.equal(await page.locator('.pr .show-all').count(),1)
+    for (const { turns } of short.entries) for (const turn of turns) turn.prompt = 'One line.'
+    await page.context().route('**/entries',route => route.fulfill({ contentType:'application/json', body:JSON.stringify(short) }))
+    await page.show(turnPage)
+    assert.equal(await page.locator('.pr .show-all').count(),0)
+  })
+
   await t.test('the black bar stays on top of every screen and covers nothing',async () => {
     const page = await open(day)
     for (const width of [960,1280]) {
