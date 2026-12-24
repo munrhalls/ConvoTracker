@@ -54,6 +54,15 @@ export function weighAll(items,provider) {
 }
 export const callsOf = entry => entry.turns.flatMap(turn => turn.calls.map(call => ({ call, turn, entry })))
 
+// One scale for both tools: dollars. OpenAI gives Codex prices in credits. For each model above, new input,
+// cached context and output cost 25 credits per dollar of OpenAI's API price. Compared 24 December 2026:
+// https://developers.openai.com/api/docs/pricing
+export const CREDITS_PER_DOLLAR = 25
+export function usageOf(turns,provider) {
+  const { parts, unpriced } = weighAll(callsOf({ turns }),provider)
+  return { parts:provider==='Codex' ? parts.map(n => n/CREDITS_PER_DOLLAR) : parts, unpriced:Object.keys(unpriced).length ? unpriced : undefined }
+}
+
 const HOURS5 = 5*3600000, STEP = 5
 const median = list => { const s = [...list].sort((a,b) => a-b), i = s.length>>1; return s.length%2 ? s[i] : (s[i-1]+s[i])/2 }
 // Each limit window that moved at least 5 points: how far it moved, and what was logged meanwhile: tokens, and tokens × price.

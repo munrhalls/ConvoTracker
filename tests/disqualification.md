@@ -44,4 +44,5 @@ The app tries to prove its own numbers wrong. Claude Code and Codex each have th
 - Comparing with `call.evidence`: the app's own reader supplies it, so a misread passes.
 - Reading each log again when a page opens: a growing log then differs, and Day and the top five would have no result.
 - A separate endpoint for the page: the counts add 0.4 MB to a 23 MB answer, so it is not worth a second request.
-- Ranking by price: the token order and a rough price order share only 2 to 5 of the top five. The list says "most tokens first".
+- Ranking Day by tokens. Tokens and usage (tokens × price) gave a different top three on 13 of 30 days, and full limit windows follow usage. Day ranks by usage since 24 December 2026. Summaries still ranks by tokens and says so.
+- Ranking both tools by each one's share of its own tool. A $1.90 Codex conversation then stood above a $9.90 Claude Code one, because Codex had little use that day. Dollars are the shared scale: 25 Codex credits are $1 on every line of OpenAI's lists.
