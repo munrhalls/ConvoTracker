@@ -62,6 +62,7 @@ html body { padding-top:88px;font-synthesis:none;font-variant-numeric:tabular-nu
 .est-page :is(h3,h4) { margin:22px 0 6px;font-size:18px;font-weight:400;letter-spacing:.02em;text-transform:none }
 .est-page p { margin:0 0 10px }
 :is(.est-page,.weigh) a { color:#000 }
+svg a { color:inherit }
 .est-page>h2 { font-size:36px;text-align:center;margin:0 0 10px }
 .est-small { font-size:15px;color:#5c5c5c }
 table.est { width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:16px }

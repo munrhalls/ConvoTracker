@@ -39,6 +39,15 @@ test('a breakdown opens, a group shows its own calls, and the chip leads back',(
   assert.deepEqual(links(show(links(several,'group')[1]),'row'),[`/conversations/a/${at(1)}?turn=1&call=3`])
 })
 
+test('links keep all of their address in a browser from 2022, which has no URLSearchParams.size',() => {
+  const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype,'size'), now = show('')
+  delete URLSearchParams.prototype.size
+  try {
+    assert.equal(show(''),now)
+    assert.match(links(now,'breakdown')[0],/\?by=tool$/)
+  } finally { Object.defineProperty(URLSearchParams.prototype,'size',size) }
+})
+
 test('names from the log are shown as text, and a group with such a name opens',() => {
   const html = show('#costliest/conversations/7-days?by=project')
   assert.doesNotMatch(html,/<site>/)

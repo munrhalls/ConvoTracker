@@ -63,6 +63,8 @@ const faults = known => {
     const range = document.createRange()
     range.selectNodeContents(el)
     const text = range.getBoundingClientRect(), dots = el.closest('.what b,.what small,.ask q')
+    // Text of size 0 is hidden: How it works shows shorter words there on a narrow window.
+    if (!text.width) continue
     // The notes beside a raw log record stand left of it on purpose.
     if (dots || el.closest('.rec em') || el.querySelector(':scope>em') && el.closest('.rec')) continue
     const box = el.closest('.seg,.name,.ring strong,.menu,.list,.made,td,th,section,main').getBoundingClientRect()

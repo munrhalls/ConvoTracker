@@ -54,8 +54,9 @@
   }
   # free, running (TokenCostLens already runs there) or taken.
   function Get-PortState($port) {
-    $client = New-Object Net.Sockets.TcpClient
-    try { $client.Connect('127.0.0.1', $port) } catch { return 'free' } finally { $client.Close() }
+    # The list of used ports, because Windows takes two seconds to refuse a connection.
+    $used = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $port }
+    if (-not $used) { return 'free' }
     try {
       $request = [Net.WebRequest]::Create("http://127.0.0.1:$port/")
       $request.Proxy = $null

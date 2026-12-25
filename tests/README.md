@@ -9,7 +9,7 @@ Run `node --test` from the repository root with Node 22.23 or later. No dependen
 | `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
 | `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation and period equals the log lines. [disqualify](shared/disqualify.test.mjs): one planted mistake per check, for each tool. [estimate](shared/estimate.test.mjs): every price. [costs](shared/costs.test.mjs): orders, periods, breakdowns and rounding. Also grades, call history and reload. |
 | `pages/` | What each page shows, that its figures follow from the saved numbers, and who may ask the server for it. |
-| `os/` | The real app as a process on this system: folders, difficult names, open and locked files, and a used port. On Linux also the start command (`site/run.sh`): without Node, offline, twice, with a wrong checksum, and an update. `REAL_NODE=1` downloads the official Node too. |
+| `os/` | The real app as a process on this system: folders, difficult names, open and locked files, and a used port. Also the start commands (`site/run.sh` on macOS and Linux, `site/run.ps1` on Windows): without Node, offline, twice, with a wrong checksum, and an update. `REAL_NODE=1` downloads the official Node too. |
 | `browser/` | Every screen in real browser engines. Skipped unless you name the browsers. CI always runs it. |
 | `local/` | The same comparison over every log on this computer. Skipped without logs, so CI skips it. Safe while a session is writing its log. |
 

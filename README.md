@@ -62,7 +62,7 @@ CI can run every test on all three systems: it starts the real app from a folder
 
 ## The website and the start command
 
-`site/` holds the page for tokencostlens.com, which is not online yet, and `site/run.sh`, which starts the app on Linux without Node or Git. `node site/build.mjs <new folder>` builds the website: the page, the script and the app archive with its SHA-256. With the script, the app's own data is in `~/.tokencostlens/data`.
+`site/` holds the page for tokencostlens.com, which is not online yet, and the start commands, which need no Node or Git: `site/run.sh` for macOS and Linux, `site/run.ps1` for Windows. `node site/build.mjs <new folder>` builds the website: the page, the scripts and the app archive with its SHA-256. With a start command, the app's own data is in `~/.tokencostlens/data`.
 
 ## Browsers
 

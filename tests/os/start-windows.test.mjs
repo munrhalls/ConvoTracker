@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -68,7 +68,9 @@ async function website(t,real = false) {
     // Ctrl+C cannot be sent to one process from here, so the whole tree is stopped by its number.
     result.stop = async () => { if (!result.done) spawnSync(join(root,'System32','taskkill.exe'),['/pid',String(child.pid),'/t','/f']); await closed }
     running.push(result)
+    const began = Date.now()
     while (!result.done && !(result.url = result.out.match(/TokenCostLens {2}(http:\S+)/)?.[1])) await Promise.race([closed,wait(50)])
+    t.diagnostic(`${result.url ? 'started' : 'ended'} after ${Date.now()-began} ms`)
     return result
   }
   return site
@@ -90,78 +92,81 @@ async function links(site,n) {
   assert.fail('the browser was not opened')
 }
 
-test('Windows without Node: it downloads Node and the app, starts, and opens the browser',{ skip },async t => {
-  const site = await website(t), port = await freePort(), first = await site.start(port)
-  assert.equal(first.url,'http://127.0.0.1:'+port,first.out)
-  assert.match(await (await fetch(first.url)).text(),/<title>TokenCostLens<\/title>/)
-  await fetch(first.url+'/costs.json')
-  assert.deepEqual(await links(site,1),[first.url])
-  assert.deepEqual(readdirSync(site.files).sort(),['app','data','node-'+version])
-  assert.deepEqual([readdirSync(join(site.files,'data')),existsSync(join(site.files,'app','data'))],[['observed-calls.json'],false])
-  // Started twice: only opens the browser, and the window stays.
-  const twice = await site.start(port)
-  assert.match(twice.out,/TokenCostLens is already running: http:\/\/127\.0\.0\.1:\d+[\s\S]*the window stays open/)
-  assert.deepEqual(await links(site,2),[first.url,first.url])
-  await first.stop()
-  // The next start downloads nothing again. Then offline.
-  site.asked.length = 0
-  const second = await site.start(port)
-  assert.equal(second.url,first.url,second.out)
-  assert.deepEqual(site.asked,['/run.ps1','/tokencostlens.tar.gz.sha256'])
-  await second.stop()
-  site.online = false
-  const off = await site.start(port)
-  assert.equal(off.url,first.url,off.out)
-  assert.match(off.out,/Starting the copy from last time/)
-  await off.stop()
-  // An update replaces the app and keeps its data.
-  site.online = true
-  site.app = pack([...appFiles(),['new-file',Buffer.alloc(0)]])
-  const update = await site.start(port)
-  assert.ok(update.url,update.out)
-  assert.ok(existsSync(join(site.files,'app','new-file')))
-  assert.deepEqual(readdirSync(join(site.files,'data')),['observed-calls.json'])
-})
+// At the same time, because Windows starts slowly. Each has its own website, folder and port.
+describe('the start command on Windows',{ skip, concurrency:true },() => {
+  test('Windows without Node: it downloads Node and the app, starts, and opens the browser',async t => {
+    const site = await website(t), port = await freePort(), first = await site.start(port)
+    assert.equal(first.url,'http://127.0.0.1:'+port,first.out)
+    assert.match(await (await fetch(first.url)).text(),/<title>TokenCostLens<\/title>/)
+    await fetch(first.url+'/costs.json')
+    assert.deepEqual(await links(site,1),[first.url])
+    assert.deepEqual(readdirSync(site.files).sort(),['app','data','node-'+version])
+    assert.deepEqual([readdirSync(join(site.files,'data')),existsSync(join(site.files,'app','data'))],[['observed-calls.json'],false])
+    // Started twice: only opens the browser, and the window stays.
+    const twice = await site.start(port)
+    assert.match(twice.out,/TokenCostLens is already running: http:\/\/127\.0\.0\.1:\d+[\s\S]*the window stays open/)
+    assert.deepEqual(await links(site,2),[first.url,first.url])
+    await first.stop()
+    // The next start downloads nothing again. Then offline.
+    site.asked.length = 0
+    const second = await site.start(port)
+    assert.equal(second.url,first.url,second.out)
+    assert.deepEqual(site.asked,['/run.ps1','/tokencostlens.tar.gz.sha256'])
+    await second.stop()
+    site.online = false
+    const off = await site.start(port)
+    assert.equal(off.url,first.url,off.out)
+    assert.match(off.out,/Starting the copy from last time/)
+    await off.stop()
+    // An update replaces the app and keeps its data.
+    site.online = true
+    site.app = pack([...appFiles(),['new-file',Buffer.alloc(0)]])
+    const update = await site.start(port)
+    assert.ok(update.url,update.out)
+    assert.ok(existsSync(join(site.files,'app','new-file')))
+    assert.deepEqual(readdirSync(join(site.files,'data')),['observed-calls.json'])
+  })
 
-test('Windows: a good Node is used as it is, also from PowerShell 7 and with another content type',{ skip },async t => {
-  const site = await website(t), good = join(process.execPath,'..')+';'+join(root,'System32')
-  site.type = 'text/plain'
-  const first = await site.start(await freePort(),{ path:good })
-  assert.ok(first.url,first.out)
-  assert.deepEqual(readdirSync(site.files).sort(),['app','data'])
-  await first.stop()
-  const seven = spawnSync('where.exe',['pwsh.exe'],{ encoding:'utf8' }).stdout.split(/\r?\n/)[0]
-  if (!seven) return t.diagnostic('PowerShell 7 is not installed here')
-  const other = await site.start(await freePort(),{ path:good, shell:seven })
-  assert.ok(other.url,other.out)
-})
+  test('Windows: a good Node is used as it is, also from PowerShell 7 and with another content type',async t => {
+    const site = await website(t), good = join(process.execPath,'..')+';'+join(root,'System32')
+    site.type = 'text/plain'
+    const first = await site.start(await freePort(),{ path:good })
+    assert.ok(first.url,first.out)
+    assert.deepEqual(readdirSync(site.files).sort(),['app','data'])
+    await first.stop()
+    const seven = spawnSync('where.exe',['pwsh.exe'],{ encoding:'utf8' }).stdout.split(/\r?\n/)[0]
+    if (!seven) return t.diagnostic('PowerShell 7 is not installed here')
+    const other = await site.start(await freePort(),{ path:good, shell:seven })
+    assert.ok(other.url,other.out)
+  })
 
-test('Windows: a wrong checksum or no connection stops it, says why, and leaves the window open',{ skip },async t => {
-  const site = await website(t)
-  site.sum = 'f'.repeat(64)
-  const changed = await site.start(await freePort())
-  assert.equal(changed.url,undefined)
-  assert.match(changed.out,/SHA-256 differs[\s\S]*the window stays open/)
-  assert.deepEqual(readdirSync(site.files).sort(),['data','node-'+version])
-  const other = await website(t)
-  other.online = false
-  const none = await other.start(await freePort())
-  assert.match(none.out.replace(/\s+/g,' '),/Node could not be downloaded.*Check the internet connection.*the window stays open/)
-  assert.deepEqual(readdirSync(other.files),['data'])
-})
+  test('Windows: a wrong checksum or no connection stops it, says why, and leaves the window open',async t => {
+    const site = await website(t)
+    site.sum = 'f'.repeat(64)
+    const changed = await site.start(await freePort())
+    assert.equal(changed.url,undefined)
+    assert.match(changed.out,/SHA-256 differs[\s\S]*the window stays open/)
+    assert.deepEqual(readdirSync(site.files).sort(),['data','node-'+version])
+    const other = await website(t)
+    other.online = false
+    const none = await other.start(await freePort())
+    assert.match(none.out.replace(/\s+/g,' '),/Node could not be downloaded.*Check the internet connection.*the window stays open/)
+    assert.deepEqual(readdirSync(other.files),['data'])
+  })
 
-test('Windows: a port of another program is left alone',{ skip },async t => {
-  const site = await website(t), busy = createServer((req,res) => res.end('<title>Other</title>')).listen(0,'127.0.0.1')
-  await once(busy,'listening')
-  t.after(() => { busy.closeAllConnections(); busy.close() })
-  const taken = busy.address().port, next = await site.start(taken)
-  assert.ok(Number(new URL(next.url).port)>taken,next.out)
-})
+  test('Windows: a port of another program is left alone',async t => {
+    const site = await website(t), busy = createServer((req,res) => res.end('<title>Other</title>')).listen(0,'127.0.0.1')
+    await once(busy,'listening')
+    t.after(() => { busy.closeAllConnections(); busy.close() })
+    const taken = busy.address().port, next = await site.start(taken)
+    assert.ok(Number(new URL(next.url).port)>taken,next.out)
+  })
 
-test('Windows: the official Node, downloaded for real',{ skip:skip || !process.env.REAL_NODE && 'REAL_NODE is not set' },async t => {
-  const site = await website(t,true), began = Date.now(), { url, out } = await site.start(await freePort())
-  assert.ok(url,out)
-  assert.match(await (await fetch(url)).text(),/<title>TokenCostLens<\/title>/)
-  assert.equal(spawnSync(join(site.files,'node-'+version,'node.exe'),['--version'],{ encoding:'utf8' }).stdout.trim(),version)
-  t.diagnostic(`${Date.now()-began} ms`)
+  test('Windows: the official Node, downloaded for real',{ skip:!process.env.REAL_NODE && 'REAL_NODE is not set' },async t => {
+    const site = await website(t,true), began = Date.now(), { url, out } = await site.start(await freePort())
+    assert.ok(url,out)
+    assert.match(await (await fetch(url)).text(),/<title>TokenCostLens<\/title>/)
+    assert.equal(spawnSync(join(site.files,'node-'+version,'node.exe'),['--version'],{ encoding:'utf8' }).stdout.trim(),version)
+    t.diagnostic(`${Date.now()-began} ms`)
+  })
 })
