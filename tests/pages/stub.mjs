@@ -20,7 +20,7 @@ export const shares = page => [...page.matchAll(/<b class="cv-u">([^<]*)</g)].ma
 export async function mount(t,snapshot,{ hash = '', evidence = '<main class="ev"></main>', scrolled = [] } = {}) {
   snapshot = { notes:{}, claudeReadings:[], ...snapshot }
   const before = structuredClone(snapshot)
-  const listeners = {}, body = {}, stack = ['/'+hash]
+  const listeners = {}, body = {}, stack = [hash.startsWith('/') ? hash : '/app'+hash]
   const dialog = { showModal(){ this.open = true } }
   const listen = (name,fn) => { listeners[name] = fn }
   const target = { scrollTop:0, focus(){}, scrollIntoView(){ document.scrolled = true } }
@@ -29,7 +29,7 @@ export async function mount(t,snapshot,{ hash = '', evidence = '<main class="ev"
     querySelector:s=>s==='dialog[open]' ? null : target,
     getElementById:id=>id==='inspection' ? dialog : { scrollIntoView(){ scrolled.push(id) } },
     defaultView:{ setTimeout(){}, clearTimeout(){}, addEventListener:listen,
-      location:{ get hash(){ return stack.at(-1).slice(1) }, assign(url){ document.opened = url } },
+      location:{ get hash(){ return stack.at(-1).replace(/^[^#]*/,'') }, assign(url){ document.opened = url } },
       history:{ pushState(a,b,url){ stack.push(url) }, replaceState(a,b,url){ stack[stack.length-1] = url } } }
   }
   // Drawing never changes the numbers it draws.

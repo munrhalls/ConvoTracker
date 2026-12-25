@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { progress } from './local-files.mjs'
 
 const files = new Map()
 
@@ -7,6 +8,7 @@ const files = new Map()
 // then leaves an old stamp, and the next scan reads the file again.
 // The result is shared between scans, so callers must not modify it.
 export async function parsed(path, parse) {
+  progress.done++
   const { size, ctimeNs } = await stat(path, { bigint: true })
   const stamp = size + ':' + ctimeNs
   let file = files.get(path)

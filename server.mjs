@@ -10,12 +10,15 @@ import { howItWorks } from './how-it-works.mjs'
 import { evidenceCodex } from './evidence-tests.mjs'
 import { evidenceClaude, howItWorksClaude } from './claude-pages.mjs'
 import { conversationShell } from './conversation-shell.mjs'
-import { claudeHome, codexHome, shown } from './local-files.mjs'
+import { costsShell } from './costs-shell.mjs'
+import { compact } from './costs.mjs'
+import { checkResult, failedChecks } from './summary.mjs'
+import { claudeHome, codexHome, progress, shown } from './local-files.mjs'
 import { join } from 'node:path'
 
 // Read the UI on request so a refresh picks up local edits. Only these files
 // are public, never the transcripts or the app's data directory.
-const routes = new Map([['/', ['text/html','index.html']]])
+const routes = new Map([['/app', ['text/html','index.html']], ['/costs.css', ['text/css','costs.css']]])
 for (const name of ['01-day', '02-turn']) {
   routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
 }
@@ -25,7 +28,7 @@ routes.set('/topbar.css', ['text/css', 'topbar.css'])
 routes.set('/icon.svg', ['image/svg+xml', 'design/topbar/icon.svg'])
 routes.set('/logo.svg', ['image/svg+xml', 'design/topbar/logo.svg'])
 routes.set('/jost.woff2', ['font/woff2', 'design/topbar/jost.woff2'])
-for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs', 'page-check.mjs', 'estimate.mjs']) routes.set('/' + path, ['text/javascript', path])
+for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs', 'page-check.mjs', 'estimate.mjs', 'costs.mjs', 'costs-page.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 // Concurrent reloads must compare the same scan, never a stale result.
 let pendingScan
@@ -35,8 +38,14 @@ function unavailable(findings, rule, file, error, empty) {
   findings.push({ rule })
   return empty
 }
-const currentScan = () => pendingScan ??= scan().finally(() => { pendingScan = undefined })
+let last
+const currentScan = () => pendingScan ??= scan().then(result => { last = { time:Date.now(), result }; return result }).finally(() => { pendingScan = undefined })
+// Going from a list to a conversation and back shows the same reading of the logs. A reload reads them again.
+const recentScan = url => last && !url.searchParams.has('fresh') && Date.now()-last.time<60000 ? last.result : currentScan()
+const resultOf = ({ accuracy }) => { const found = new Map(accuracy.map(r => [r.provider+'/'+r.id,r])); return e => found.get(e.provider+'/'+e.id) }
+const places = () => ({ claude:shown(join(claudeHome(),'projects')), codex:shown(join(codexHome(),'sessions')) })
 async function scan() {
+  Object.assign(progress,{ done:0, total:0 })
   const readFindings = [], logs = []
   const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings, logs), readClaude(readFindings, undefined, logs),
     readClaudeQuota().catch(error => unavailable(readFindings, 'limits-unavailable', 'data/claude-quota.jsonl', error, []))])
@@ -79,6 +88,20 @@ export const server = createServer(async (req, res) => {
       try { note = JSON.parse(body) } catch { return res.writeHead(400).end() }
       return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
     }
+    const url = new URL(req.url,'http://'+local), json = value => res.writeHead(200, { 'Content-Type':'application/json' }).end(JSON.stringify(value))
+    if (url.pathname === '/progress') return json(progress)
+    if (url.pathname === '/costs.json') {
+      const scanned = await recentScan(url), result = resultOf(scanned), at = new Map(scanned.entries.map((e,i) => [e,i]))
+      return json({ entries:compact(scanned.entries,e => failedChecks(result(e),at.get(e)).length>0), folders:places(), skipped:scanned.readFindings.some(f => /^unreadable-/.test(f.rule)) })
+    }
+    const one = url.pathname.match(/^\/conversations\/([^/]+)\/(\d+)\.json$/)
+    if (one) {
+      const scanned = await recentScan(url), index = scanned.entries.findIndex(e => encodeURIComponent(e.id) === one[1] && String(e.start) === one[2]), entry = scanned.entries[index]
+      if (!entry) return res.writeHead(404).end()
+      const result = resultOf(scanned)(entry)
+      return json({ entry, check:checkResult(result,index), logged:result?.turns.filter(t => t.entryIndex === index).map(t => t.log) })
+    }
+    if (url.pathname === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(costsShell())
     if (req.url === '/entries') {
       const scanned = await currentScan(), readFindings = [...scanned.readFindings]
       let notes
@@ -89,7 +112,7 @@ export const server = createServer(async (req, res) => {
     }
     const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence':evidenceCodex, '/evidence/claude':evidenceClaude }[req.url]
     if (page) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await page())
-    if (/^\/conversations\/[^/?]+\/\d+$/.test(req.url)) {
+    if (/^\/conversations\/[^/]+\/\d+$/.test(url.pathname)) {
       return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await conversationShell())
     }
     const route = routes.get(req.url)

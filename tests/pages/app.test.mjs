@@ -20,15 +20,15 @@ const conversations = () => [...entry('log a',turn(at(1,9),50),turn(at(1,9,5),60
 test('Back returns from a turn to its day, and through every screen',async t=>{
   const { click, back, stack, page } = await show(t,conversations())
   click('pick',at(1,0))
-  assert.equal(stack.at(-1),'/#day/2026-12-01')
+  assert.equal(stack.at(-1),'/app#day/2026-12-01')
   click('expand',0)
   click('turn',0)
-  assert.match(click('turn',1),/<nav class="tabs"[\s\S]*Turn 2 of 2/)
-  assert.equal(stack.at(-1),`/#turn/log%20a/${at(1,9)}/2`)
+  assert.match(click('turn',1),new RegExp(`href="/conversations/log%20a/${at(1,9)}\\?turn=2">‹ Conversation[\\s\\S]*Turn 2 of 2`))
+  assert.equal(stack.at(-1),`/app#turn/log%20a/${at(1,9)}/2`)
   assert.match(back(),/data-action="expand" data-value="0" aria-expanded="true"/)
   click('summary')
   click('sumpreset','This month')
-  assert.equal(stack.at(-1),'/#summaries/this-month')
+  assert.equal(stack.at(-1),'/app#summaries/this-month')
   click('about')
   back()
   assert.match(page(),/data-value="This month" aria-pressed="true"/)
@@ -48,7 +48,7 @@ test('today has the plain address, so a reload tomorrow shows tomorrow',async t=
   const { click, stack } = await show(t,conversations())
   click('pick',at(1,0))
   click('today')
-  assert.equal(stack.at(-1),'/')
+  assert.equal(stack.at(-1),'/app')
 })
 
 test('everything clickable is a button or link, and Escape closes popups',async t=>{

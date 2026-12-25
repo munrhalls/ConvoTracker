@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { check as verify } from '../helpers.mjs'
-import { conversation, start } from '../../conversation.mjs'
+import { conversation, read } from '../../conversation.mjs'
 import { entriesFor } from '../../usage.mjs'
 import { mount } from './stub.mjs'
 
@@ -60,8 +60,11 @@ for (const [provider,short] of [['Claude Code','Claude'],['Codex','Codex']]) tes
     says(dialog.innerHTML,'100 cached context + 50 cache write + 10 new input + 20 output = 180','200 cached context + 40 cache write + 30 new input + 50 output = 320','610 cached context + 120 cache write + 60 new input + 110 output = 900')
   })
   await t.test(provider+' Conversation',() => {
-    const page = conversation(entry,start(entry))
-    says(page,'Turn 1 500','Turn 2 400','Call 1 180','Call 2 320','Cached context 200 ·','Cache write 40 ·','New input 30 ·','Output 50 ·')
+    const [e] = named([entry]), page = conversation(e,read('?turn=1&call=2&scope=conversation',e))
+    // Dollars per million as above. Turn 1: 40 new, 300 cached, 90 stored, 70 out. Turn 2: 20, 310, 30, 40.
+    const cost = provider==='Codex' ? { all:'$0.0061', one:'$0.0040', two:'$0.0021', parts:['$0.0001','$0.0003','$0.0002','$0.0020'] } : { all:'$0.0035', one:'$0.0023', two:'$0.0012', parts:['<$0.0001','$0.0003','$0.0001','$0.0010'] }
+    says(page.replaceAll('&lt;','<').replaceAll('<$','‹$').replace(/<[^>]+>/g,' ').replaceAll('‹$','<$'),'Turn 1 '+cost.one,'Turn 2 '+cost.two,'Conversation '+cost.all)
+    says(page,'Cache read 610 $','Output 110 $','New input 60 $')
     if (background) says(page,'+ 350 tokens in the whole session','It is 28.0% of all tokens in this session. 80.0% of it','whole session 1,250','which this app shows 900','= Background use 350','answered you 300','used as helpers 50')
   })
 })

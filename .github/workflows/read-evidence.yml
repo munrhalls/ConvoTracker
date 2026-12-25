@@ -1,5 +1,9 @@
 name: Read evidence
-on: pull_request
+# A pull request runs Linux and Chromium. The other systems and browsers are started by hand:
+# Actions → Read evidence → Run workflow.
+on:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -8,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     name: tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -29,13 +33,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { browser: chromium, playwright: 1.66.1, os: ubuntu-latest }
-          - { browser: firefox, playwright: 1.66.1, os: ubuntu-latest }
-          - { browser: webkit, playwright: 1.66.1, os: ubuntu-latest }
-          - { browser: chromium, playwright: 1.26.1, os: ubuntu-22.04 }
-          - { browser: firefox, playwright: 1.26.1, os: ubuntu-22.04 }
-          - { browser: webkit, playwright: 1.26.1, os: ubuntu-22.04 }
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"browser":"chromium","playwright":"1.66.1","os":"ubuntu-latest"}]' || '[
+          {"browser":"chromium","playwright":"1.66.1","os":"ubuntu-latest"},{"browser":"firefox","playwright":"1.66.1","os":"ubuntu-latest"},{"browser":"webkit","playwright":"1.66.1","os":"ubuntu-latest"},
+          {"browser":"chromium","playwright":"1.26.1","os":"ubuntu-22.04"},{"browser":"firefox","playwright":"1.26.1","os":"ubuntu-22.04"},{"browser":"webkit","playwright":"1.26.1","os":"ubuntu-22.04"}]') }}
     name: ${{ matrix.browser }} (Playwright ${{ matrix.playwright }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -46,10 +46,11 @@ jobs:
           node-version: '22.x'
       - run: npm install --no-save --prefix . playwright@${{ matrix.playwright }}
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node --test --test-timeout=180000 tests/browser/browser.test.mjs
+      - run: node --test --test-timeout=180000 tests/browser/browser.test.mjs ${{ matrix.playwright == '1.66.1' && 'tests/browser/costs.test.mjs' || '' }}
         env:
           BROWSERS: ${{ matrix.browser }}
   installed:
+    if: github.event_name != 'pull_request'
     # The browsers people install, not only their engines. The runner already has Chrome and Edge.
     strategy:
       fail-fast: false

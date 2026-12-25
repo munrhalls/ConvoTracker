@@ -23,7 +23,7 @@ test('the made-up logs read without a finding and match the README',async t => {
   process.env.CODEX_HOME = join(root,'codex')
   const findings = [], claude = await readClaude(findings,join(root,'claude','projects')), codex = await readCodex(findings)
   assert.deepEqual(findings,[])
-  assert.deepEqual([claude.length,codex.length],[5,4])
+  assert.deepEqual([claude.length,codex.length],[14,8])
   const { calls } = claude.find(entry => entry.title === 'Add a wish list to the book page').turns[2]
   const sum = field => calls.reduce((all,call) => all+call.usage[field],0)
   assert.deepEqual([calls.length,sum('total'),Math.round(sum('carried')/sum('total')*100)],[9,813773,95])

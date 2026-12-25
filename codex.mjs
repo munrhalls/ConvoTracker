@@ -139,6 +139,7 @@ export function parseCodex(source, findings = [], file) {
       if (!validId(p.id)) report('missing-trace-id')
       trace.id = p.id
       trace.project = win32.basename(p.cwd || '')
+      if (p.originator === 'codex_exec') trace.scripted = true
       continue
     }
     if (type === 'event_msg' && p.type === 'task_started') {

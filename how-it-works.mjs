@@ -14,9 +14,9 @@ const WIDTHS = [
 const part = (source, pattern) => source.match(pattern)[1]
 const STYLE = /<style>([\s\S]*?)<\/style>/
 
-const SCREENS = [['Day','/'],['Summaries','/#summaries'],['How it works','/how-it-works'],['About','/#about']]
+const SCREENS = [['Costs','/'],['How it works','/how-it-works'],['About','/app#about']]
 export const bar = (current, back = '') => topbar(`${back}<nav aria-label="Screens">${SCREENS.map(([name, href]) =>
-  `<a href="${href}"${name === current ? ` aria-current="${back ? 'true' : 'page'}"` : ''}${name === 'Day' && back ? ' data-day' : ''}>${name}</a>`).join('')}</nav>`)
+  `<a data-ctl="nav" href="${href}"${name === current ? ` aria-current="${back ? 'true' : 'page'}"` : ''}>${name}</a>`).join('')}</nav>`)
 export const BAR_STYLE = `
 #tabs span a{margin:0;font:inherit;color:inherit;text-decoration:none}
 #tabs span{position:relative}#tabs span:has(a):hover{background:#f0f0f0;color:#000}
@@ -56,7 +56,7 @@ export async function howItWorks() {
   const wide = answerFirst(part(files[1], /<main>([\s\S]*)<\/main>/))
   const head = part(files[1], /<\/style>([\s\S]*?)<main>/)
     .replace('<span>Claude Code</span>', '<span><a href="/how-it-works/claude">Claude Code</a></span>')
-    .replace('</nav>', '<a href="/#evidence">How do you know?</a></nav>')
+    .replace('</nav>', '<a href="/app#evidence">How do you know?</a></nav>')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works</title>
 <style>${css}${BAR_STYLE}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script><script type="module" src="/estimate.mjs"></script></head><body>
 ${bar('How it works')}${head}<main class="narrow">${narrow}</main><main class="wide">${wide}</main>${explain('Codex','gpt-6.3-astra',EXAMPLE)}</body></html>`

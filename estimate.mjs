@@ -42,6 +42,19 @@ export function weigh(call,turn,provider) {
   return [u.carried*cached,store,u.fresh*fresh,u.output*output].map(n => n*times)
 }
 
+// One AI call as dollars: what each kind of token cost, and the price per million that was used.
+// Sums to weigh(). A cache write kept for 5 minutes has its own price, so it is a term of its own.
+export function terms(call,turn,provider) {
+  const model = call.model ?? turn.model, found = rate(provider,model)
+  if (!found) return
+  const [name,,fresh,output,cached] = found, u = call.usage, logged = call.evidence?.usage, claude = provider==='Claude Code'
+  const short = claude ? Math.min(u.write,logged?.cache_creation?.ephemeral_5m_input_tokens ?? 0) : 0
+  const long = name==='Haiku 5.5' && u.carried+u.write+u.fresh>100000, fast = logged?.speed==='fast'
+  const times = (long ? 5 : 1)*(fast ? 2 : 1)/(claude ? 1 : CREDITS_PER_DOLLAR), why = [long && 'long prompt',fast && 'fast mode'].filter(Boolean).join(', ')
+  return [['carried',u.carried,cached,''],['write',u.write-short,claude ? fresh*2 : fresh,claude ? 'kept 1 hour' : ''],['write',short,fresh*1.25,'kept 5 minutes'],['fresh',u.fresh,fresh,''],['output',u.output,output,'']]
+    .filter(([,tokens]) => tokens).map(([kind,tokens,price,note]) => ({ kind, tokens, price:price*times, dollars:tokens*price*times/1e6, model:name, note:[note,why].filter(Boolean).join(', ') }))
+}
+
 // The weights of many calls, and the tokens left out because their model has no price.
 export function weighAll(items,provider) {
   const known = [], unpriced = {}

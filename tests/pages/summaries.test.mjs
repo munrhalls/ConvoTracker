@@ -8,7 +8,7 @@ import { ask, at, both, mount, names, priced, shares, text } from './stub.mjs'
 // Opus 5.6 output 20, cached 0.2 · Sonnet 5.6 output 10 · Haiku 4.5 output 5 · GPT-6.2 Sol output 10, cached 0.1.
 const OPUS = 'claude-opus-5-6', SONNET = 'claude-sonnet-5-6', SOL = 'gpt-6.2-sol', DAY = 86400000
 const show = (t,entries,hash,extra) => mount(t,{ entries, accuracy:[], ...extra },{ hash:hash.replace(/^\//,'') })
-const range = (from,to) => `/#summaries/${from}-${to}`, first = range(at(1,0),at(2,0))
+const range = (from,to) => `/app#summaries/${from}-${to}`, first = range(at(1,0),at(2,0))
 const table = (page,head) => text(page.match(new RegExp(`<table class="est"><tr><th>${head}</th>.*?</table>`,'s'))?.[0] ?? '').trim()
 const all = (page,pattern) => [...page.matchAll(pattern)].map(m=>text(m[0]).trim())
 
@@ -19,7 +19,7 @@ test('one day on Summaries equals Day, for both tools and for each',async t=>{
   // By hand, of 4 dollars: 2.4, 1, 0.4 and 0.2. Claude Code alone: 1, 0.4 and 0.2 of 1.6.
   for (const [tool,order,parts] of [['',['codex','writer','cached','small','review'],['60%','25%','10%','5%','no price']],
     ['?claude',['writer','cached','small'],['63%','25%','13%']],['?codex',['codex','review'],['100%','no price']]]) {
-    const day = read(open('/#day/2026-12-01'+tool)), summary = read(open(first+tool))
+    const day = read(open('/app#day/2026-12-01'+tool)), summary = read(open(first+tool))
     assert.deepEqual([summary.names,summary.shares],[order,parts])
     assert.deepEqual(summary,day)
     assert.equal(summary.left.length,tool==='?claude' ? 0 : 1)
@@ -97,7 +97,7 @@ test('a weekly limit links to what used it since the window began',async t=>{
   const codex = priced('codex','Codex',SOL,now-DAY,{ output:10 })
   codex.turns[0].readings.push({ time:now-DAY, primary:{ used:1, reset:now+3600000 }, secondary:{ used:50, reset:reset+DAY } })
   const entries = [codex,priced('inside','Claude Code',OPUS,begin,{ output:10 }),priced('before','Claude Code',OPUS,begin-1,{ output:10 })]
-  const links = page => [...page.matchAll(/href="(\/#summaries\/(\d+)-(\d+)\?(\w+))">See what used it/g)].map(m=>m.slice(1))
+  const links = page => [...page.matchAll(/href="(\/app#summaries\/(\d+)-(\d+)\?(\w+))">See what used it/g)].map(m=>m.slice(1))
   const { page, open } = await show(t,entries,'#summaries',{ claudeReadings:[{ session:'s', time:now-1000, primary:{ used:9, reset:now+3600000 }, secondary:{ used:40, reset } }] })
   const [claude,other,...more] = links(page())
   assert.deepEqual([claude[1],claude[3],other[1],other[3],more.length],[String(begin),'claude',String(begin+DAY),'codex',0])
@@ -134,15 +134,15 @@ test('the address keeps period and tool, also between Day and Summaries',async t
   assert.deepEqual(on(page()),['','Last 7 days'])
   for (const [name,slug] of [['Today','today'],['Last 2 days','last-2-days'],['Last 7 days','last-7-days'],['This week','this-week'],['This month','this-month'],['Last month','last-month'],['Last 6 months','last-6-months']]) {
     assert.deepEqual(on(click('sumpreset',name)),['',name])
-    assert.equal(stack.at(-1),'/#summaries/'+slug)
-    assert.deepEqual(on(open(`/#summaries/${slug}?codex`)),['codex',name])
-    open('/#summaries')
+    assert.equal(stack.at(-1),'/app#summaries/'+slug)
+    assert.deepEqual(on(open(`/app#summaries/${slug}?codex`)),['codex',name])
+    open('/app#summaries')
   }
   click('sumpreset','This month')
   click('tool','claude')
-  assert.equal(stack.at(-1),'/#summaries/this-month?claude')
+  assert.equal(stack.at(-1),'/app#summaries/this-month?claude')
   assert.deepEqual(on(click('day')).slice(0,1),['claude'])
-  assert.equal(stack.at(-1),'/#today?claude')
+  assert.equal(stack.at(-1),'/app#today?claude')
   click('tool','codex')
   assert.deepEqual(on(click('summary')),['codex','This month'])
   assert.deepEqual(on(click('sumpreset','Last month')),['codex','Last month'])
@@ -152,7 +152,7 @@ test('the address keeps period and tool, also between Day and Summaries',async t
   assert.deepEqual(on(click('sumpreset','Last 7 days')),['','Last 7 days'])
   click('tool','claude')
   click('sumquick',6)
-  assert.match(stack.at(-1),/^\/#summaries\/\d+-\d+\?claude$/)
+  assert.match(stack.at(-1),/^\/app#summaries\/\d+-\d+\?claude$/)
 })
 
 test('ten rows first, then twenty more, and a new choice starts again',async t=>{
@@ -187,7 +187,7 @@ test('the numbers of a period count its own turns, and nothing is hidden for hav
 
 test('show more after midnight keeps the period on the page',async t=>{
   const now = Date.now(), midnight = new Date(now).setHours(0,0,0,0)
-  const { page, click } = await show(t,Array.from({ length:12 },(_,i)=>priced('c'+i,'Claude Code',OPUS,midnight,{ output:100-i })),'/#summaries/today')
+  const { page, click } = await show(t,Array.from({ length:12 },(_,i)=>priced('c'+i,'Claude Code',OPUS,midnight,{ output:100-i })),'/app#summaries/today')
   assert.equal(names(page()).length,10)
   t.mock.method(Date,'now',()=>now+DAY)
   assert.equal(names(click('moreRows')).length,12)
@@ -199,7 +199,7 @@ test('only models without a price: no share is made up',async t=>{
 })
 
 test('Summaries does not change the place on Day',async t=>{
-  const { click, back } = await show(t,both(),'/#day/2026-12-01')
+  const { click, back } = await show(t,both(),'/app#day/2026-12-01')
   const column = document.querySelector('.col')
   column.scrollTop = 300
   click('summary')

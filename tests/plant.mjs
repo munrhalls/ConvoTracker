@@ -1,5 +1,6 @@
 // Tests the tests: plants one mistake at a time in a throwaway copy and lists what no test noticed.
 //   node tests/plant.mjs                        the listed wrong numbers on the screens
+//   node tests/plant.mjs Costs                  only those with this in their name
 //   node tests/plant.mjs 99 40 app.mjs ...      40 random places in these files, picked by seed 99
 // It runs all tests except local/, os/ and browser/, with an empty home folder.
 import { spawn } from 'node:child_process'
@@ -32,8 +33,25 @@ const listed = [
   ['Summaries: AI tool calls doubled','app.mjs','num(turns.flatMap(tools).length)','num(2*turns.flatMap(tools).length)'],
   ['Usage: Codex credits taken for dollars','estimate.mjs','CREDITS_PER_DOLLAR = 25','CREDITS_PER_DOLLAR = 1'],
   ['Usage: one price wrong','estimate.mjs',"['Opus 5.6',/^claude-opus-5-6/,4,20,0.2]","['Opus 5.6',/^claude-opus-5-6/,4,25,0.2]"],
-  ['Conversation: turns doubled','conversation.mjs','<span>${num(n)}<br>','<span>${num(2*n)}<br>'],
-  ['Conversation: part of a call shows its total','conversation.mjs','<span>${num(call.usage[key])} · ','<span>${num(call.usage.total)} · ']
+  ['Costs: costliest sorted by tokens','costs.mjs','costliest:(a,b) => b.cost-a.cost','costliest:(a,b) => b.tokens-a.tokens'],
+  ['Costs: cheapest turned around','costs.mjs','cheapest:(a,b) => a.cost-b.cost','cheapest:(a,b) => b.cost-a.cost'],
+  ['Costs: a period also takes the turn at its end','costs.mjs','time>=from && time<to','time>=from && time<=to'],
+  ['Costs: last 7 days is 8','costs.mjs','[midnight(now,-6)','[midnight(now,-7)'],
+  ['Costs: all turns of a conversation counted in a period','costs.mjs','price(own.flatMap(t => t.turn.calls)) })\n','price(e.turns.flatMap(t => t.calls)) })\n'],
+  ['Costs: one scripted run lost from its row','costs.mjs','count:runs.length, time','count:runs.length-1, time'],
+  ['Costs: a missing price counted as $0','costs.mjs','cost:known.length || !calls.length ? add(parts) : undefined','cost:add(parts)'],
+  ['Costs: $0 rows hidden without a word','costs.mjs','if (found.length) folded.push(','if (found.length>99) folded.push('],
+  ['Costs: parts that do not add up','costs.mjs','{ whole[i]++; left-- }','left--'],
+  ['Costs: the ring shows parts under the wrong name','costs-page.mjs','data-n="total/${key}">${html(parts[i])}','data-n="total/${key}">${html(parts[3-i])}'],
+  ['Costs: a row opens the turn before','costs-page.mjs','?turn=${i.index+1}${s.kind','?turn=${i.index}${s.kind'],
+  ['Costs: a row opens the wrong AI call','costs-page.mjs','&call=${i.n+1}`','&call=${i.n+2}`'],
+  ['Conversation: opens on the first turn, not the costliest','conversation.mjs','?? biggest(all.turns,of), calls','?? 0, calls'],
+  ['Conversation: a box shows the wrong amount','conversation.mjs','n(key,u.show(value))','n(key,u.show(2*value))'],
+  ['Conversation: kinds of a call swapped','conversation.mjs','@${key}`,parts[i])','@${key}`,parts[3-i])'],
+  ['Conversation: the sum shows tokens of the wrong row','conversation.mjs','num(r.tokens))','num(rows[0].tokens))'],
+  ['Conversation: “one token costs” against the dearest','conversation.mjs','low = Math.min(','low = Math.max('],
+  ['Conversation: the page check always agrees','page-check.mjs','if (shown!==expected)','if (false)'],
+  ['Conversation: an amount without a source passes','page-check.mjs',"if (stray!=='$0' || turns.flat().length)",'if (false)']
 ]
 const swaps = [[/ === /g,' !== '],[/ !== /g,' === '],[/ \+ /g,' - '],[/ - /g,' + '],[/ > /g,' >= '],[/ >= /g,' > '],[/ < /g,' <= '],[/ <= /g,' < '],[/ && /g,' || '],[/ \|\| /g,' && '],
   [/\?\? 0/g,'?? 1'],[/ \+= /g,' = '],[/\bcontinue\b/g,';'],[/\btrue\b/g,'false'],[/\bfalse\b/g,'true'],[/if \(!/g,'if ('],
@@ -49,7 +67,8 @@ function random() {
       return [{ file, name:`${file}:${text.slice(0,m.index).split('\n').length} ${m[0].trim()} -> ${to.trim()} | ${line.trim().slice(0,110)}`, text:text.slice(0,m.index)+to+text.slice(m.index+m[0].length) }] })) })
   return Array.from({ length:Math.min(Number(count),places.length) },() => places.splice(Math.floor(next()*places.length),1)[0])
 }
-const mistakes = seed ? random() : listed.map(([name,file,from,to]) => {
+// Words instead of a seed pick the listed mistakes that contain them.
+const mistakes = Number(seed) ? random() : listed.filter(([name]) => !seed || new RegExp(seed).test(name)).map(([name,file,from,to]) => {
   if (source(file).split(from).length!==2) throw new Error('This place moved, correct the list: '+name)
   return { file, name, text:source(file).replace(from,() => to) }
 })

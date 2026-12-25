@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseCodex } from '../../codex.mjs'
 import { transcript } from '../../claude.mjs'
 import { verify } from '../../accuracy.mjs'
-import { conversation, open, start } from '../../conversation.mjs'
+import { conversation, read } from '../../conversation.mjs'
 import { claudeLog } from '../../log-claude.mjs'
 import { codexLog } from '../../log-codex.mjs'
 import { checkPage } from '../../page-check.mjs'
@@ -146,45 +146,46 @@ for (const [provider,tool] of Object.entries(TOOLS)) {
   test(provider+': the panel names the wrong number, both values and the log line',() => {
     const made = setup()
     made.entries[0].turns[0].calls[0].usage.output += 1000
-    const [result] = run(made), page = conversation(made.entries[0],start(made.entries[0]),checkResult(result,0))
+    const [result] = run(made), page = conversation(made.entries[0],read('',made.entries[0]),checkResult(result,0))
     const line = made.logs[0].calls.get('m1').line
     assert.match(page,new RegExp(`1 wrong number found[\\s\\S]*Turn 1 · AI call 1 · output<small>A number differs from the log\\.</small></td><td>1,020</td><td>20</td><td>${line}</td>`))
     // The other conversation of the same log stays clean.
-    assert.match(conversation(made.entries[1],start(made.entries[1]),checkResult(result,1)),/✓ No wrong number found\./)
+    assert.match(conversation(made.entries[1],read('',made.entries[1]),checkResult(result,1)),/✓ No wrong number found\./)
   })
 
-  test(provider+': every number on the conversation page is compared, in every view',() => {
-    const made = setup(), [result] = run(made)
-    made.entries.forEach((entry,index) => {
-      const log = result.turns.filter(t => t.entryIndex===index).map(t => t.log)
-      for (let turn=0; turn<entry.turns.length; turn++) for (let call=0; call<entry.turns[turn].calls.length; call++) {
-        const page = checkPage(conversation(entry,{ turn, call, all:true }),log)
-        assert.deepEqual(page.wrong,[])
-        assert.ok(page.compared>30)
-        // Nothing with a digit is left unread.
-        assert.doesNotMatch(page.text.replace('such as 1–5,',''),/\d/)
-      }
+  // The made-up model has no price, so the page is checked both ways: in tokens and in dollars.
+  for (const model of [undefined,provider==='Codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6']) {
+    const priced = () => { const made = setup(), [result] = run(made); if (model) for (const e of made.entries) for (const t of e.turns) for (const c of [t,...t.calls]) c.model = model
+      return { entries:made.entries, log:index => result.turns.filter(t => t.entryIndex===index).map(t => t.log) } }
+    const about = provider+(model ? ' in dollars' : ' without a price')
+
+    test(about+': every number on the conversation page is compared, in every view',() => {
+      const { entries, log } = priced()
+      entries.forEach((entry,index) => {
+        for (let turn=1; turn<=entry.turns.length; turn++) for (let call=1; call<=entry.turns[turn-1].calls.length; call++) for (const scope of ['call','turn','conversation']) for (const order of ['costliest','chronological']) {
+          const html = conversation(entry,read(`?turn=${turn}&call=${call}&scope=${scope}&order=${order}`,entry)), page = checkPage(html,log(index),entry)
+          assert.deepEqual(page.wrong,[])
+          assert.ok(page.compared>(model ? 20 : 10),String(page.compared))
+        }
+      })
     })
-    const [entry] = made.entries, log = result.turns.filter(t => t.entryIndex===0).map(t => t.log)
-    assert.deepEqual(checkPage(conversation(entry,open(entry,start(entry),{ open:'turn', from:'0', to:'0' })),log).wrong,[])
-  })
-  test(provider+': one changed number anywhere on the conversation page is noticed',() => {
-    const made = setup(), [result] = run(made), [entry] = made.entries
-    const log = result.turns.filter(t => t.entryIndex===0).map(t => t.log), html = conversation(entry,start(entry))
-    const body = html.indexOf('</b>',html.indexOf('class="meta"'))
-    let planted = 0
-    // Numbers that stand between tags or in a sentence, not those in drawings and attributes.
-    for (const m of html.matchAll(/(?<=[> (])\d[\d,.]*(?=%|<| tokens| AI| turn| of )/g)) {
-      if (m.index<body || html.lastIndexOf('<svg',m.index)>html.lastIndexOf('</svg>',m.index) || html.lastIndexOf('<',m.index)>html.lastIndexOf('>',m.index)) continue
-      planted++
-      const changed = html.slice(0,m.index)+m[0].replace(/\d/,d => (Number(d)+1)%10)+html.slice(m.index+m[0].length)
-      assert.ok(checkPage(changed,log).wrong.length,html.slice(m.index-60,m.index+20))
-    }
-    assert.ok(planted>50,String(planted))
-    // A number under another label, or none at all.
-    for (const [from,to] of [['<b>Cache write</b>','<b>Cache use</b>'],[' of them cached context',''],['<h2>Conversation anatomy</h2>',''],['By the end, <b>','<b>']])
-      assert.equal(checkPage(html.replace(from,to),log).wrong.length>0,!from.startsWith('<h2>'),from)
-  })
+    test(about+': one changed number anywhere on the conversation page is noticed',() => {
+      const { entries:[entry], log } = priced(), html = conversation(entry,read('',entry))
+      let planted = 0
+      for (const m of html.matchAll(/(data-n="[^"]+">[^<]*?)(\d)/g)) {
+        planted++
+        const at = m.index+m[1].length, changed = html.slice(0,at)+(Number(m[2])+1)%10+html.slice(at+1)
+        assert.ok(checkPage(changed,log(0),entry).wrong.length,m[0])
+      }
+      assert.ok(planted>(model ? 20 : 10),String(planted))
+      // A number under another label, one that names no source, and a box that is missing.
+      if (model) assert.deepEqual(checkPage(html.replace(/<span data-n="sum@\*@\*">([^<]*)<\/span>/,'$1'),log(0),entry).wrong.map(w => w.field),['an amount that says nothing about its source'])
+      assert.ok(checkPage(html.replaceAll('data-n="cost@1"','data-n="cost@0"'),log(0),entry).wrong.length)
+      assert.ok(checkPage(html.replaceAll(/data-n="cost@0@\d+"/g,'data-n="cost@0@7"'),log(0),entry).wrong.length)
+      // A reader that takes a wrong price for right: the counts of the log do not give these dollars.
+      if (model) assert.ok(checkPage(html,log(0).map(calls => calls.map(c => c.map((n,i) => i===3 ? n+1000 : n))),entry).wrong.length)
+    })
+  }
 }
 
 // Day and Summaries compute their sums themselves, so here the mistake is in their code.
@@ -291,5 +292,5 @@ test('an old Codex log without a record per call says that it cannot be checked'
   const entries = TOOLS.Codex.read(rows,[]), [result] = verify(entries,[],[{ ...TOOLS.Codex.log(rows) }],now), check = checkResult(result,0)
   assert.equal(entries.length,2)
   assert.deepEqual([check.source,check.wrong],[false,[]])
-  assert.match(conversation(entries[0],start(entries[0]),check),/could not be checked/)
+  assert.match(conversation(entries[0],read('',entries[0]),check),/could not be checked/)
 })

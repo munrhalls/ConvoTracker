@@ -27,7 +27,7 @@ const save = (path,rows) => {
   writeFileSync(join(root,...path),lines(rows))
 }
 
-// provider, day in December 2026, hour, project, calls in each turn, prompts
+// provider, day in December 2026, hour, project, calls in each turn, prompts, and what differs from Opus or Astra
 const conversations = [
   ['claude',22,9,'bookshop',[6,11,9,14,8],['Add a wish list to the book page','Save the wish list for signed-in readers','The heart icon does not update after a click','Write tests for the wish list','Explain what changed, in five lines']],
   ['codex',22,11,'weather-app',[5,8,7],['Show the forecast for the next seven days','Cache the forecast for ten minutes','Why is the first load slow?']],
@@ -37,24 +37,31 @@ const conversations = [
   ['codex',21,15,'recipe-site',[6,4],['Import recipes from a CSV file','Report the rows that fail']],
   ['claude',18,9,'bookshop',[8,12,10],['Search books by author','Rank exact matches first','Add paging to the results']],
   ['codex',17,13,'weather-app',[5,6],['Convert wind speed to km/h','Round it to whole numbers']],
-  ['claude',16,10,'recipe-site',[5,8],['Scale ingredients by servings','Handle fractions such as 1/3 cup']]
+  ['claude',16,10,'recipe-site',[5,8],['Scale ingredients by servings','Handle fractions such as 1/3 cup']],
+  ['claude',24,10,'weather-app',[22,31,18,9],['Move the weather map to the new tile service','Fix the tiles that load twice when you zoom','Load only the tiles you can see','Write down how the map works now']],
+  ['codex',24,13,'bookshop',[12,16,4],['Speed up the search for long titles','Keep the results in order while typing','Remove the old search code'],{ model:'gpt-6.2-sol' }],
+  ['claude',24,17,'recipe-site',[3],['What does the import script do?'],{ model:'claude-haiku-5-5' }],
+  ['claude',23,11,'recipe-site',[14,6],['Let readers rate a recipe','Show the average with one decimal'],{ model:'claude-sonnet-5-6' }],
+  ['codex',23,16,'weather-app',[5],['Review the last commit'],{ model:'codex-review-preview' }],
+  ...[8,9,10,11,12,13].map(hour => ['claude',24,hour,'bookshop',[2],['Sum up the open issues in one line'],{ model:'claude-haiku-5-5', scripted:true }]),
+  ...[8,20].map(hour => ['codex',23,hour,'weather-app',[3],['Check the forecast service and report errors'],{ model:'gpt-6-luna', scripted:true }])
 ]
 
-conversations.forEach(([tool,day,hour,project,turns,prompts],n) => {
+conversations.forEach(([tool,day,hour,project,turns,prompts,{ model = tool==='codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6', scripted } = {}],n) => {
   let time = +new Date(2026,11,day,hour,between(2,25))
   const stamp = () => new Date(time).toISOString()
   const cwd = '/projects/' + project, trace = id(n+1), rows = []
   let context = 0, call = 0
   const thread = { input_tokens:0, cached_input_tokens:0, cache_write_input_tokens:0, output_tokens:0, reasoning_output_tokens:0, total_tokens:0 }
   const add = (sum,u) => { for (const field in sum) sum[field] += u[field] }
-  if (tool === 'codex') rows.push({ type:'session_meta', timestamp:stamp(), payload:{ id:trace, cwd } })
+  if (tool === 'codex') rows.push({ type:'session_meta', timestamp:stamp(), payload:{ id:trace, cwd, originator:scripted ? 'codex_exec' : 'codex-tui' } })
   turns.forEach((count,t) => {
     const turn = trace + '-' + t, used = Object.fromEntries(Object.keys(thread).map(field => [field,0]))
     if (tool === 'codex') rows.push(
       { type:'event_msg', timestamp:stamp(), payload:{ type:'task_started', turn_id:turn } },
-      { type:'turn_context', timestamp:stamp(), payload:{ model:'gpt-codex', effort:'high' } },
+      { type:'turn_context', timestamp:stamp(), payload:{ model, effort:'high' } },
       { type:'event_msg', timestamp:stamp(), payload:{ type:'item_completed', item:{ type:'UserMessage', content:[{ type:'text', text:prompts[t] }] } } })
-    else rows.push({ type:'user', timestamp:stamp(), cwd, promptSource:'typed', message:{ role:'user', content:prompts[t] } })
+    else rows.push({ type:'user', timestamp:stamp(), cwd, entrypoint:scripted ? 'sdk-cli' : 'cli', promptSource:'typed', message:{ role:'user', content:prompts[t] } })
     for (let i = 0; i < count; i++) {
       time += between(6,40)*1000
       const last = i === count-1
@@ -71,7 +78,7 @@ conversations.forEach(([tool,day,hour,project,turns,prompts],n) => {
         const fresh = between(2,9), write = added-fresh
         const u = { input_tokens:fresh, cache_creation_input_tokens:write, cache_read_input_tokens:context, output_tokens:output,
           output_tokens_details:{ thinking_tokens:thinking }, cache_creation:{ ephemeral_1h_input_tokens:write, ephemeral_5m_input_tokens:0 } }
-        rows.push({ type:'assistant', timestamp:stamp(), cwd, uuid:turn+'-'+i, message:{ id:'msg-'+turn+'-'+i, role:'assistant', model:'claude-opus', usage:u,
+        rows.push({ type:'assistant', timestamp:stamp(), cwd, uuid:turn+'-'+i, message:{ id:'msg-'+turn+'-'+i, role:'assistant', model, usage:u,
           content:[{ type:'thinking', thinking:'' }, last ? { type:'text', text:answer } : { type:'tool_use', name, input:{ command:argument } }] } })
       }
       context += added+output
