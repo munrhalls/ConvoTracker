@@ -16,9 +16,10 @@ export const dollars = (call,turn,provider) => {
 // What the browser needs for the lists: no answers, no log fields. `bad` marks a failed check.
 export const compact = (entries,bad = () => false) => entries.map(e => ({
   id:e.id, provider:e.provider, project:e.project, title:String(e.title ?? '').slice(0,LONGEST), start:e.start, end:e.end,
-  ...e.scripted && { scripted:true }, ...bad(e) && { bad:true },
-  turns:e.turns.map(t => ({ start:t.start, prompt:String(t.prompt ?? '').trim().slice(0,LONGEST), ...t.continued && { continued:true },
-    calls:t.calls.map(c => ({ time:c.time, parts:dollars(c,t,e.provider), tokens:c.usage.total, tools:[...new Set(c.tools.map(x => x.name))] })) }))
+  ...e.scripted && { scripted:true }, ...e.subagent && { subagent:true }, ...bad(e) && { bad:true },
+  turns:e.turns.map(t => ({ start:t.start, prompt:String(t.prompt ?? '').trim().slice(0,LONGEST), ...t.continued && { continued:true }, model:t.model, effort:t.effort,
+    // A call names its own model or effort only where it differs from its turn's.
+    calls:t.calls.map(c => ({ time:c.time, ...c.model && c.model!==t.model && { model:c.model }, ...c.effort && c.effort!==t.effort && { effort:c.effort }, parts:dollars(c,t,e.provider), tokens:c.usage.total, tools:[...new Set(c.tools.map(x => x.name))] })) }))
 }))
 
 // The cost of many calls. `cost` is undefined when none has a price. No calls at all cost nothing.
@@ -45,8 +46,35 @@ export function sort(items,order) {
 // More than this many $0 rows at the top would hide everything else.
 export const ZEROS = 5
 
-// The rows of one view. `scripted` names a project whose scripted runs are open.
-export function view(list,{ order = 'costliest', level = 'conversations', provider, from = -Infinity, to = Infinity, kind, scripted, zero, runs } = {}) {
+// Breakdowns: each AI call is in exactly one group, by a fact in the log. So the groups add up to the total.
+// '' stands for what the log does not say, or for no tool.
+export const SEVERAL = '+'
+export const GROUPS = {
+  tool:({ call }) => call.tools.length>1 ? SEVERAL : call.tools[0] ?? '',
+  model:({ call, turn }) => call.model ?? turn.model ?? '',
+  project:({ e }) => e.project ?? '',
+  effort:({ e, call, turn }) => e.provider+'/'+(call.effort ?? turn.effort ?? ''),
+  typed:({ e }) => e.scripted ? 'scripted' : 'typed',
+  agent:({ e }) => e.subagent ? 'subagent' : 'main',
+  // What is inside “several tools”.
+  several:({ call }) => call.tools.length>1 ? [...call.tools].sort().join(' + ') : undefined
+}
+export const BREAKDOWNS = ['tool','model','project','effort','typed','agent']
+export function breakdown(list,by,{ order = 'costliest', provider, from = -Infinity, to = Infinity } = {}) {
+  const groups = new Map()
+  for (const e of list) if (!provider || e.provider===provider) for (const turn of e.turns) if (turn.start>=from && turn.start<to) for (const call of turn.calls) {
+    const key = GROUPS[by]({ e, turn, call })
+    if (key===undefined) continue
+    const group = groups.get(key) ?? { calls:[], time:0 }
+    group.calls.push(call)
+    group.time = Math.max(group.time,call.time)
+    groups.set(key,group)
+  }
+  return sort([...groups].map(([key,{ calls, time }]) => ({ type:'group', key, time, count:calls.length, ...price(calls) })),order)
+}
+
+// The rows of one view. `scripted` names a project whose scripted runs are open, `group` one group of the breakdown `by`.
+export function view(list,{ order = 'costliest', level = 'conversations', provider, from = -Infinity, to = Infinity, kind, scripted, zero, runs, by, group } = {}) {
   const inside = time => time>=from && time<to, all = [], turns = []
   for (const e of list) {
     if (provider && e.provider!==provider) continue
@@ -55,12 +83,15 @@ export function view(list,{ order = 'costliest', level = 'conversations', provid
     all.push({ e, own })
     for (const t of own) turns.push({ e, ...t })
   }
-  const total = price(turns.flatMap(t => t.turn.calls)), k = KIND_KEYS.indexOf(kind)
+  const asCall = t => t.turn.calls.map((call,n) => ({ type:'call', key:`${t.e.id}/${t.e.start}/${t.index}/${n}`, ...t, call, n, time:call.time, ...price([call]) }))
+  const grouped = group===undefined ? undefined : turns.flatMap(asCall).filter(i => GROUPS[by](i)===group)
+  const total = price(grouped ? grouped.map(i => i.call) : turns.flatMap(t => t.turn.calls)), k = KIND_KEYS.indexOf(kind)
   const ranked = x => k<0 ? x : { ...x, whole:x.cost, cost:x.cost===undefined ? undefined : x.parts[k] }
   const conversation = ({ e, own }) => ({ type:'conversation', key:`${e.id}/${e.start}`, e, time:own[0].turn.start, turns:own.length, ...price(own.flatMap(t => t.turn.calls)) })
   const asTurn = ({ e, turn, index }) => ({ type:'turn', key:`${e.id}/${e.start}/${index}`, e, turn, index, time:turn.start, ...price(turn.calls) })
   let items, folded = []
-  if (level==='conversations') {
+  if (grouped) items = grouped
+  else if (level==='conversations') {
     items = all.filter(({ e }) => scripted===undefined ? !e.scripted : e.scripted && (e.project ?? '')===scripted).map(conversation)
     if (scripted===undefined) {
       const groups = new Map()
@@ -70,17 +101,17 @@ export function view(list,{ order = 'costliest', level = 'conversations', provid
         else items.push({ type:'scripted', key:'scripted/'+project, project, count:runs.length, time:Math.max(...runs.map(r => r.own[0].turn.start)), ...price(runs.flatMap(r => r.own.flatMap(t => t.turn.calls))) })
       }
     }
-  } else if (level==='calls') items = turns.flatMap(t => t.turn.calls.map((call,n) => ({ type:'call', key:`${t.e.id}/${t.e.start}/${t.index}/${n}`, ...t, call, n, time:call.time, ...price([call]) })))
+  } else if (level==='calls') items = turns.flatMap(asCall)
   else if (level==='turns' || k>=0) items = turns.map(asTurn)
   else items = KINDS.map(([key,name],i) => ({ type:'kind', key, name, time:-i, cost:total.cost===undefined ? undefined : total.parts[i], parts:total.parts.map((n,j) => j===i ? n : 0) }))
-  items = sort(items.map(ranked),level==='kinds' && k<0 && order==='chronological' ? 'costliest' : order)
+  items = sort(items.map(ranked),!grouped && level==='kinds' && k<0 && order==='chronological' ? 'costliest' : order)
   // Cheapest: scripted runs and long rows of $0 wait behind a button. Nothing is dropped without saying so.
   const hide = (test,open,name) => {
     const found = items.filter(test)
     if (found.length) folded.push({ name, count:found.length, open:Boolean(open), cost:add(found.map(i => i.cost ?? 0)) })
     if (!open) items = items.filter(i => !test(i))
   }
-  if (order==='cheapest' && level!=='conversations' && !(level==='kinds' && k<0) && items.some(i => i.e.scripted) && items.some(i => !i.e.scripted)) hide(i => i.e.scripted,runs,'scripted')
+  if (order==='cheapest' && (grouped || level!=='conversations' && !(level==='kinds' && k<0)) && items.some(i => i.e.scripted) && items.some(i => !i.e.scripted)) hide(i => i.e.scripted,runs,'scripted')
   if (order==='cheapest' && items.findIndex(i => i.cost)>ZEROS) hide(i => i.cost===0,zero,'zero')
   return { items, folded, total, first:Math.min(...list.map(e => e.start)) }
 }
@@ -95,8 +126,9 @@ const text = (n,digits) => '$'+n.toLocaleString('en-US',{ minimumFractionDigits:
 export const money = n => n===undefined ? 'no price' : n===0 ? '$0' : text(n,places(n))
 
 // Parts rounded so that they add up to the total shown: the largest remainders are rounded up.
-export function moneyParts(parts,total = add(parts)) {
-  const digits = places(total), unit = 10**-digits, whole = parts.map(n => Math.floor(n/unit+1e-9))
+// `digits` fixes the number of decimals, for examples that must show small amounts.
+export function moneyParts(parts,total = add(parts),digits = places(total)) {
+  const unit = 10**-digits, whole = parts.map(n => Math.floor(n/unit+1e-9))
   let left = Math.round(total/unit)-add(whole)
   const order = parts.map((n,i) => [n/unit-whole[i],i]).sort((a,b) => b[0]-a[0])
   for (const [,i] of order) if (left>0 && parts[i]) { whole[i]++; left-- }

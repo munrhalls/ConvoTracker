@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
-import { entriesFor, sum } from '../../usage.mjs'
-import { outputParts, rankConversations } from '../../summary.mjs'
-import { check as verify, claudeFixtures as claude, encode, fixture, rows } from '../helpers.mjs'
+import { sum } from '../../usage.mjs'
+import { check as verify, claudeFixtures as claude, fixture } from '../helpers.mjs'
 
 const empty = {claude:[],codex:[]}
 const codex = (name='single') => parseCodex(fixture(name))
@@ -48,12 +47,11 @@ test('raw total, turn and entry mismatches fail independently', () => {
   }
 })
 
-test('verified arithmetic needs source lines and cannot establish coverage or answer attribution', () => {
+test('verified arithmetic needs source lines and cannot establish coverage', () => {
   const entries = codex(), [r] = verify(entries,[])
   assert.deepEqual(r,verify(entries,[])[0])
   assert.equal(r.arithmetic,'Verified')
   assert.equal(r.components.fresh,'Verified')
-  assert.equal(r.components.answer,'Partial')
   assert.equal(r.anatomy,'Partial')
   assert.equal(r.total,'Partial')
   assert.equal(r.coverage,'Partial')
@@ -83,10 +81,9 @@ test('omission, repetition, drift and rejected records survive aggregation', () 
   assert.equal(verify([entry],[])[0].arithmetic,'Disqualified')
 })
 
-test('reasoning and thinking shifts cannot create negative answer or work', async () => {
+test('a wrong count of reasoning or thinking fails, and the total stays right', async () => {
   for (const entry of [codex()[0],(await claude())[0]]) {
     const [turn] = entry.turns, call = turn.calls.at(-1)
-    turn.result = 'answer'
     const codexCall = entry.provider==='Codex'
     const field = codexCall ? 'reasoning' : 'thinking'
     for (const n of [codexCall ? 1 : call.thinkingTokens-1,call.usage.output+1,-1]) {
@@ -96,9 +93,6 @@ test('reasoning and thinking shifts cannot create negative answer or work', asyn
       const [r] = verify([entry],[])
       assert.equal(r.components[field],'Disqualified')
       assert.equal(r.arithmetic,'Verified')
-      const o = outputParts(entry,turn)
-      assert.ok((o.measured??0)>=0 && o.unallocated>=0)
-      assert.equal((o.measured??0)+o.unallocated,turn.usage.output)
     }
   }
 })
@@ -144,98 +138,10 @@ test('component counter disagreement disqualifies its field independently of tot
   assert.equal(r.components.output,'Verified')
 })
 
-test('a count that differs from its log line and impossible reasoning both fail', () => {
+test('a count that differs from its log line fails', () => {
   const [entry] = codex(), [turn] = entry.turns, [call] = turn.calls
   call.usage.fresh++
-  call.usage.reasoning = call.evidence.usage.reasoning_output_tokens = call.usage.output+1
   turn.usage = entry.usage = sum(turn.calls)
   const [r] = verify([entry],[])
-  for (const rule of ['source-component','invalid-output-allocation']) {
-    assert.ok(r.issues.some(i=>i.rule===rule))
-  }
-  assert.equal(r.components.work,'Disqualified')
-  assert.equal(r.turns[0].work,0)
-})
-
-test('commentary and an aborted result cannot establish an answer count',()=>{
-  const list = rows('single')
-  const message = phase => ({type:'response_item',timestamp:list[1].timestamp,
-    payload:{type:'message',role:'assistant',phase,content:[{text:'redacted'}]}})
-  for (const aborted of [false,true]) {
-    if (aborted) list.at(-1).payload.type = 'turn_aborted'
-    const events = [...list.slice(0,2),message('commentary'),message('final_answer'),...list.slice(2)]
-    const entries = parseCodex(encode(events))
-    const [t] = verify(entries,[])[0].turns
-    assert.equal(t.unallocated,119)
-    assert.equal(t.components.answer,'Partial')
-    assert.equal(t.answer,aborted ? 0 : 119)
-  }
-})
-
-function entry(provider,details,last={}) {
-  const codex = provider==='Codex'
-  const calls = details.map((n,i)=>{
-    const usage = {fresh:0,carried:0,write:0,output:5,total:5,reasoning:codex ? n??0 : 0}
-    const raw = {input_tokens:0,output_tokens:5,...(codex
-      ? {cached_input_tokens:0,cache_write_input_tokens:0,total_tokens:5,reasoning_output_tokens:n}
-      : {cache_read_input_tokens:0,cache_creation_input_tokens:0,output_tokens_details:{thinking_tokens:n}})}
-    return {id:'c'+i,tools:[],usage,thinkingTokens:codex ? undefined : n,evidence:{line:i+1,lines:[i+1],responseId:'c'+i,usage:raw}}
-  })
-  Object.assign(calls.at(-1),last)
-  return entriesFor({provider,id:'test'},[{start:1,end:2,result:'text',calls}])[0]
-}
-
-const range = {from:0,to:10}
-
-for (const provider of ['Codex','Claude Code']) {
-  test(provider+' distinguishes unknown, zero and mixed measurements in a turn',()=>{
-    for (const n of [undefined,0,3,5]) {
-      const [r] = verify([entry(provider,[n])],[])
-      const [t] = r.turns
-      assert.equal(t.measured,n??null)
-      assert.equal(t.unallocated,5-(n??0))
-      assert.equal(t.answer,n==null ? 0 : 5-n)
-      assert.equal(r.components[provider==='Codex'?'reasoning':'thinking'],n==null?'Partial':'Verified')
-    }
-    const e = entry(provider,[3,undefined,2])
-    const [t] = verify([e],[])[0].turns
-    assert.deepEqual([t.measured,t.unknown,t.unallocated,t.work,t.answer],[5,1,10,7,3])
-    assert.equal(e.turns[0].usage.output,15)
-    for (const last of [{tools:[{}]},{compaction:true}]) {
-      assert.equal(verify([entry(provider,[2],last)],[])[0].turns[0].answer,0)
-    }
-  })
-
-  test(provider+' rejects impossible subsets even when another call could absorb them',()=>{
-    for (const n of [-1,0.5,6]) {
-      const e = entry(provider,[n,2])
-      const [r] = verify([e],[])
-      assert.equal(r.components.answer,'Disqualified')
-      assert.equal(r.turns[0].measured,2)
-      assert.equal(r.turns[0].unallocated,8)
-      assert.equal(e.turns[0].usage.output,10)
-    }
-  })
-}
-
-test('mixed providers conserve output independently and exclude turns outside the range',()=>{
-  const a = entry('Claude Code',[4,1]), b = entry('Codex',[3])
-  const outside = entry('Codex',[5])
-  outside.turns[0].start = range.to
-  const entries = [a,b,outside]
-  const outputs = rankConversations(entries,range).map(r=>outputParts(r.entry,r.turns[0]))
-  assert.deepEqual(outputs.map(o=>[o.measured,o.unallocated,o.answer,o.work]),[[5,5,4,1],[3,2,2,0]])
-  a.turns[0].usage.output--
-  assert.equal(verify([a],[])[0].components.answer,'Disqualified')
-  b.turns[0].calls[0].usage.reasoning++
-  assert.equal(verify([b],[])[0].components.answer,'Disqualified')
-})
-
-test('missing parsed thinking cannot support a measured subset',()=>{
-  const e = entry('Claude Code',[3])
-  delete e.turns[0].calls[0].thinkingTokens
-  const [t] = verify([e],[])[0].turns
-  assert.equal(t.measured,null)
-  assert.equal(t.components.thinking,'Partial')
-  assert.equal(t.unallocated,5)
+  assert.ok(r.issues.some(i=>i.rule==='source-component' && i.field==='fresh'))
 })

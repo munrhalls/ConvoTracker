@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { server } from '../../server.mjs'
-import { answer, at, day, own, screens } from './made-logs.mjs'
+import { answer, own, screens, turn } from './made-logs.mjs'
 
 // Playwright cannot open the real Safari. Its own driver can: DRIVER=safaridriver
 // CAPABILITIES names the browser for another driver, as JSON.
@@ -14,20 +14,13 @@ const driver = process.env.DRIVER
 const capabilities = JSON.parse(process.env.CAPABILITIES ?? '{"browserName":"safari"}')
 
 test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => {
-  const saved = []
-  const front = createServer(async (req,res) => {
+  const front = createServer((req,res) => {
     const made = answer(req.url.split('?')[0])
     if (made) return res.writeHead(200,{ 'Content-Type':'application/json' }).end(made)
-    if (req.url!=='/notes') {
-      // The app answers only at its own address. This test uses a free port.
-      req.headers.host = own
-      req.headers.origin &&= req.headers.origin.replace(address,own)
-      return server.emit('request',req,res)
-    }
-    let body = ''
-    for await (const chunk of req) body += chunk
-    saved.push(JSON.parse(body).text)
-    res.writeHead(204).end()
+    // The app answers only at its own address. This test uses a free port.
+    req.headers.host = own
+    req.headers.origin &&= req.headers.origin.replace(address,own)
+    server.emit('request',req,res)
   }).listen(0,'127.0.0.1')
   await once(front,'listening')
   const address = '127.0.0.1:'+front.address().port
@@ -67,11 +60,10 @@ test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => 
   const show = async path => {
     await send('POST',session+'/url',{ url:'about:blank' })
     await send('POST',session+'/url',{ url:'http://'+address+path })
-    await seen('.top .tabs, .appbar')
+    await seen('.appbar')
     await gone('[role=status]')
-    // The page shown before the app starts has a header and one line. Summaries can be that short
-    // too, when its period is empty, but only the running app draws it.
-    await until('content on '+path,() => run('return document.body.innerText.length>400 || !!document.querySelector(".sm-page")'))
+    // The page shown before the app starts has a header and one line.
+    await until('content on '+path,() => run('return document.body.innerText.length>400'))
   }
   const size = async width => {
     await send('POST',session+'/window/rect',{ width, height:800 })
@@ -92,41 +84,34 @@ test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => 
     }
   })
 
-  await t.test('Back returns to the same place on Day',async () => {
-    await show(day)
-    await click('[data-action=expand]')
-    await click('[data-action=moreTurns]')
-    await click('.tr[data-value="18"]')
-    await seen('.pager')
+  await t.test('Back returns to the same rows and place on Costs',async () => {
+    await show('/#costliest/turns/all')
+    await click('a[data-ctl=more]')
+    const place = () => run(`return [location.hash,document.querySelectorAll('.rows>li').length,Math.round(scrollY)]`)
+    await run(`document.querySelectorAll('a[data-ctl=row]')[24].scrollIntoView({ block:'center' })`)
+    const before = await place()
+    assert.ok(before[1]>24 && before[2]>300,String(before))
+    await run(`document.querySelectorAll('a[data-ctl=row]')[24].click()`)
+    await seen('#check')
     await send('POST',session+'/back',{})
-    await seen('.col')
-    const top = await run(`return document.querySelector('.col').scrollTop`)
-    assert.ok(top>300,'scrolled to '+top)
+    await seen('.rows')
+    const after = await place()
+    assert.ok(after[0]===before[0] && after[1]===before[1] && Math.abs(after[2]-before[2])<=8,`${after}, not ${before}`)
   })
 
-  await t.test('a proof opens and closes',async () => {
-    await show(day)
-    await click('[data-action=expand]')
-    await click('[data-action=inspect]')
+  await t.test('“Check these numbers” opens and closes',async () => {
+    await show(turn)
+    await click('button[data-ctl=check]')
     await seen('dialog[open]')
-    await run(`document.querySelector('dialog').close()`)
+    await click('button[data-ctl=checkclose]')
     await gone('dialog[open]')
   })
 
-  await t.test('a note is saved',async () => {
-    await show(day)
-    await click('[data-action=expand]')
-    await run(`const el = document.querySelector('.done textarea'); el.focus(); el.value = 'done'; el.dispatchEvent(new Event('input',{ bubbles:true })); el.blur()`)
-    await until('the note',() => saved.length)
-    assert.deepEqual(saved,['done'])
-  })
-
-  await t.test('a custom range applies',async () => {
-    await show('/app#summaries')
-    await click('.sm-cu')
-    await run(`for (const [id,value] of arguments[0]) { const el = document.querySelector('#sm-'+id); el.value = value; el.dispatchEvent(new Event('input',{ bubbles:true })); el.dispatchEvent(new Event('change',{ bubbles:true })) }`,
-      [['fd','2026-12-16'],['ft','08:00'],['td','2026-12-16'],['tt','14:00']])
-    await click('.sm-go')
-    assert.equal(await run('return location.hash'),`#summaries/${at(16,8)}-${at(16,14)+1}`)
+  await t.test('own dates apply',async () => {
+    await show('/')
+    await click('.pick summary')
+    await run(`for (const [name,value] of arguments[0]) { const el = document.querySelector('[name='+name+']'); el.value = value; el.dispatchEvent(new Event('input',{ bubbles:true })); el.dispatchEvent(new Event('change',{ bubbles:true })) }`,[['from','2026-12-15'],['to','2026-12-16']])
+    await click('button[data-ctl=range]')
+    await until('the period',() => run(`return location.hash.endsWith('/2026-12-15..2026-12-16')`))
   })
 })

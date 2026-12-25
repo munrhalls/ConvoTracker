@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { readClaude } from '../../claude.mjs'
 import { readCodex } from '../../codex.mjs'
 import { claudeHome, codexHome, logFiles } from '../../local-files.mjs'
-import { compact, KIND_KEYS, LEVELS, money, ORDERS, view } from '../../costs.mjs'
+import { breakdown, BREAKDOWNS, compact, KIND_KEYS, LEVELS, money, ORDERS, view } from '../../costs.mjs'
 import { page, write } from '../../costs-page.mjs'
 import { conversation, read } from '../../conversation.mjs'
 import { checkPage } from '../../page-check.mjs'
+import { turnPage } from '../../turn.mjs'
 import { claudeUsage, codexUsage } from '../usage-by-hand.mjs'
 import { verify } from '../../accuracy.mjs'
 
@@ -48,6 +49,21 @@ test('dollars on this computer',{ skip:!entries.length && 'no logs here' },async
     t.diagnostic(`${rows} rows, ${hand.size} calls`)
   })
 
+  // The groups are made again here from what the readers found, and each is priced by hand.
+  await t.test('every group of every breakdown',() => {
+    const facts = { tool:({ c }) => { const names = [...new Set(c.tools.map(tool => tool.name))]; return names.length>1 ? '+' : names[0] ?? '' }, model:({ c, turn }) => c.model || turn.model || '', project:({ e }) => e.project || '', typed:({ e }) => e.scripted ? 'scripted' : 'typed', agent:({ e }) => e.subagent ? 'subagent' : 'main',
+      effort:({ e, c, turn }) => e.provider+'/'+(c.effort || turn.effort || '') }
+    assert.deepEqual(Object.keys(facts).toSorted(),BREAKDOWNS.toSorted())
+    let groups = 0
+    for (const by of BREAKDOWNS) {
+      const mine = Map.groupBy(entries.flatMap(e => e.turns.flatMap(turn => turn.calls.map(c => ({ e, turn, c })))),facts[by]), shown = breakdown(lists,by)
+      assert.equal(shown.length,mine.size,by)
+      for (const g of shown) { const own = mine.get(g.key).map(x => x.c); assert.equal(g.count,own.length); near(g.cost ?? 0,byHand(own),by); groups++ }
+      near(shown.reduce((n,g) => n+(g.cost ?? 0),0),view(lists).total.cost,by)
+    }
+    t.diagnostic(`${groups} groups`)
+  })
+
   await t.test('the rows on screen say what the view says, and lead to that item',() => {
     for (const level of LEVELS) for (const kind of level==='kinds' ? [undefined,...KIND_KEYS] : [undefined]) for (const order of ORDERS) {
       const html = page({ entries:lists },write({ order, level, kind, period:'all', rows:200 })), { items } = view(lists,{ order, level, kind })
@@ -62,7 +78,7 @@ test('dollars on this computer',{ skip:!entries.length && 'no logs here' },async
     }
   })
 
-  await t.test('every conversation page, on its costliest turn',() => {
+  await t.test('every conversation page on its costliest turn, and the page of that turn',() => {
     const results = new Map(verify(entries,findings,logs).map(r => [r.provider+r.id,r]))
     let compared = 0, pages = 0
     entries.forEach((entry,index) => {
@@ -74,6 +90,9 @@ test('dollars on this computer',{ skip:!entries.length && 'no logs here' },async
       const check = checkPage(html,logged,entry)
       assert.deepEqual(check.wrong,[],'a page shows a wrong number')
       compared += check.compared
+      const own = checkPage(turnPage(entry,s.turn,null,{ all:true }),logged,entry,{ turn:s.turn, all:true })
+      assert.deepEqual(own.wrong,[],'a turn page shows a wrong number')
+      compared += own.compared
       pages++
     })
     t.diagnostic(`${pages} pages, ${compared} numbers`)

@@ -7,26 +7,25 @@ Run `node --test` from the repository root with Node 22.23 or later. No dependen
 | Folder | What it checks |
 | --- | --- |
 | `claude/`, `codex/` | How each provider's log lines are read: calls, turns, tools, limits, damaged records. Each provider has its own log format. |
-| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation, day and summary equals the log lines. [disqualify](shared/disqualify.test.mjs): one planted mistake per check, for each tool. [estimate](shared/estimate.test.mjs): usage. Also grades, summaries, notes, call history and reload. |
-| `pages/` | What each page shows, and who may ask the server for it. |
-| `os/` | The real app as a process on this system: folders, difficult names, open and locked files, a used port, and the status line commands in each shell. |
+| `shared/` | [truth](shared/truth.test.mjs): every call, turn, conversation and period equals the log lines. [disqualify](shared/disqualify.test.mjs): one planted mistake per check, for each tool. [estimate](shared/estimate.test.mjs): every price. [costs](shared/costs.test.mjs): orders, periods, breakdowns and rounding. Also grades, call history and reload. |
+| `pages/` | What each page shows, that its figures follow from the saved numbers, and who may ask the server for it. |
+| `os/` | The real app as a process on this system: folders, difficult names, open and locked files, and a used port. |
 | `browser/` | Every screen in real browser engines. Skipped unless you name the browsers. CI always runs it. |
 | `local/` | The same comparison over every log on this computer. Skipped without logs, so CI skips it. Safe while a session is writing its log. |
 
 A new log shape gets a small made-up trace in `claude/` or `codex/`, never a copy of private text.
 
-## Usage: tokens × price
+## Dollars: tokens × price
 
 [usage-by-hand.mjs](usage-by-hand.mjs) is the second calculator. It works from the raw log lines, shares no code with `estimate.mjs`, and has the official prices typed again. For Codex it uses another official list than the app: OpenAI's API prices in dollars, which are 1/25 of the credits on every line.
 
-- `shared/estimate.test.mjs` compares every price, and the usage of the fixtures. It also holds the published proof to what the pages say about it.
-- `pages/summaries.test.mjs` shows one day on Day and on Summaries and expects the same rows, shares and tables. The shares, tables and advice of longer periods are calculated by hand beside each test.
-- `local/summaries.test.mjs` does the same for every day in the logs on this computer, for both tools and for each, and compares order and shares with the raw log lines. On 24 December 2026: 31 days, 1,766 rows, 0 differences.
-- `local/usage.test.mjs` compares every call on this computer. Where the author's logs are, it also finds every window of the published proof again.
+- `shared/estimate.test.mjs` compares every price, and the dollars of the fixtures.
+- `local/costs.test.mjs` compares every row of every level and order, every group of every breakdown, and every conversation page with the second calculator, for all logs on this computer.
+- `local/usage.test.mjs` compares every single call.
 
-On 24 December 2026: 11,569 Claude Code calls and 2,590 Codex calls, 0 differences, all 11 windows found. 34 mistakes were planted in `estimate.mjs`, one at a time. The tests before this missed 14, these miss none.
+On 25 December 2026: 17,100 Claude Code calls and 3,076 Codex calls, 0 differences. `plant.mjs` then put 40 mistakes in the code that prices, sorts and shows the dollars, one at a time, and the tests caught all of them.
 
-These tests prove the arithmetic and the prices. That price is the right guide to a limit is shown by the windows, and can only be shown by a real limit.
+These tests prove the arithmetic and the prices. They say nothing about a limit: the Research page shows why.
 
 ## Browsers
 
@@ -53,7 +52,7 @@ DRIVER=safaridriver node --test tests/browser/webdriver.test.mjs
 
 Vivaldi does not start under Playwright either. Use the ChromeDriver of its Chromium version, name the browser in `CAPABILITIES`, and add `--disable-vivaldi` so that the driver sees the page.
 
-They use made-up logs and write nothing to disk. They check that every screen fits at 960, 1024, 1280 and 1920px without errors, and that Back, notes, the keyboard, date and time fields and Windows high contrast work. On Linux, `npx playwright install-deps` adds the system libraries WebKit needs.
+They use made-up logs and write nothing to disk. They check that every screen fits at 960, 1024, 1280 and 1920px without errors, and that Back, the keyboard, dates, “Check these numbers” and Windows high contrast work. `browser/costs.test.mjs` is a robot: it follows every kind of link in every state that it can reach, at 960, 1280 and 1920px, and fails on a control without a name, cut text, a broken link or a script error. On Linux, `npx playwright install-deps` adds the system libraries WebKit needs.
 
 ## What the evidence pages say about the tests
 
@@ -62,7 +61,7 @@ The advanced part of both “How do you know?” pages is drawn by `evidence-tes
 - **Mistakes:** 100 single changes at random places (such as `+` to `-`, or a skipped `continue`) in the six files that make the numbers, each in a temporary copy. 85 failed a test or never finished. For the other 15, all token numbers of a frozen copy of the real logs were compared: 13 changed none, 2 did. Those two now have tests.
 - **Repeats:** 200 runs of all tests except `local/`, 50 in each of four time zones, and 10 runs of `local/`. All passed. They also pass with the date moved by -200, 45, 100 and 400 days, and without internet.
 
-Measure again before changing a figure. `node tests/plant.mjs` plants the listed wrong numbers on the screens and must catch all. `node tests/plant.mjs 99 40 app.mjs conversation.mjs` tries 40 random places. The comparison of missed mistakes with real logs was a separate script.
+Measure again before changing a figure. `node tests/plant.mjs` plants the listed wrong numbers on the screens and must catch all. `node tests/plant.mjs 99 40 costs.mjs conversation.mjs` tries 40 random places. The comparison of missed mistakes with real logs was a separate script.
 
 ## Fixtures
 
@@ -75,7 +74,7 @@ The four JSONL files are reduced extracts of local CLI sessions. The extraction 
 | Claude streaming | [Lines 2–3](fixtures/claude/stream.jsonl#L2-L3) share a message ID but have distinct fragment UUIDs. Both lines contribute content to one call. |
 | Copied history | [Fork line 2](fixtures/claude/fork.jsonl#L2-L3) repeats the stream message. Line 3 introduces a new one. Only the new call adds usage. |
 
-The local `/entries` response includes each accepted call's `evidence` and a separate `readFindings` list so that rejected lines remain visible even if no entry survives. Usage is the original parsed JSON value. Whitespace and source byte formatting are not preserved. Findings are observations, not verification grades.
+Each accepted call keeps its `evidence`, shown by “Check these numbers”, and the reader keeps a separate `readFindings` list, so that About can name rejected lines even if no conversation survives. Usage is the original parsed JSON value. Whitespace and source byte formatting are not preserved. Findings are observations, not verification grades.
 
 A Claude call without a prompt can be legitimate automation. It is counted with an orphan finding. A Codex record for another turn is excluded. Unknown token fields keep the recognized counts and raise a finding. Conflicting identities retain the first accepted usage. Zero Claude records are flagged and excluded as before.
 
@@ -87,7 +86,7 @@ Run `node tests/shared/observed.test.mjs` to exercise deletion, replacement, rec
 
 After a successful scan, TokenCostLens remembers the provider, trace ID and call ID in `data/observed-calls.json` on this computer. The file is outside Git and contains no prompts, answers or token counts. Claude message IDs are checked across copies. Codex response IDs are checked within their trace.
 
-A missing ID produces a `missing-observed-call` finding until it returns, including after restarts. Open the warning on Day or Summaries to inspect the IDs on About. The warning covers all logs. Removing old logs or rejecting a malformed record can also trigger it. Totals always use the current scan.
+A missing ID produces a `missing-observed-call` finding until it returns, including after restarts. About names it when the log is still there. When the whole log is gone, About counts its calls under “Deleted logs”, because Claude Code deletes old logs by itself. Rejecting a malformed record can also trigger it. Totals always use the current scan.
 
 Coverage is partial. The first scan establishes a baseline. Calls never seen, legacy calls without stable IDs and changes that preserve an ID are outside this comparison. An unreadable history produces a warning. Removing the history file starts a new baseline and loses prior evidence.
 
@@ -97,7 +96,7 @@ Run `node tests/codex/read.test.mjs`. In [the one-token test](codex/read.test.mj
 
 For each matched modern record, the reader accumulates accepted calls in two scopes. A new task resets the turn. The thread continues across tasks. Each scope compares input (fresh + cached + cache writes), cached input, cache writes, output, reasoning and total against the corresponding provider counters. Reasoning is included in output.
 
-The local `/entries` response keeps both counter snapshots in `call.evidence.turn` and `call.evidence.thread`. A disagreement in `readFindings` names the scope, field, physical line, calculated value and reported value. A mismatch can reflect an earlier missing record. Missing or invalid counters and unfamiliar token fields have separate findings. An absent optional source count is flagged even if its display default of zero agrees with the counters.
+The reader keeps both counter snapshots in `call.evidence.turn` and `call.evidence.thread`. A disagreement in `readFindings` names the scope, field, physical line, calculated value and reported value. A mismatch can reflect an earlier missing record. Missing or invalid counters and unfamiliar token fields have separate findings. An absent optional source count is flagged even if its display default of zero agrees with the counters.
 
 These counters share a source with the calls. Consistent errors in both can escape detection. Legacy quota events keep their weaker total-only comparison and legacy finding. This check issues no verification grade.
 
@@ -113,13 +112,13 @@ On 21 Dec 2026 ccusage 20.1.4 read the same Claude fixtures. It agreed on a sing
 
 ## Token conservation and grades
 
-Run `node tests/shared/grades.test.mjs` for all 120 balanced one-token transfers, aggregate mutations, missing evidence and output splits, and `node tests/shared/summary.test.mjs` for midnight, clock changes, presets and rankings. Day and Summary assign calls and tools to the start of their turn, including the lower bound and excluding the upper bound. Day ends at the next local midnight. Entry counts and full active durations belong to the day the entry started. A continuation shares the original entry note and turn numbers.
+Run `node tests/shared/grades.test.mjs` for all 120 balanced one-token transfers, aggregate mutations and missing evidence, and `node tests/shared/costs.test.mjs` for midnight, clock changes, periods and orders. A period takes the turns that start inside it, including one at its first moment and excluding one at its end. A day ends at the next local midnight.
 
-The local `/entries` snapshot includes `accuracy` grouped by provider and trace ID. Each turn points to `entries[entryIndex].turns[index]` in that snapshot. Its lines refer to the original call evidence, including merged fragments. `passed` records successful checks and `issues` retains exceptions. Check `readFindings` for the full reader diagnostics, including records without an entry.
+The result of `verify` is grouped by provider and trace ID. Each turn points to `entries[entryIndex].turns[index]`. Its lines refer to the original call evidence, including merged fragments. `passed` records successful checks and `issues` retains exceptions. Check `readFindings` for the full reader diagnostics, including records without an entry.
 
 - `arithmetic` compares totals with the second reader's counts at each level. `components` grades each displayed bucket the same way. Codex fresh input excludes reads and writes. Claude adds them to input. Reasoning and thinking are subsets of output.
 - `Verified` applies only to a supported check. `Partial` indicates insufficient evidence. `Disqualified` indicates a failed check. An individual component can agree while another fails.
-- `coverage` stays partial even with clean history. Trace-wide coverage failures affect all turns. `total` combines coverage and arithmetic. `anatomy` also requires the components. Work and answer remain estimates, so neither top-level claim can currently earn Verified. Token counts do not establish monetary cost.
+- `coverage` stays partial even with clean history. Trace-wide coverage failures affect all turns. `total` combines coverage and arithmetic. `anatomy` also requires the components. Since coverage stays partial, neither top-level claim can earn Verified.
 
 ## Comparing repeated counts
 

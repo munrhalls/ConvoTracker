@@ -88,7 +88,7 @@
 
 <section class="step"><div class="no">1</div><div class="box">
 <h2>Where do the numbers come from?</h2>
-<p>From Codex itself. Each time the AI answers, Codex saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one. Only the split of output into work and answer is an estimate, and the app says so.</p>
+<p>From Codex itself. Each time the AI answers, Codex saves a note in a file on your computer. The note says how many tokens were used. A token is a small piece of text, such as a short word. The app takes every token count from these notes. It never guesses one.</p>
 <div class="slip"><b>One real note: AI call 12 of turn 4</b><table>
 <tr><td>Input: everything the AI was given to read</td><td>38,370</td></tr>
 <tr class="in"><td>of that, read before and remembered (cached)</td><td>30,780</td></tr>
@@ -106,11 +106,11 @@
 <p>Yes. The app splits the same note into parts that do not overlap. New input is simply the input that was not remembered: 38,370 − 30,780 = 7,590.</p>
 <div class="bars">
 <span>Codex’s total</span><div class="bar"><i class="all" style="flex:39383">39,383</i></div>
-<span>The app’s parts</span><div class="bar"><i class="cached" style="flex:30780">Cached context<br>30,780</i><i class="new" style="flex:7590">New input<br>7,590</i><i class="out" style="flex:1013;min-width:74px">Output<br>1,013</i></div></div>
+<span>The app’s parts</span><div class="bar"><i class="cached" style="flex:30780">Cache read<br>30,780</i><i class="new" style="flex:7590">New input<br>7,590</i><i class="out" style="flex:1013;min-width:74px">Output<br>1,013</i></div></div>
 <p class="sum">30,780 + 7,590 + 1,013 = 39,383</p>
-<div class="two"><div class="bad"><h3>If this were wrong</h3><p>Say cached context were extra, not part of the input. The sum would be 70,163, far more than Codex’s total.</p></div>
+<div class="two"><div class="bad"><h3>If this were wrong</h3><p>Say cache read were extra, not part of the input. The sum would be 70,163, far more than Codex’s total.</p></div>
 <div class="good"><h3>What you find</h3><p>The parts equal Codex’s total exactly, in all 36 calls. The same holds for all 2,721 calls in the 157 Codex files I tested on 23 December 2026.</p></div></div>
-<p class="limit">OpenAI describes the same split: ordinary input is what is left after taking away cached tokens. <a href="https://developers.openai.com/api/docs/guides/prompt-caching" target="_blank" rel="noreferrer">OpenAI’s caching guide</a></p>
+<p class="limit">OpenAI describes the same split: ordinary input is what is left after taking away cached tokens. <a href="https://developers.openai.com/api/docs/guides/prompt-caching" data-ctl="external" target="_blank" rel="noreferrer">OpenAI’s caching guide</a></p>
 </div></section>
 <p class="so">So each call is right. Next: are all the calls there?</p>
 
@@ -148,22 +148,19 @@
 <h2>Is re-read text really cheaper?</h2>
 <p>Yes, by OpenAI’s own price list. This step cannot come from the file, so here is the source. For this model, one million tokens cost:</p>
 <div class="bars">
-<span>New input</span><div class="bar"><i class="new" style="flex:200">200 credits</i></div>
-<span>Cached context</span><div class="bar"><i class="cached" style="flex:10"></i><i class="none" style="flex:190;place-items:center start;padding-left:12px">10 credits, 20 times less</i></div></div>
-<div class="two"><div class="bad"><h3>If this were wrong</h3><p>OpenAI’s price list would show other numbers. Prices can change, so look for yourself: <a href="https://help.openai.com/en/articles/20001106-codex-rate-card" target="_blank" rel="noreferrer">Codex rate card</a></p></div>
-<div class="good"><h3>What you find</h3><p>200 and 10 credits for GPT-6.3 Astra, read on 22 December 2026. Re-reading is 95.6% of the tokens but about 41% of the credits. So a token count alone says little about usage.</p></div></div>
+<span>New input</span><div class="bar"><i class="new" style="flex:200">$8.00</i></div>
+<span>Cache read</span><div class="bar"><i class="cached" style="flex:10"></i><i class="none" style="flex:190;place-items:center start;padding-left:12px">$0.40, 20 times less</i></div></div>
+<div class="two"><div class="bad"><h3>If this were wrong</h3><p>OpenAI’s price list would show other numbers. Prices can change, so look for yourself: <a href="https://help.openai.com/en/articles/20001106-codex-rate-card" data-ctl="external" target="_blank" rel="noreferrer">Codex rate card</a></p></div>
+<div class="good"><h3>What you find</h3><p>200 and 10 credits for GPT-6.3 Astra, read on 23 December 2026. 25 credits are 1 dollar on OpenAI’s own price lists. Re-reading is 95.6% of the tokens but about 41% of the dollars. So a token count alone says little about cost.</p></div></div>
 </div></section>
-<p class="so">So tokens do not all count the same. Next: does your limit follow the price?</p>
+<p class="so">So tokens do not all count the same. Next: can dollars tell how much of your limit was used?</p>
 
 <section class="step last"><div class="no">7</div><div class="box">
 <h2>What can you not prove?</h2>
 <p>The app can only be as complete as the notes Codex leaves.</p>
 <div class="three"><div><h3>A call with no note</h3><p>If Codex never wrote a call down, you cannot see it. Its own counter may miss it too.</p></div>
 <div><h3>Codex’s own counting</h3><p>You can check that the notes agree with each other. The words are not counted again.</p></div>
-<div><h3>The exact formula of your limit</h3><p>OpenAI does not publish it. Step 6 shows that price fits. Some other weights fit about as well, so trust big differences, not small ones.</p></div></div>
+<div><h3>The exact formula of your limit</h3><p>OpenAI does not publish it. Step 6 shows that dollars do not give it either.</p></div></div>
 </div></section>
 
-<section class="own"><h2>Now check your own conversation</h2>
-<p>The app checks every conversation it finds. Open one, and the box at the top shows how many numbers were compared with the log and what was wrong. On Day, press “Check these numbers” to see each call next to the original note.</p>
-<button type="button" data-action="checkOwn">Check my conversations</button></section>
 </main></body></html>

@@ -108,7 +108,7 @@ export function parseCodex(source, findings = [], file) {
       addCall(turnCounts, cost)
     }
     addCall(threadCounts, cost)
-    turn.calls.push({ time, tools, thinking: thinking || cost.reasoning > 0, usage: cost,
+    turn.calls.push({ time, effort: turn.effort, tools, thinking: thinking || cost.reasoning > 0, usage: cost,
       evidence: { line, responseId, usage: u,
         turn: record?.turn_token_usage, thread: record?.thread_token_usage } })
     tools = []
@@ -140,6 +140,8 @@ export function parseCodex(source, findings = [], file) {
       trace.id = p.id
       trace.project = win32.basename(p.cwd || '')
       if (p.originator === 'codex_exec') trace.scripted = true
+      // Also a review that Codex starts itself: the log calls both a subagent.
+      if (p.source?.subagent) trace.subagent = true
       continue
     }
     if (type === 'event_msg' && p.type === 'task_started') {
@@ -148,7 +150,7 @@ export function parseCodex(source, findings = [], file) {
         turn = null
         continue
       }
-      turn = { id: p.turn_id, start: time, end: time, prompt: '', result: '', calls: [], readings: [] }
+      turn = { id: p.turn_id, start: time, end: time, prompt: '', result: '', calls: [] }
       turnCounts = emptyCounts()
       turns.push(turn)
       tools = []
@@ -205,17 +207,6 @@ export function parseCodex(source, findings = [], file) {
           }
         }
         if (validCount(total)) lastTotal = total
-        const q = p.rate_limits
-        if (q && (!q.limit_id || q.limit_id === 'codex')) {
-          const reading = { time }
-          for (const k of ['primary', 'secondary']) {
-            const v = q[k]
-            if (v?.window_minutes === (k === 'primary' ? 300 : 10080) && Number.isFinite(v.used_percent)) {
-              reading[k] = { used: v.used_percent, reset: v.resets_at * 1000 }
-            }
-          }
-          turn.readings.push(reading)
-        }
       }
       if (p.type === 'task_complete' || p.type === 'turn_aborted') {
         if (p.type === 'turn_aborted') turn.aborted = true

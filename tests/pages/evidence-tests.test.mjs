@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { MEASURED, advanced, evidenceCodex, sources } from '../../evidence-tests.mjs'
 import { evidenceClaude } from '../../claude-pages.mjs'
-import { FULL } from '../../estimate.mjs'
 
 const pages = { codex:await evidenceCodex(), claude:evidenceClaude() }
 const file = path => new URL('../'+path,import.meta.url)
@@ -24,23 +23,22 @@ for (const [provider,page] of Object.entries(pages)) {
   test(provider+': the advanced part comes last, about this provider only',()=>{
     const [simple,part,more] = page.split('<h2 class="big">')
     assert.equal(more,undefined)
-    assert.match(simple,/data-action="checkOwn"/)
+    assert.match(simple,/<section class="own">/)
     assert.deepEqual([...part.matchAll(/<div class="no">(.)<\/div>/g)].map(m=>m[1]),['A','B','C','D','E','F','G'])
     assert.doesNotMatch(part.replace('for Codex and Claude Code together',''),provider==='codex' ? /Claude/ : /Codex/)
     assert.doesNotMatch(page,/undefined|NaN|\/home\/|<script|\son\w+="/)
   })
 }
 
-test('usage is proved before the limits of the proof, and the picture follows the measured windows',()=>{
-  for (const [provider,page] of Object.entries(pages)) {
-    const [simple] = page.split('<h2 class="big">'), name = provider==='claude' ? 'Claude Code' : 'Codex'
+test('the limit comes before the limits of the proof, and its bars are as long as the measured amounts',()=>{
+  const rows = JSON.parse(readFileSync(file('../research.json'),'utf8')).rows.map(r=>r.samples.reduce((a,b)=>a+b)/3)
+  for (const page of Object.values(pages)) {
+    const [simple] = page.split('<h2 class="big">')
     assert.deepEqual([...simple.matchAll(/<div class="no">(.)<\/div>/g)].map(m=>m[1]),['1','2','3','4','5','6','7'])
-    const step = simple.split('id="usage-proof"')[1].split('</section>')[0], [[,list]] = FULL[name]
-    const widths = [...step.matchAll(/width:([\d.]+)%/g)].map(m=>Number(m[1])), n = list.length
-    assert.equal(widths.length,2*n)
-    // Bars start at zero, and the tallest of each side is full. Same limit, so the lengths compare by eye.
-    for (const [at,column] of [[0,2],[n,3]]) list.forEach((w,i)=>{ const all = list.map(x=>x[column]/x[1]); assert.ok(Math.abs(widths[at+i]-100*all[i]/Math.max(...all))<0.06) })
-    assert.doesNotMatch(simple,/does not say how each kind of token|% is an estimate/)
+    const bars = [...simple.split('id="limit"')[1].split('</section>')[0].matchAll(/width:([\d.]+)%[^>]*>\$([\d.]+)</g)].map(m=>[Number(m[1]),m[2]])
+    assert.equal(bars.length,3)
+    // Bars start at zero, and each says the amount that it draws.
+    for (const [width,amount] of bars) assert.ok(rows.some(n=>n.toFixed(2)===amount && Math.abs(width-100*n/Math.max(...rows))<.06),amount)
   }
 })
 

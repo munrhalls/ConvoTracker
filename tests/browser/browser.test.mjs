@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { server } from '../../server.mjs'
-import { answer, at, conversation, day, many, own, range, screens, wrong } from './made-logs.mjs'
+import { answer, conversation, list, own, screens, turn, wrong } from './made-logs.mjs'
 
 // Opens every screen in real browser engines. BROWSERS names them, for example
 // BROWSERS="chromium firefox webkit". Without it these tests are skipped.
@@ -28,7 +28,6 @@ for (const name of engines) test(name,async t => {
     t.after(() => context.close())
     const page = await context.newPage()
     page.setDefaultTimeout(5000)
-    page.saved = []
     page.errors = []
     page.on('pageerror',error => page.errors.push(error.message))
     page.on('console',message => { if (message.type()==='error') page.errors.push(message.text()) })
@@ -38,10 +37,6 @@ for (const name of engines) test(name,async t => {
       if (url.pathname==='/favicon.ico') return route.fulfill({ status:204 })
       const made = answer(url.pathname)
       if (made) return route.fulfill({ contentType:'application/json', body:made })
-      if (url.pathname==='/notes') {
-        page.saved.push(route.request().postDataJSON().text)
-        return route.fulfill({ status:204 })
-      }
       const call = request({ host:'127.0.0.1', port, path:url.pathname, agent:false, headers:{ Host:own } })
       call.end()
       const [res] = await once(call,'response')
@@ -52,7 +47,7 @@ for (const name of engines) test(name,async t => {
     page.show = async path => {
       await page.goto('about:blank')
       await page.goto('http://'+own+path)
-      await page.waitForSelector('.top .tabs, .appbar')
+      await page.waitForSelector('.appbar')
       await page.waitForSelector('[role=status]',{ state:'detached' })
     }
     await page.show(path)
@@ -60,14 +55,12 @@ for (const name of engines) test(name,async t => {
   }
 
   await t.test('every screen fits from 960px up, without errors',async () => {
-    const page = await open(day)
+    const page = await open('/')
     for (const width of [960,1024,1280,1920]) {
       await page.setViewportSize({ width, height:720 })
       for (const path of screens) {
         await page.show(path)
-        if (path===day) await page.click('[data-action=expand]')
-        if (path===range) await page.click('.sm-cu')
-        // A turn's chart is meant to scroll sideways.
+        // A conversation of many turns scrolls sideways in its own box.
         const wide = await page.evaluate(() => [document.documentElement,...document.querySelectorAll('body *:not(.scroll)')]
           .filter(el => (el===document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX)) && el.scrollWidth>el.clientWidth+1).map(el => el.tagName+'.'+el.className))
         assert.deepEqual([wide,page.errors],[[],[]],`${path} at ${width}px`)
@@ -76,7 +69,7 @@ for (const name of engines) test(name,async t => {
   })
 
   await t.test('the black bar stays on top of every screen and covers nothing',async () => {
-    const page = await open(day)
+    const page = await open('/')
     for (const width of [960,1280]) {
       await page.setViewportSize({ width, height:720 })
       for (const path of screens) {
@@ -109,10 +102,9 @@ for (const name of engines) test(name,async t => {
   })
 
   await t.test('every screen keeps the look of the bar: greys, and one font',async () => {
-    const page = await open(day)
+    const page = await open('/')
     for (const path of screens) {
       await page.show(path)
-      if (path===day) await page.click('[data-action=expand]')
       const odd = await page.evaluate(() => {
         // Older Safari gives no style for text in a closed fold. Open, that text is checked too.
         for (const fold of document.querySelectorAll('details')) fold.open = true
@@ -142,74 +134,37 @@ for (const name of engines) test(name,async t => {
     assert.match(await text(),/Numbers on this page[^]*?[1-9]\d* compared0 wrong/)
     await page.show(wrong)
     assert.match(await text(),/wrong numbers found[^]*Turn 1 · AI call 1 · output[^]*?100601/)
-    await page.show(range)
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('a.cv')].map(el => el.textContent.includes('⚠ check failed'))),[false,true])
+    await page.show('/#costliest/conversations/all')
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rows a')].map(el => el.textContent.includes('check failed')).slice(0,3)),[false,true,false])
+    await page.show('/about')
+    assert.match(await page.textContent('#found'),/1 failed a check/)
+    assert.match(await page.textContent('#records'),/Conversations that failed a check \(1\)/)
     assert.deepEqual(page.errors,[])
   })
 
-  await t.test('Back returns to the same place on Day',async () => {
-    const page = await open(day), top = () => page.evaluate(() => document.querySelector('.col').scrollTop)
-    await page.click('[data-action=expand]')
-    await page.click('[data-action=moreTurns]')
-    await page.click('.tr[data-value="18"]')
-    await page.waitForSelector('.pager')
-    await page.goBack()
-    await page.waitForSelector('.col')
-    assert.ok(await top()>300,'scrolled to '+await top())
-  })
-
-  await t.test('Back returns to the same rows and place on Summaries',async () => {
-    const page = await open(many), place = () => page.evaluate(() => [document.querySelectorAll('a.cv').length,Math.round(document.querySelector('.col').scrollTop)])
-    await page.click('[data-action=moreRows]')
-    await page.locator('a.cv').nth(24).scrollIntoViewIfNeeded()
-    const [rows,top] = await place()
-    assert.ok(rows===30 && top>300,`${rows} rows, scrolled to ${top}`)
-    await page.locator('a.cv').nth(24).click()
+  await t.test('Back returns to the same rows and place on Costs',async () => {
+    const page = await open('/#costliest/turns/all'), place = () => page.evaluate(() => [location.hash,document.querySelectorAll('.rows>li').length,Math.round(scrollY)])
+    await page.click('a[data-ctl=more]')
+    await page.locator('a[data-ctl=row]').nth(24).scrollIntoViewIfNeeded()
+    const before = await place()
+    assert.ok(before[1]>24 && before[2]>300,String(before))
+    await page.locator('a[data-ctl=row]').nth(24).click()
     await page.waitForSelector('#check')
     await page.goBack()
-    await page.waitForSelector('a.cv')
+    await page.waitForSelector('.rows')
     // A late font can move the page by a few pixels.
-    const back = async () => { const [n,y] = await place(); assert.ok(n===rows && Math.abs(y-top)<=8,`${n} rows at ${y}, not ${rows} at ${top}`) }
-    await back()
-    // Opening the dates keeps the place. Another period starts at the top with ten rows.
-    await page.click('.sm-cu')
-    await back()
-    await page.click('[data-value="Last 6 months"]')
-    assert.deepEqual(await place(),[10,0])
-    await page.goBack()
-    await back()
+    const after = await place()
+    assert.ok(after[0]===before[0] && after[1]===before[1] && Math.abs(after[2]-before[2])<=8,`${after}, not ${before}`)
   })
 
-  await t.test('calendar and proof open, close with Escape and give focus back',async () => {
-    const page = await open(day), focus = () => page.evaluate(() => document.activeElement.dataset.action)
-    await page.click('.cal')
-    await page.keyboard.press('Escape')
-    assert.deepEqual([await page.locator('.calpop').count(),await focus()],[0,'cal'])
-    await page.click('[data-action=expand]')
-    await page.focus('[data-action=inspect]')
+  await t.test('“Check these numbers” opens, closes with Escape and gives focus back',async () => {
+    const page = await open(turn)
+    await page.focus('button[data-ctl=check]')
     await page.keyboard.press('Enter')
     await page.waitForSelector('dialog[open]')
+    assert.match(await page.textContent('dialog'),/The same call in the log, unchanged/)
     await page.keyboard.press('Escape')
-    assert.deepEqual([await page.locator('dialog[open]').count(),await focus()],[0,'inspect'])
-  })
-
-  await t.test('a custom range shows whole dates and times, and applies',async () => {
-    const page = await open('/app#summaries')
-    await page.click('.sm-cu')
-    const cut = await page.evaluate(() => [...document.querySelectorAll('.sm-f input')].filter(input => {
-      const free = input.cloneNode()
-      free.style.cssText = 'position:absolute;width:auto;flex:none'
-      input.after(free)
-      const needed = free.offsetWidth
-      free.remove()
-      return input.offsetWidth<needed-1 || input.getBoundingClientRect().right>input.parentElement.getBoundingClientRect().right
-    }).map(input => input.id))
-    assert.deepEqual(cut,[])
-    for (const [id,value] of [['fd','2026-12-16'],['ft','08:00'],['td','2026-12-16'],['tt','14:00']]) await page.fill('#sm-'+id,value)
-    await page.click('.sm-go')
-    assert.equal(new URL(page.url()).hash,`#summaries/${at(16,8)}-${at(16,14)+1}`)
-    // The chosen button is white on black.
-    assert.deepEqual(await page.evaluate(() => { const { color, backgroundColor } = getComputedStyle(document.querySelector('.sm-cu')); return [color,backgroundColor] }),['rgb(255, 255, 255)','rgb(0, 0, 0)'])
+    assert.deepEqual(await page.evaluate(() => [!!document.querySelector('dialog[open]'),document.activeElement.dataset.ctl]),[false,'check'])
   })
 
   await t.test('How it works: only the tab is a link, not the page around it',async () => {
@@ -220,7 +175,7 @@ for (const name of engines) test(name,async t => {
     })
     assert.equal(hit,'H1')
     // A link to a field opens the folded raw log and shows that field.
-    await page.click('main.wide a[href^="#f-"]')
+    await page.click('main a[href^="#f-"]')
     assert.ok(await page.evaluate(() => { const box = document.querySelector(location.hash).getBoundingClientRect(); return box.height>0 && box.top>=0 && box.top<innerHeight }))
     await page.click('#tabs a')
     assert.equal(new URL(page.url()).pathname,'/how-it-works/claude')
@@ -228,9 +183,9 @@ for (const name of engines) test(name,async t => {
 
   // WebKit has no high contrast mode.
   await t.test('Windows high contrast keeps the bars and the chosen tab',{ skip:name==='webkit' },async () => {
-    const page = await open(day,{ forcedColors:'active' })
+    const page = await open(list,{ forcedColors:'active' })
     const color = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundColor,selector)
-    assert.equal(await color('.cv .rk-b i'),'rgb(140, 140, 140)')
+    assert.equal(await color('.rows .amount i'),'rgb(208, 208, 208)')
     await page.show(conversation)
     assert.equal(await color('.leg i'),'rgb(208, 208, 208)')
     assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar nav a:not([aria-current])'))

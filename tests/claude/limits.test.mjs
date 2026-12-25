@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { claudeSetup } from '../../claude-quota.mjs'
-import { attachClaudeQuota } from '../../usage.mjs'
 
 test('the status line saves only the limits, and only valid ones are read back',async t=>{
   // A copy writes its data beside itself, never in the real data folder.
@@ -22,13 +21,6 @@ test('the status line saves only the limits, and only valid ones are read back',
   send({ session_id:'s', rate_limits:{ seven_day:{ used_percentage:-1, resets_at:3000 } } })
   const saved = await readClaudeQuota()
   assert.deepEqual(saved.map(({ time, ...r })=>[Number.isSafeInteger(time),r]),[[true,{ session:'s', primary:{ used:12, reset:2000000 } }]])
-})
-
-test('a reading belongs to its own session and turn, up to a second late',()=>{
-  const entry = id => ({ provider:'Claude Code', id, turns:[[10,20],[5000,6000]].map(([start,end])=>({ start, end, readings:[] })) })
-  const entries = [entry('a'),entry('b')]
-  attachClaudeQuota(entries,[5,15,1020,1021,5000,7001].map(time=>({ session:'a', time })))
-  assert.deepEqual(entries.map(e=>e.turns.map(turn=>turn.readings.map(r=>r.time))),[[[15,1020],[5000]],[[],[]]])
 })
 
 test('the limit steps know a missing, foreign and connected status line',async t=>{

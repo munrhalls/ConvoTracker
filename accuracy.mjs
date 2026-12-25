@@ -1,10 +1,9 @@
 import { IDLE_GAP } from './usage.mjs'
-import { validCount } from './read-evidence.mjs'
-import { dayStats, outputParts, presets, rankConversations, resolveWindow, summarize } from './summary.mjs'
+import { compact, dayName, period, PERIODS, view } from './costs.mjs'
 
 // The app tries to prove its own numbers wrong. Every expected number comes from a second
 // reader (log-claude.mjs or log-codex.mjs) that shares no code with the app's reader, and
-// follows it from log line to AI call, turn, conversation, day and summary.
+// follows it from log line to AI call, turn, conversation and period.
 // tests/disqualification.md lists which check guards which number.
 const pass = 'Verified', partial = 'Partial', fail = 'Disqualified'
 const kinds = ['carried','write','fresh','output'], fields = ['total',...kinds]
@@ -13,10 +12,10 @@ function worst(...grades) {
 }
 
 // Verification is scoped to observed records. No scan proves that all calls
-// were logged, and a final response is only a proxy for answer attribution.
+// were logged.
 function result(provider) {
   const components = {fresh:pass, carried:pass, write:pass, output:pass,
-    [provider==='Codex'?'reasoning':'thinking']:pass, work:partial, answer:partial}
+    [provider==='Codex'?'reasoning':'thinking']:pass}
   return {arithmetic:pass, coverage:partial, components, passed:[], issues:[]}
 }
 
@@ -170,12 +169,6 @@ export function verify(entries,findings,logs=[],now=Date.now()) {
         compare(t,counts,'turn','turn-time','end',turn.end,home.end,at)
       }
       if (!t.issues.length) t.passed.push('call','turn')
-      const split = outputParts(entry,turn)
-      Object.assign(t,split)
-      if (split.invalid || !validCount(t.answer) || !validCount(t.work)) {
-        t.components.work = t.components.answer = fail
-        t.issues.push({rule:'invalid-output-allocation',grade:fail})
-      }
       r.issues.push(...t.issues)
       for (const line of t.lines) {
         for (const finding of byLine.get(r)?.get(line) ?? []) readIssue(t,finding)
@@ -234,31 +227,26 @@ function conversations(checked) {
   }
 }
 
-// Day and Summaries show parts of conversations by the day or period of each turn's start.
+// Costs lists parts of conversations: the turns that start in the chosen period. Every day with turns
+// and every named period is ranked with the real function, and compared with the log.
 function periods(entries,checked,now) {
-  function check(stage,expected,shown,sum) {
-    const parts = new Map()
-    for (const t of expected) push(parts,t.entryIndex,t)
-    let total = 0
+  const logged = checked.filter(t => t.calls.length), whole = new Map(checked.map(t => [t.entryIndex,t.r])), list = compact(entries), at = new Map(list.map((e,i) => [e,i]))
+  for (const t of checked) if (!t.known) whole.delete(t.entryIndex)
+  const names = new Set([...logged.map(t => dayName(t.start)),...PERIODS.map(([name]) => name)])
+  for (const name of names) {
+    const { from, to } = period(name,now), { items, total } = view(list,{ level:'turns', from, to, zero:true, runs:true })
+    const shown = new Map(), parts = new Map()
+    for (const i of items) { const n = at.get(i.e); shown.set(n,(shown.get(n) ?? 0)+i.tokens) }
+    for (const t of logged) if (t.start>=from && t.start<to) push(parts,t.entryIndex,t)
+    // One that is shown without a turn in this period is wrong too.
+    for (const n of shown.keys()) if (whole.has(n) && !parts.has(n)) parts.set(n,[])
+    let sum = 0
     for (const [entryIndex,turns] of parts) {
-      const r = turns[0].r, usage = shown.get(entries[entryIndex]) ?? add([])
-      compareUsage(r,r.compared[entryIndex],stage,stage,usage,add(turns.flatMap(t => t.calls)),{entryIndex,time:turns[0].start})
-      total += usage.total
+      const r = turns[0]?.r ?? whole.get(entryIndex), tokens = shown.get(entryIndex) ?? 0
+      compare(r,r.compared[entryIndex],'period','period-total','total',tokens,add(turns.flatMap(t => t.calls)).total,{entryIndex,period:name})
+      sum += tokens
     }
     // A wrong part is already reported at its own conversation. Do not blame the others for it.
-    for (const [entryIndex,turns] of parts) {
-      compare(turns[0].r,turns[0].r.compared[entryIndex],stage,stage+'-sum','all conversations together',sum,total,{entryIndex,time:turns[0].start})
-    }
-  }
-  const logged = checked.filter(t => t.calls.length), days = new Map()
-  for (const t of logged) push(days,new Date(t.start).toDateString(),t)
-  for (const [day,turns] of days) {
-    const shown = dayStats(entries,new Date(day))
-    check('day',turns,new Map(shown.cards.map(c => [c.entry,c.usage])),shown.usage.total)
-  }
-  for (const name of presets) {
-    const range = resolveWindow(name,entries,now)
-    check('summary',logged.filter(t => t.start>=range.from && t.start<range.to),
-      new Map(rankConversations(entries,range).map(c => [c.entry,c.usage])),summarize(entries,range).usage.total)
+    for (const [entryIndex,turns] of parts) if (turns.length) compare(turns[0].r,turns[0].r.compared[entryIndex],'period','period-sum','all conversations together',total.tokens,sum,{entryIndex,period:name})
   }
 }

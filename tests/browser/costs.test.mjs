@@ -15,7 +15,7 @@ const engines = process.env.BROWSERS?.split(/[ ,]+/).filter(Boolean) ?? []
 const playwright = engines.length ? await import('playwright') : undefined
 const app = fileURLToPath(new URL('../../',import.meta.url)), NOW = new Date(2026,11,24,20)
 // Every control has one of these names. A new one must be added here, so that it is pressed too.
-const CONTROLS = ['nav','order','tool','step','period','range','level','kind','row','scripted','chip','zero','showscripted','more','turnbox','callbox','scope','openturn','external','details']
+const CONTROLS = ['nav','order','tool','step','period','range','level','kind','row','scripted','chip','zero','showscripted','more','turnbox','callbox','scope','openturn','external','details','breakdown','group','check','checkclose','prevturn','nextturn','provider','internal']
 
 // Text that breaks careless pages: markup, no spaces, no name, no price, no tokens, thousands of dollars.
 function awkward(root) {
@@ -29,7 +29,14 @@ function awkward(root) {
       { type:'assistant', timestamp:time(1), cwd, uuid:'u', message:{ id:'odd'+n, model, content:[{ type:'text', text:'done' }], usage:{ cache_read_input_tokens:0, cache_creation_input_tokens:0, ...tokens } } },
       { type:'system', subtype:'turn_duration', timestamp:time(2) }]))
   })
+  // 141 turns, and 104 AI calls in the last one, with a prompt of 300 lines.
+  let second = 0
+  const at = () => new Date(+new Date(2026,11,21,8)+1000*second++).toISOString()
+  writeFileSync(join(folder,LONG+'.jsonl'),encode(Array.from({ length:141 },(_,turn) => [
+    { type:'user', timestamp:at(), cwd:'/x/long', promptId:'p'+turn, promptSource:'typed', turnOrigin:'human', message:{ content:turn===140 ? 'A line of a long prompt.\n'.repeat(300) : 'Prompt '+turn } },
+    ...Array.from({ length:turn===140 ? 104 : 1 },(_,n) => ({ type:'assistant', timestamp:at(), cwd:'/x/long', uuid:`u${turn}-${n}`, message:{ id:`long${turn}-${n}`, model:'claude-opus-5-6', content:[{ type:'tool_use', name:'Bash', input:{ command:'ls' } }], usage:{ input_tokens:3, output_tokens:200+n, cache_read_input_tokens:1000*(turn+n), cache_creation_input_tokens:50 } } }))]).flat()))
 }
+const LONG = '0000000f-0000-4000-8000-0000000000ff'
 async function start(t,root) {
   const probe = createServer().listen(0,'127.0.0.1')
   await once(probe,'listening')
@@ -56,7 +63,8 @@ const faults = known => {
     const range = document.createRange()
     range.selectNodeContents(el)
     const text = range.getBoundingClientRect(), dots = el.closest('.what b,.what small,.ask q')
-    if (dots) continue
+    // The notes beside a raw log record stand left of it on purpose.
+    if (dots || el.closest('.rec em') || el.querySelector(':scope>em') && el.closest('.rec')) continue
     const box = el.closest('.seg,.name,.ring strong,.menu,.list,.made,td,th,section,main').getBoundingClientRect()
     if (text.left<box.left-1.5 || text.right>box.right+1.5) found.push(`cut text “${el.textContent.trim().slice(0,30)}” in ${el.closest('.seg,.name,.list,.made,td,th,section,main').className || 'the page'}`)
   }
@@ -66,7 +74,7 @@ const faults = known => {
   return [...new Set(found)].slice(0,5)
 }
 
-for (const name of engines) test(name+': Costs and conversations',{ concurrency:4 },async t => {
+for (const name of engines) test(name+': Costs, conversations, turns and the other pages',{ concurrency:4 },async t => {
   // The parts do not depend on each other, so they run side by side.
   const parts = [], part = (...args) => parts.push(t.test(...args))
   const folder = mkdtempSync(join(tmpdir(),'robot-')), root = join(folder,'logs')
@@ -99,10 +107,13 @@ for (const name of engines) test(name+': Costs and conversations',{ concurrency:
   // Each address that a link leads to, by the kind of control and the kind of screen it stands on.
   // All kinds are opened. Of links that differ only in their row or box, the first and the last.
   part('every state that the links lead to is sound, at three widths',async t => {
-    const seen = new Set(), pressed = new Set(), kinds = new Map(), todo = ['/']
+    const seen = new Set(), pressed = new Set(), kinds = new Map(), todo = ['/','/how-it-works','/research','/about','/#costliest/calls/7-days?by=tool&group=%2B']
     // A period changes the numbers, not the controls, so it is opened once and not with every other choice.
     const kind = (ctl,to) => {
       const [path,rest = ''] = to.split(/[#]/), [,order,level,period = '',query = ''] = rest.match(/^([^/]*)\/([^/]*)\/([^?]*)(.*)/) ?? []
+      // Every breakdown is opened. Inside one, the controls are the same whatever it groups by.
+      const by = query.match(/by=([^&]*)/)?.[1]
+      if (by && !['period','step'].includes(ctl)) return [ctl,['breakdown','group'].includes(ctl) ? by : level,/group=/.test(query)].join(' ')
       if (order) return ['period','step'].includes(ctl) ? ctl+' '+period.replace(/^\d.*/,'day') : [ctl,order,level,query.replace(/rows=\d+/,'rows').replace(/scripted=[^&]*/,'scripted')].join(' ')
       return ctl+' '+path.replace(/\/conversations\/[^?]+/,'conversation').replace(/=\d+-\d+/g,'=range').replace(/=\d+/g,'=N')
     }
@@ -124,7 +135,7 @@ for (const name of engines) test(name+': Costs and conversations',{ concurrency:
         for (const ctl of names) pressed.add(ctl)
         const last = new Map(links)
         for (const [ctl,to,own] of links) {
-          if (!own || ctl==='openturn' || ctl==='nav') continue
+          if (!own || ctl==='nav') continue
           const same = kind(ctl,to), n = kinds.get(same) ?? 0
           if (n<1 || (n<2 && last.get(ctl)===to)) { kinds.set(same,n+1); todo.push(to) }
         }
@@ -132,7 +143,8 @@ for (const name of engines) test(name+': Costs and conversations',{ concurrency:
       assert.ok(seen.size<900,'the robot does not finish')
     }
     t.diagnostic(`${seen.size} states, ${kinds.size} kinds of link, ${Date.now()-started} ms`)
-    assert.deepEqual(CONTROLS.filter(ctl => !pressed.has(ctl) && ctl!=='zero'),[],'controls that never appeared')
+    // The dialog opens by a button, and has a part of its own below.
+    assert.deepEqual(CONTROLS.filter(ctl => !pressed.has(ctl) && !['zero','checkclose'].includes(ctl)),[],'controls that never appeared')
     // The narrowest and a wide window: a third of the states each, and the first ones in both.
     const some = [...seen]
     await Promise.all(pages.map(async (page,n) => {
@@ -199,8 +211,66 @@ for (const name of engines) test(name+': Costs and conversations',{ concurrency:
     assert.deepEqual(await place(),before)
   })
 
+  part('the breakdowns: open, choose a group, close it with its chip',async () => {
+    const page = await open('/'), total = () => page.textContent('.ring strong'), all = await total()
+    await page.locator('a[data-ctl=breakdown]').first().click()
+    await page.waitForSelector('a[data-ctl=group]')
+    const row = page.locator('a[data-ctl=group]').first(), amount = await row.locator('strong').textContent()
+    await row.click()
+    await page.waitForSelector('a[data-ctl=chip]')
+    await page.sound('a group')
+    // The list now shows that group, and says so.
+    assert.equal(await total(),amount)
+    await page.locator('a[data-ctl=chip]').first().click()
+    await page.waitForSelector('a[data-ctl=chip]',{ state:'detached' })
+    assert.equal(await total(),all)
+  })
+
+  part('from the list to a turn page, its neighbours, its numbers and back',async () => {
+    const page = await open('/'), box = url+await page.evaluate(async () => { const e = (await (await fetch('/costs.json')).json()).entries.find(e => e.turns.length>3); return `/conversations/${e.id}/${e.start}` })
+    await page.show(new URL(box).pathname)
+    await page.click('a[data-ctl=openturn]')
+    await page.waitForURL(/\/turns\/\d+$/)
+    await page.ready()
+    await page.sound('a turn')
+    const turn = page.url(), heading = () => page.textContent('h1')
+    const [,n,of] = (await heading()).match(/Turn (\d+) of (\d+)/), step = +n<+of ? ['nextturn','prevturn',+n+1] : ['prevturn','nextturn',n-1]
+    await page.click(`a[data-ctl=${step[0]}]`)
+    assert.equal(await heading(),`Turn ${step[2]} of ${of}`)
+    await page.click(`a[data-ctl=${step[1]}]`)
+    assert.equal(page.url(),turn)
+    await page.goBack()
+    assert.equal(await heading(),`Turn ${step[2]} of ${of}`)
+    await page.goForward()
+    await page.click('button[data-ctl=check]')
+    await page.click('dialog summary')
+    assert.match(await page.textContent('dialog'),/The same call in the log, unchanged/)
+    await page.sound('the open dialog')
+    await page.click('button[data-ctl=checkclose]')
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.ctl),'check')
+    await page.click('a.back')
+    await page.waitForSelector('#anatomy')
+    assert.equal(new URL(page.url()).pathname,new URL(box).pathname)
+  })
+
+  part('141 turns, 104 AI calls in one turn, and a long prompt',async () => {
+    const page = await open('/'), path = `/conversations/${LONG}/${+new Date(2026,11,21,8)}`
+    for (const width of [960,1280]) {
+      await page.setViewportSize({ width:page.width = width, height:800 })
+      await page.show(path)
+      await page.sound('141 turns')
+      await page.show(path+'/turns/141')
+      assert.equal(await page.locator('.part .rows>li').count(),10)
+      await page.click('a[data-ctl=more]')
+      assert.equal(await page.locator('.part .rows>li').count(),104)
+      await page.click('button[data-ctl=details]')
+      await page.sound('104 AI calls')
+      assert.match(await page.textContent('#check'),/No wrong number found/)
+    }
+  })
+
   part('the period menu: a preset, own dates, a wrong range, Escape',async () => {
-    const page = await open('/'), title = () => page.textContent('.pick summary')
+    const page = await open('/')
     await page.click('.pick summary')
     await page.sound('the open menu')
     await page.keyboard.press('Escape')
@@ -213,12 +283,12 @@ for (const name of engines) test(name+': Costs and conversations',{ concurrency:
     await page.fill('[name=to]','2026-12-24')
     await page.click('button[data-ctl=range]')
     await page.waitForURL(/2026-12-23\.\.2026-12-24$/)
-    assert.match(await title(),/23 Dec – 24 Dec/)
+    await page.waitForFunction(() => /23 Dec – 24 Dec/.test(document.querySelector('.pick summary').textContent))
     await page.click('.pick summary')
     await page.click('.known a:has-text("Yesterday")')
     await page.waitForURL(/yesterday$/)
     await page.click('a[aria-label=Earlier]')
-    assert.match(await title(),/Tue 22 Dec/)
+    await page.waitForFunction(() => /Tue 22 Dec/.test(document.querySelector('.pick summary').textContent))
   })
 
   part('the keyboard alone reaches a conversation, and every control shows its focus',async () => {
@@ -249,7 +319,7 @@ for (const name of engines) test(name+': Costs and conversations',{ concurrency:
 
   part('old addresses lead to the new screens',async () => {
     const page = await open('/')
-    for (const [old,now] of [['/#day/2026-12-22',/\/#costliest\/conversations\/2026-12-22$/],['/#summaries/this-week',/\/$/],['/#about',/\/app#about$/]]) {
+    for (const [old,now] of [['/#day/2026-12-22',/\/#costliest\/conversations\/2026-12-22$/],['/#summaries/this-week',/\/$/],['/#about',/\/about$/],['/app#day/2026-12-22',/\/#costliest\/conversations\/2026-12-22$/]]) {
       await page.goto('about:blank')
       await page.goto(url+old)
       await page.waitForURL(now)
