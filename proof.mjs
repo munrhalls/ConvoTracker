@@ -18,7 +18,7 @@ ${priceTable(entry,[c],`${t.index}@${c.n}`,'AI call '+(c.n+1))}
 export function proof(entry,check,{ only, open, page } = {}) {
   const { turns } = allCosts(entry), list = only===undefined ? turns : [turns[only]]
   return `<header><h2 id="proof-title">Check these numbers</h2><form method="dialog"><button data-ctl="checkclose">Close</button></form></header>
-<div class="proof">${checkPanel(entry,check,page).replace('id="check"','class="checked"').replace(/ class="(ok|bad|part)"/,'')}
+<div class="proof">${checkPanel(entry,check,page,true).replace('id="check"','class="checked"').replace(/ class="(ok|bad|part)"/,'')}
 <p>Open an AI call. Its tokens, their price and the record in the log are side by side. The log is <code>${html(entry.id)}.jsonl</code>.</p>
 ${list.map(t => { const calls = t.calls.map(c => record(entry,t,c)).join('') || '<p>The log has no AI calls for this turn.</p>'
     return only===undefined ? `<details class="of-turn"${t.index===open ? ' open' : ''}><summary data-ctl="details">Turn ${t.index+1} · ${count(t.calls.length,'AI call')} · ${n('cost@'+t.index,allCosts(entry).show(t))}</summary>${calls}</details>` : calls }).join('')}</div>`

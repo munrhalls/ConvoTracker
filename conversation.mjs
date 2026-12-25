@@ -164,7 +164,8 @@ const FIELDS = { total:'total', carried:'cache read', write:'cache write', fresh
 const WRONG = 12
 
 // What the check found for this conversation. `page` is what checkPage() read back.
-export function checkPanel(entry,check,page) {
+// `inside` is the same text in the box that the button opens, so without the button.
+export function checkPanel(entry,check,page,inside) {
   if (!check) return ''
   const wrong = [...check.wrong,...(page?.wrong ?? [])], stages = { ...check.stages, ...(page && { page:page.compared }) }
   const compared = check.compared+(page?.compared ?? 0)
@@ -183,7 +184,7 @@ export function checkPanel(entry,check,page) {
     : !check.source ? ['part','These numbers could not be checked.'] : ['ok','✓ No wrong number found.']
   const text = !check.source && !wrong.length ? 'This log is in an old format with no record for each AI call, so there is nothing to compare with.'
     : `${count(compared,'number')} compared with the log${check.missing ? `, and ${count(check.missing,'number')} that the log does not give` : ''}.`
-  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${page===null ? '' : '<p><button type="button" class="cta" data-ctl="check">Check these numbers</button></p>'}${other.map(t => `<p>${t}</p>`).join('')}${tables}
+  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${inside ? '' : '<p><button type="button" class="cta" data-ctl="check">Check these numbers</button></p>'}${other.map(t => `<p>${t}</p>`).join('')}${tables}
 <details class="what"><summary data-ctl="details">What was checked, and what cannot be</summary>
 <p>The app tries to prove its own numbers wrong. A second reader, with its own code, reads the same log and follows each AI call up to this page. Any difference is shown here.</p>
 <table>${STAGES.map(([key,name,what]) => {

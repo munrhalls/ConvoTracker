@@ -83,7 +83,7 @@
     New-Item -ItemType Directory $work | Out-Null
 
     # Node
-    # Not Get-Command: without Node it searches every PowerShell module, which can take a minute.
+    # The first Node in the PATH.
     $node = $env:PATH -split ';' | Where-Object { $_ } | ForEach-Object { try { [IO.Path]::Combine($_.Trim('"'), 'node.exe') } catch { } } | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
     if (-not ($node -and (Test-Node $node))) {
       $own = Join-Path $folder "node-$nodeVersion"

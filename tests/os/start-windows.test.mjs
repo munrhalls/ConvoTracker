@@ -47,6 +47,7 @@ async function website(t,real = false) {
   assert.ok(text.includes('$env:OPENED'))
   const server = createServer((req,res) => {
     site.asked.push(req.url)
+    if (req.url==='/run.ps1') site.fetched = Date.now()
     if (!site.online && req.url!=='/run.ps1') return req.socket.destroy()
     const body = { '/run.ps1':text, '/tokencostlens.tar.gz':site.app, '/tokencostlens.tar.gz.sha256':(site.sum ?? sha(site.app))+'  tokencostlens.tar.gz\n', [`/dist/${version}/${name}.zip`]:site.node }[req.url]
     res.writeHead(body ? 200 : 404,{ 'Content-Type':site.type ?? 'application/octet-stream' }).end(body)
@@ -70,18 +71,22 @@ async function website(t,real = false) {
     running.push(result)
     const began = Date.now()
     while (!result.done && !(result.url = result.out.match(/TokenCostLens {2}(http:\S+)/)?.[1])) await Promise.race([closed,wait(50)])
-    t.diagnostic(`${result.url ? 'started' : 'ended'} after ${Date.now()-began} ms`)
+    // PowerShell itself can start slowly on a busy computer, so the script has its own time.
+    t.diagnostic(`PowerShell needed ${site.fetched-began} ms, then the script ${Date.now()-site.fetched} ms${result.url ? '' : ' and ended'}`)
     return result
   }
   return site
 }
+// Below the ports that Windows hands out by itself, because a start can take a minute here.
+let next = 20000+Math.floor(Math.random()*20000)
 async function freePort() {
-  const probe = listen().listen(0,'127.0.0.1')
-  await once(probe,'listening')
-  const { port } = probe.address()
-  probe.close()
-  await once(probe,'close')
-  return port
+  for (;;) {
+    const port = next += 20, probe = listen().listen(port,'127.0.0.1')
+    try { await once(probe,'listening') } catch { continue }
+    probe.close()
+    await once(probe,'close')
+    return port
+  }
 }
 async function links(site,n) {
   for (let i = 0; i<200; i++) {
@@ -158,8 +163,8 @@ describe('the start command on Windows',{ skip, concurrency:true },() => {
     const site = await website(t), busy = createServer((req,res) => res.end('<title>Other</title>')).listen(0,'127.0.0.1')
     await once(busy,'listening')
     t.after(() => { busy.closeAllConnections(); busy.close() })
-    const taken = busy.address().port, next = await site.start(taken)
-    assert.ok(Number(new URL(next.url).port)>taken,next.out)
+    const taken = busy.address().port, other = await site.start(taken)
+    assert.ok(Number(new URL(other.url).port)>taken,other.out)
   })
 
   test('Windows: the official Node, downloaded for real',{ skip:!process.env.REAL_NODE && 'REAL_NODE is not set' },async t => {
