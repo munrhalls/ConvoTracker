@@ -3,6 +3,9 @@ import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
+// How many logs the running scan has read, for the line that a waiting reader sees.
+export const progress = { done: 0, total: 0 }
+
 // Everything that differs between Windows, macOS and Linux about local files is here.
 export const windows = process.platform === 'win32'
 
@@ -32,6 +35,7 @@ export async function logFiles(root, provider, findings) {
     }
   }
   await list('')
+  progress.total += files.filter(f => f.endsWith('.jsonl')).length
   return files
 }
 

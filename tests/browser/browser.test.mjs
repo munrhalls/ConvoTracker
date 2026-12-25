@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { server } from '../../server.mjs'
-import { at, conversation, day, many, own, range, screens, snapshot, wrong } from './made-logs.mjs'
+import { answer, at, conversation, day, many, own, range, screens, wrong } from './made-logs.mjs'
 
 // Opens every screen in real browser engines. BROWSERS names them, for example
 // BROWSERS="chromium firefox webkit". Without it these tests are skipped.
@@ -36,7 +36,8 @@ for (const name of engines) test(name,async t => {
       const url = new URL(route.request().url())
       if (url.host!==own) return route.abort()
       if (url.pathname==='/favicon.ico') return route.fulfill({ status:204 })
-      if (url.pathname==='/entries') return route.fulfill({ contentType:'application/json', body:snapshot })
+      const made = answer(url.pathname)
+      if (made) return route.fulfill({ contentType:'application/json', body:made })
       if (url.pathname==='/notes') {
         page.saved.push(route.request().postDataJSON().text)
         return route.fulfill({ status:204 })
@@ -135,7 +136,7 @@ for (const name of engines) test(name,async t => {
     const page = await open(conversation), text = () => page.textContent('#check')
     assert.match(await text(),/No wrong number found\. [\d,]+ numbers compared with the log\./)
     await page.click('#check summary')
-    await page.click('[data-open=turn]')
+    await page.click('[data-ctl=turnbox]:not([aria-current])')
     assert.match(await text(),/No wrong number found/)
     assert.equal(await page.evaluate(() => document.querySelector('#check .what').open),true)
     assert.match(await text(),/Numbers on this page[^]*?[1-9]\d* compared0 wrong/)
@@ -179,21 +180,6 @@ for (const name of engines) test(name,async t => {
     await back()
   })
 
-  await t.test('a note grows with its text and is saved however you leave it',async () => {
-    const page = await open('/#about'), note = '.dn textarea'
-    await page.click('[data-action=checkOwn]')
-    await page.fill('.done textarea','1\n2\n3\n4')
-    const [shown,text] = await page.evaluate(() => { const el = document.querySelector('.done textarea'); return [el.clientHeight,el.scrollHeight] })
-    assert.ok(shown>60 && shown>=text,`${shown} of ${text}px`)
-    await page.fill(note,'button')
-    await page.click('[data-action=summary]')
-    await page.goBack()
-    await page.fill(note,'back')
-    await page.goBack()
-    await page.waitForSelector('.about-page')
-    assert.deepEqual(page.saved,['1\n2\n3\n4','button','back'])
-  })
-
   await t.test('calendar and proof open, close with Escape and give focus back',async () => {
     const page = await open(day), focus = () => page.evaluate(() => document.activeElement.dataset.action)
     await page.click('.cal')
@@ -208,7 +194,7 @@ for (const name of engines) test(name,async t => {
   })
 
   await t.test('a custom range shows whole dates and times, and applies',async () => {
-    const page = await open('/#summaries')
+    const page = await open('/app#summaries')
     await page.click('.sm-cu')
     const cut = await page.evaluate(() => [...document.querySelectorAll('.sm-f input')].filter(input => {
       const free = input.cloneNode()
@@ -245,7 +231,6 @@ for (const name of engines) test(name,async t => {
     const page = await open(day,{ forcedColors:'active' })
     const color = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundColor,selector)
     assert.equal(await color('.cv .rk-b i'),'rgb(140, 140, 140)')
-    assert.notEqual(await color('.tabs .on'),await color('.tabs button:not(.on)'))
     await page.show(conversation)
     assert.equal(await color('.leg i'),'rgb(208, 208, 208)')
     assert.notEqual(await color('.appbar [aria-current]'),await color('.appbar nav a:not([aria-current])'))

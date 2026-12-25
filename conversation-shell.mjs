@@ -1,15 +1,35 @@
 import { BAR_STYLE, bar, styles } from './how-it-works.mjs'
 
+const PAGE = `#conversation{box-sizing:border-box;width:auto;max-width:1240px;margin:0 auto;padding:26px 30px 70px;font-size:16px;line-height:1.45}
+#conversation h1{margin:0 0 4px;font-size:32px;line-height:1.2;text-align:center}#conversation .meta{margin:0;text-align:center;font-size:16px;color:#5c5c5c}
+#conversation h2{margin:46px 0 14px;font-size:30px;line-height:1.2;text-align:center}
+#conversation .costs{margin:12px 0 0;text-align:center;font-size:72px;font-weight:300;line-height:1.1}.label{margin:4px 0 0;text-align:center;font-size:15px;color:#5c5c5c}.label a{color:inherit}
+.order{display:flex;width:max-content;margin:22px auto 16px;padding:3px;border:1px solid #d0d0d0;border-radius:99px;background:#fff}
+.order a{padding:6px 16px;border-radius:99px;color:#000;text-decoration:none}.order a:hover{background:#f0f0f0}.order a.on{background:#000;color:#fff}
+#conversation :focus-visible{outline:3px solid #000;outline-offset:2px}
+#conversation .lvl{grid-template-columns:150px minmax(0,1fr);gap:14px}#conversation .name{padding:8px;font-size:18px;line-height:1.3}#conversation .name small{margin-top:4px;font-size:24px;font-weight:300;line-height:1.2}
+#conversation .bar_h{height:104px!important}#conversation .seg{box-sizing:border-box;padding:0 2px;font-size:19px;line-height:1.35;font-weight:300;color:#000;text-decoration:none;white-space:nowrap}
+#conversation .seg b{font-size:15px;font-weight:500}#conversation .seg small{font-size:14px;color:#5c5c5c}#conversation .wedge{height:56px}
+#conversation .seg.lit{outline:4px double #fff;outline-offset:-7px}
+.ask{display:flex;gap:10px;margin:0 0 12px;font-size:17px}.ask b{flex:none;font-weight:500}.ask q{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;quotes:none}.ask a{flex:none;color:#000}
+.sums{width:100%;border-collapse:collapse;background:#fff;border:1px solid #d0d0d0;border-radius:12px;border-spacing:0;font-size:18px}.sums :is(th,td){padding:11px 18px;text-align:right;border-top:1px solid #ececec}
+.sums thead th{border:0;font-weight:400;font-size:15px;color:#5c5c5c}.sums :is(th,td):first-child{text-align:left}.sums td i{display:inline-block;width:14px;height:14px;margin-right:10px}.sums small{margin-left:8px;font-size:14px;color:#5c5c5c}
+.sums b{font-weight:500}.sums tfoot td{border-top:1px solid #000;font-size:22px;font-weight:300}.sums tr.lit td{background:#f0f0f0}
+.every{display:block;width:100%;box-sizing:border-box;padding:14px;border:1px solid #d0d0d0;border-radius:12px;background:#fff}.every .hit{fill:transparent}.every a:hover .hit{fill:#ececec}.every .faded rect:not(.hit){opacity:.35}
+#conversation .leg{display:flex;justify-content:center;gap:26px;margin:0 0 12px;font-size:16px}#conversation .leg i{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-1px}
+#checked{margin-top:40px}@media (forced-colors:active){.sums i,.every rect,.seg.kind,.order a.on{forced-color-adjust:none}}`
+
 // A separate document with the design's own styles, one block per window width.
 // conversation.mjs fills it from /entries.
 export async function conversationShell() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · conversation</title>
 <style>${await styles('conversation-detail')}${BAR_STYLE}
 body{width:auto}h1,.meta{overflow-wrap:anywhere}
-button.seg{box-sizing:border-box;font-family:inherit;color:#000;cursor:pointer}button.seg.grp{color:#5c5c5c}
-button.seg:hover{background:#f0f0f0}button.seg.call:hover{background:#f0f0f0}button.seg.grp:hover{background:#dedede}
-button.seg.sel:hover{background:#ececec}button.seg.pick:hover{background:#e0e0e0}
-button.seg:focus-visible{outline:3px solid #000;outline-offset:-6px}
+${PAGE}
+a.seg{box-sizing:border-box;font-family:inherit;color:#000;cursor:pointer}a.seg.grp{color:#5c5c5c}
+a.seg:hover{background:#f0f0f0}a.seg.call:hover{background:#f0f0f0}a.seg.grp:hover{background:#dedede}
+a.seg.sel:hover{background:#ececec}a.seg.pick:hover{background:#e0e0e0}
+a.seg:focus-visible{outline:3px solid #000;outline-offset:-6px}
 .more,.all{border:0;background:none;font-family:inherit;cursor:pointer}.more{display:block;width:100%}
 .all{padding:0;font-size:inherit;font-weight:600;text-decoration:underline;color:#000}
 .turn:focus{outline:0}
@@ -27,5 +47,5 @@ button.seg:focus-visible{outline:3px solid #000;outline-offset:-6px}
 #background .key{border:0;background:none;margin:0;padding:0}#background .key td{font-weight:700;border-top:2px solid #000}#background .in{padding-left:34px;color:#5c5c5c}#background .bgf{margin:0;font-size:15px;color:#5c5c5c}#background a{color:#000}
 @media (min-width:1280px) and (max-width:1399.98px){.intro.wide{font-size:18px}}
 </style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/conversation.mjs"></script></head><body>
-${bar('Day','<a class="back" data-day href="/">‹ Day</a>')}<main><p class="lead" role="status">Reading your local logs…</p><noscript>This page needs JavaScript. Turn it on and reload.</noscript></main></body></html>`
+${bar('Costs','<a class="back" data-ctl="nav" href="/">‹ Costs</a>')}<main id="conversation"><p class="lead" role="status">Reading your logs…</p><noscript>This page needs JavaScript. Turn it on and reload.</noscript></main></body></html>`
 }

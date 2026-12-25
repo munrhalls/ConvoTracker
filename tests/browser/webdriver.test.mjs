@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { server } from '../../server.mjs'
-import { at, day, own, screens, snapshot } from './made-logs.mjs'
+import { answer, at, day, own, screens } from './made-logs.mjs'
 
 // Playwright cannot open the real Safari. Its own driver can: DRIVER=safaridriver
 // CAPABILITIES names the browser for another driver, as JSON.
@@ -16,7 +16,8 @@ const capabilities = JSON.parse(process.env.CAPABILITIES ?? '{"browserName":"saf
 test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => {
   const saved = []
   const front = createServer(async (req,res) => {
-    if (req.url==='/entries') return res.writeHead(200,{ 'Content-Type':'application/json' }).end(snapshot)
+    const made = answer(req.url.split('?')[0])
+    if (made) return res.writeHead(200,{ 'Content-Type':'application/json' }).end(made)
     if (req.url!=='/notes') {
       // The app answers only at its own address. This test uses a free port.
       req.headers.host = own
@@ -121,7 +122,7 @@ test('the installed browser',{ skip:!driver && 'DRIVER is not set' },async t => 
   })
 
   await t.test('a custom range applies',async () => {
-    await show('/#summaries')
+    await show('/app#summaries')
     await click('.sm-cu')
     await run(`for (const [id,value] of arguments[0]) { const el = document.querySelector('#sm-'+id); el.value = value; el.dispatchEvent(new Event('input',{ bubbles:true })); el.dispatchEvent(new Event('change',{ bubbles:true })) }`,
       [['fd','2026-12-16'],['ft','08:00'],['td','2026-12-16'],['tt','14:00']])

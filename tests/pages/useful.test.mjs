@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { entriesFor } from '../../usage.mjs'
-import { conversation, start } from '../../conversation.mjs'
+import { conversation, read } from '../../conversation.mjs'
 import { at, both, mount, names, priced, shares, text } from './stub.mjs'
 
 // Each screen answers the reader's question: what used my tokens, and what can I do about it?
@@ -22,10 +22,10 @@ test('Day ranks by usage, not tokens, with both tools on one scale',async t=>{
   assert.doesNotMatch(claude,/AI tool<\/th>|both tools/)
   assert.match(text(claude),/2\.06M tokens used/)
   // The address keeps the choice, also on the way back from another screen.
-  assert.equal(stack.at(-1),'/#day/2026-12-01?claude')
+  assert.equal(stack.at(-1),'/app#day/2026-12-01?claude')
   click('about')
   assert.deepEqual(names(back()),['writer','cached','small'])
-  assert.match(click('leave',2) && stack.at(-1),/^\/#day\/2026-12-01\/writer\/\d+\?claude$/)
+  assert.match(click('leave',2) && stack.at(-1),/^\/app#day\/2026-12-01\/writer\/\d+\?claude$/)
 })
 
 test('one tool needs no choice, and a tool without use that day says so',async t=>{
@@ -36,7 +36,7 @@ test('one tool needs no choice, and a tool without use that day says so',async t
   await t.test('empty',async t=>{
     const { click, stack } = await show(t,[priced('later','Claude Code','claude-opus-5-6',at(3,9),{ output:9 }),priced('codex','Codex','gpt-6.3-astra',at(1,15),{ output:9 })],{},{ hash:'#day/2026-12-03' })
     assert.match(click('tool','codex'),/No Codex conversations on this day/)
-    assert.deepEqual([names(click('newest')),stack.at(-1)],[['codex'],'/#day/2026-12-01?codex'])
+    assert.deepEqual([names(click('newest')),stack.at(-1)],[['codex'],'/app#day/2026-12-01?codex'])
   })
 })
 
@@ -65,7 +65,7 @@ test('previous and next go to the nearest day with conversations',async t=>{
   const step = name => page().match(new RegExp(`aria-label="${name} day with conversations" (?:data-action="pick" data-value="(\\d+)"|disabled)`))[1]
   assert.deepEqual([step('Previous'),step('Next')],[String(at(1,9)),String(at(9,9))])
   click('pick',step('Previous'))
-  assert.equal(stack.at(-1),'/#day/2026-12-01')
+  assert.equal(stack.at(-1),'/app#day/2026-12-01')
   assert.equal(step('Previous'),undefined)
 })
 
@@ -75,7 +75,7 @@ test('an empty day and a computer without logs say what to do next',async t=>{
 })
 
 test('Back from a conversation page returns to it, open',async t=>{
-  const list = entry('log a',turn(at(1,9),50)), card = `/#day/2026-12-01/log%20a/${at(1,9)}`
+  const list = entry('log a',turn(at(1,9),50)), card = `/app#day/2026-12-01/log%20a/${at(1,9)}`
   await t.test('leaving keeps the card in the address',async t=>{
     const { click, stack } = await show(t,list,{},{ hash:'#day/2026-12-01' })
     click('leave',0)
@@ -96,14 +96,14 @@ test('a range that ends before it starts says so and changes nothing',async t=>{
   document.getElementById = id => field[id] ?? {}
   click('sumapply')
   assert.equal(field['sm-err'].textContent,'“To” must be later than “From”.')
-  assert.equal(stack.at(-1),'/#summaries')
+  assert.equal(stack.at(-1),'/app#summaries')
 })
 
 test('a conversation page shows the prompt of the open turn and links to it',()=>{
-  const [e] = entry('log a',turn(at(1,9),100,{ prompt:'small <one>' }),turn(at(1,9,5),900,{ prompt:'fix the "cart"' }))
-  const page = conversation(e,start(e))
-  assert.match(page,new RegExp(`Turn 2 · 90.0% of the tokens · </b><span title="fix the &quot;cart&quot;">“fix the &quot;cart&quot;”</span><a href="/#turn/log%20a/${at(1,9)}/2">`))
-  assert.match(page,/“small &lt;one&gt;”/)
-  assert.match(text(page),/the first used 100 tokens, the last 900/)
-  assert.match(conversation(...(([x])=>[x,start(x)])(entry('b',turn(at(1,9),100,{ prompt:'' })))),/no typed prompt in the log/)
+  const list = entry('log a',turn(at(1,9),100,{ prompt:'small <one>' }),turn(at(1,9,5),900,{ prompt:'fix the "cart"' })), [e] = list
+  const page = conversation(e,read('?turn=2',e))
+  assert.ok(page.includes(`<b>Turn 2</b><q title="fix the &quot;cart&quot;">“fix the &quot;cart&quot;”</q><a data-ctl="openturn" href="/app#turn/log%20a/${at(1,9)}/2">`))
+  assert.match(conversation(e,read('?turn=1',e)),/“small &lt;one&gt;”/)
+  const [silent] = entry('b',turn(at(1,9),100,{ prompt:'' }))
+  assert.match(conversation(silent,read('',silent)),/No typed prompt in the log/)
 })

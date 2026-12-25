@@ -51,9 +51,9 @@ test('each day on Summaries equals Day and the raw log lines',{ skip:claude.miss
     const expected = [...rows].filter(([place]) => !provider || entries[place].provider===provider)
     if (!expected.length) continue
     const d = new Date(from), name = [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n => String(n).padStart(2,'0')).join('-'), where = name+' '+(provider || 'both')
-    open(`/#day/${name}${tool}`)
+    open(`/app#day/${name}${tool}`)
     const day = read()
-    open(`/#summaries/${from}-${midnight(from,1)}${tool}`)
+    open(`/app#summaries/${from}-${midnight(from,1)}${tool}`)
     const summary = read()
     assert.deepEqual(summary,day,where)
     // A turn without any AI call is on the page, but has no log line to compare.

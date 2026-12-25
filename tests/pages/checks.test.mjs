@@ -104,7 +104,7 @@ for (const failed of [false,true]) {
     // A turn from a record that failed its check is never used for the pictures.
     if (failed) return assert.match(about,/A chart appears here once your logs hold/)
     assert.ok(about.includes('Whole turn: '+turn.usage.total.toLocaleString('en-US')+' tokens'))
-    assert.match(about,new RegExp(`href="/#turn/${entries[0].id}/${entries[0].start}/1">Open this turn`))
+    assert.match(about,new RegExp(`href="/app#turn/${entries[0].id}/${entries[0].start}/1">Open this turn`))
     assert.equal(about.match(/title="Call \d+: /g).length,3)
   })
 }
@@ -190,10 +190,13 @@ test('the evidence page opens from About and from a Codex test, and leads back',
   const page = document.body.innerHTML
   assert.match(page,/<main class="ev">/)
   assert.match(page,/data-action="how" data-value="codex">‹ How it works/)
-  assert.doesNotMatch(page.match(/<nav class="tabs"[\s\S]*?<\/nav>/)[0],/aria-current/)
-  assert.match(page,/data-action="how" data-value="" class="on">How it works</)
+  // Inside a screen, not the screen itself.
+  assert.match(page,/href="\/how-it-works" aria-current="true">How it works</)
   assert.match(page,/class="on" aria-current="page">Codex proof<\/button><button[^>]*data-value="claude">Claude Code proof</)
-  assert.match(click('checkOwn'),/Check these numbers/)
+  click('checkOwn')
+  assert.equal(document.opened,`/conversations/${entries[0].id}/${entries[0].start}#check`)
+  click('day')
+  click('expand',0)
   click('inspect',0)
   assert.match(dialog.innerHTML,/data-action="evidence"/)
 })
@@ -217,7 +220,7 @@ test('an old server gives a restart hint, not an empty page',async t=>{
 test('How it works sits before About, opens its own page, and leads back to a screen',async t=>{
   const {click} = await mount(t,[],[],{ hash:'#about' })
   assert.match(document.body.innerHTML,/About TokenCostLens/)
-  assert.match(click('day'),/>Summaries<\/button><button[^>]*data-action="how"[^>]*>How it works<\/button><button[^>]*>About</)
+  assert.match(document.body.innerHTML,/href="\/">Costs<\/a><a[^>]*href="\/how-it-works">How it works<\/a><a[^>]*href="\/app#about" aria-current="page">About</)
   click('how')
   assert.equal(document.opened,'/how-it-works')
 })
@@ -235,7 +238,7 @@ test('each open conversation on Day links to its own conversation, and the way b
   click('pick',later.start)
   assert.ok(click('expand',0).includes(link(later)))
   // The address already names the day, so the browser's Back button returns to it.
-  assert.equal(stack.at(-1),'/#day/'+dayText(later.start))
+  assert.equal(stack.at(-1),'/app#day/'+dayText(later.start))
 })
 
 test('How it works opens on the tool used last, or the one a button names',async t=>{

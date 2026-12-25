@@ -195,6 +195,7 @@ export function transcript(buffer, id, findings = []) {
       if (turn?.calls.length || r.type !== 'assistant') turn = null
     }
     previous = time
+    if (r.entrypoint === 'sdk-cli') trace.scripted = true
     if (r.cwd) trace.project ??= win32.basename(r.cwd) // Reads / and \, also for Windows logs seen from WSL.
     const m = r.message
     if (r.type === 'user') {
@@ -330,7 +331,7 @@ export async function readClaude(findings = [], directory = join(claudeHome(), '
   for (const { trace: read, turns, counter, continues, parent, findings: problems } of sessions) {
     const before = continued.get(read.id) ?? byId.get(continues)
     const earlier = before ? before.counter ?? null : continues ? null : {}
-    const trace = { ...read, background: parent ? undefined : backgroundUse(counter, turns, problems, earlier, withSubagents.has(read.id)) }
+    const trace = { ...read, ...parent && { subagent: true }, background: parent ? undefined : backgroundUse(counter, turns, problems, earlier, withSubagents.has(read.id)) }
     const unique = []
     for (const read of turns) {
       // The next scan reuses what was read, so merge into a copy.

@@ -154,12 +154,11 @@ function coverageNotice() {
   return ''
 }
 
+// The same three screens as in the bar of the pages that the server sends.
 function tabs(current, inside = false) {
-  const buttons = ['Day','Summary','How it works','About'].map(label => {
-    const active = label !== current ? '' : inside ? 'class="on"' : 'class="on" aria-current="page"'
-    return `<button type="button" ${action(label==='How it works'?'how':label.toLowerCase())} ${active}>${label==='Summary'?'Summaries':label}</button>`
-  })
-  return `<nav class="tabs" aria-label="Screens">${buttons.join('')}</nav>`
+  const how = '/how-it-works'+(entries[0]?.provider==='Claude Code' ? '/claude' : '')
+  return `<nav aria-label="Screens">${[['Costs','/'],['How it works',how],['About','/app#about']].map(([name,href]) =>
+    `<a data-ctl="nav" href="${href}"${name===current ? ` aria-current="${inside ? 'true' : 'page'}"` : ''}>${name}</a>`).join('')}</nav>`
 }
 
 function coverageWarning() {
@@ -373,7 +372,7 @@ function showDay() {
   const today = day(selected) === day(Date.now())
   const failed = list.filter(v => failures(v.entry,v.turns).length)
   if (!failed.length) onlyFailed = false
-  render('day', tabs('Day'), `<div class="top">${toolPills()}<div class="when"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button>${calOpen ? calPopup() : ''}</div>${dayStep()}<button type="button" class="pill" ${action('today')}>Today</button>
+  render('day', tabs('Costs'), `<div class="top">${toolPills()}<div class="when"><button type="button" class="date cal" ${action('cal')} aria-expanded="${calOpen}">${CAL}${date(selected)}<span>▾</span></button>${calOpen ? calPopup() : ''}</div>${dayStep()}<button type="button" class="pill" ${action('today')}>Today</button>
     ${coverageWarning()}</div>
     <div class="main"><div class="col">${!list.length ? noConversations('on this day') : usageSection(list,list.length>1 ? pills('order',byTime?'time':'','Order',[['','Most usage'],['time','Latest']]) : '',dayList(onlyFailed ? failed : list,usedBy(list)))}</div><div class="side">${currentQuota(list)}
     <div class="pan"><h3>${today?'Today':date(selected,false)}</h3>
@@ -426,7 +425,7 @@ function showTurn() {
   const e = entries[open], t = e.turns[index]
   const q = quota(t.readings,true)
   const stats = [[short(t.calls[0]?.usage.carried ?? 0),'context carried in'],[t.calls.length,'AI calls'],[tools(t).length,'tool calls'],[duration(t.end-t.start),'duration']]
-  render('turn', tabs('Day',true), `<div class="top" style="--c:var(--${providerColor(e)})"><button type="button" class="back" ${action('back')}>‹ Day</button>
+  render('turn', tabs('Costs',true), `<div class="top" style="--c:var(--${providerColor(e)})"><a class="back" data-ctl="nav" href="/conversations/${encodeURIComponent(e.id)}/${e.start}?turn=${index+1}">‹ Conversation</a>
     <div class="crumb">${date(t.start,false)} · <s></s><b>${title(e)}</b> · ${span(e)}</div>
     <div class="pager"><button type="button" class="nav" ${action('turn',index-1)} aria-label="Previous turn" aria-disabled="${index===0}">‹</button><div class="t">Turn ${index+1} of ${e.turns.length}</div>
     <button type="button" class="nav" ${action('turn',index+1)} aria-label="Next turn" aria-disabled="${index===e.turns.length-1}">›</button></div>${coverageWarning()}</div>
@@ -527,7 +526,7 @@ function showSummary(range = customRange ?? resolveWindow(preset,entries)) {
       <div class="sm-len">Length${customRange ? ` <b>${lengthText(customRange.to - customRange.from)}</b>` : ''}</div>
       <div class="sm-err" id="sm-err" role="alert"></div><div class="sm-act"><button type="button" ${action('sumcancel')}>Cancel</button><button type="button" class="sm-go" ${action('sumapply')}>Apply</button></div>
     </div>`
-  render('summary', tabs('Summary'), `<div class="top">${toolPills()}<div class="date">Summaries</div>${coverageWarning()}</div><main class="sm-page">
+  render('summary', tabs('Costs'), `<div class="top">${toolPills()}<div class="date">Summaries</div>${coverageWarning()}</div><main class="sm-page">
     <div class="sm-bar">${chips}${custom}</div>${strip}
     <div class="main"><div class="col">${list.length ? usageSection(list,'',advice(list)+periodList(list)) : noConversations('in this period')}</div><div class="side">${currentQuota(list,true)}
     <div class="pan"><h3>${name}</h3><p>${smDates(name,range)}${early}</p>${list.length ? `
@@ -839,18 +838,18 @@ async function showEvidence(provider = '') {
 // One address per screen, so the browser's Back button and reload follow it.
 let address
 const dayChoice = () => { const text = [tool,byTime && 'time'].filter(Boolean).join('&'); return text && '?'+text }
-const dayAddress = (time = selected) => (day(time) !== day(Date.now()) ? '/#day/'+dayText(time) : dayChoice() ? '/#today' : '/')+dayChoice()
+const dayAddress = (time = selected) => (day(time) !== day(Date.now()) ? '/app#day/'+dayText(time) : dayChoice() ? '/app#today' : '/app')+dayChoice()
 const slug = name => name.toLowerCase().replaceAll(' ','-')
-const turnAddress = (e,i) => `/#turn/${encodeURIComponent(e.id)}/${e.start}/${i+1}`
-const rangeAddress = ({ from, to }, only) => `/#summaries/${from}-${to}${only && '?'+only}`
-const summaryAddress = () => customRange ? rangeAddress(customRange,tool) : '/#summaries/'+slug(preset)+(tool && '?'+tool)
+const turnAddress = (e,i) => `/app#turn/${encodeURIComponent(e.id)}/${e.start}/${i+1}`
+const rangeAddress = ({ from, to }, only) => `/app#summaries/${from}-${to}${only && '?'+only}`
+const summaryAddress = () => customRange ? rangeAddress(customRange,tool) : '/app#summaries/'+slug(preset)+(tool && '?'+tool)
 
 function route(to) {
   // Leaving a note saves it, also when the browser's Back button leaves it.
   if (document.activeElement?.dataset?.note) document.activeElement.blur()
   address = to
   if (shown === 'day') scroll = document.querySelector('.col').scrollTop
-  const [path,choice = ''] = to.replace(/^\/?#?/,'').split('?')
+  const [path,choice = ''] = to.replace(/^\/app#?/,'').split('?')
   const [screen,...rest] = path.split('/'), chosen = choice.split('&')
   const askedTool = () => TOOLS.find(([key]) => key && chosen.includes(key) && entries.some(e => providerColor(e)===key))?.[0] ?? ''
   if (screen === 'summaries') {
@@ -905,7 +904,7 @@ function go(to, replace = to === address) {
   document.defaultView.history[replace ? 'replaceState' : 'pushState'](null,'',to)
   return route(to)
 }
-document.defaultView.addEventListener('popstate', () => route('/'+document.defaultView.location.hash))
+document.defaultView.addEventListener('popstate', () => route('/app'+document.defaultView.location.hash))
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return
@@ -945,21 +944,18 @@ document.addEventListener('click', event => {
       go(summaryAddress())
       break
     case 'about':
-      go('/#about')
+      go('/app#about')
       break
     case 'evidence':
-      go('/#evidence'+(el.dataset.value && '/'+el.dataset.value))
+      go('/app#evidence'+(el.dataset.value && '/'+el.dataset.value))
       break
     case 'how':
       // Open on the tool used last, unless the button names one.
       document.defaultView.location.assign('/how-it-works'+((el.dataset.value || (entries[0]?.provider==='Claude Code' && 'claude'))==='claude' ? '/claude' : ''))
       break
     case 'checkOwn':
-      // The newest conversation, open, so there is something to check.
-      tool = ''
-      open = entries.length ? 0 : -1
-      index = -1
-      go(dayAddress(entries[0]?.turns.at(-1).start ?? Date.now()))
+      // The newest conversation: its page says what was checked.
+      document.defaultView.location.assign(entries.length ? `/conversations/${encodeURIComponent(entries[0].id)}/${entries[0].start}#check` : '/')
       break
     case 'newest':
       go(dayAddress(Math.max(...entries.filter(inTool).map(e => e.turns.at(-1).start))))
@@ -1058,7 +1054,7 @@ document.addEventListener('click', event => {
       break
     case 'leave':
       // The link opens another page. Back then returns to this card.
-      address = `/#day/${dayText(selected)}/${encodeURIComponent(entries[n].id)}/${entries[n].start}${dayChoice()}`
+      address = `/app#day/${dayText(selected)}/${encodeURIComponent(entries[n].id)}/${entries[n].start}${dayChoice()}`
       document.defaultView.history.replaceState(null,'',address)
       break
     case 'expand':
@@ -1071,10 +1067,6 @@ document.addEventListener('click', event => {
       // Turns share one history step, so Back always leads to the day.
       go(turnAddress(entries[open],n), shown === 'turn')
       break
-    case 'back':
-      go(dayAddress())
-      document.querySelector('.tr.h')?.scrollIntoView({block:'nearest'})
-      document.querySelector('.tr.h')?.focus?.({preventScroll:true})
   }
 })
 
@@ -1096,7 +1088,7 @@ try {
   attachClaudeQuota(entries, claudeReadings)
   codexReadings = entries.filter(e => e.provider === 'Codex')
     .flatMap(e => e.turns.flatMap(t => t.readings)).sort((a,b) => a.time-b.time)
-  route('/'+(document.defaultView.location.hash))
+  route('/app'+(document.defaultView.location.hash))
 } catch (error) {
   document.body.innerHTML = topbar() + `<p class="failed" role="alert">${html(error.message)}</p>`
 }

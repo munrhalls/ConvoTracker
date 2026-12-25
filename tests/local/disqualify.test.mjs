@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readClaude } from '../../claude.mjs'
 import { readCodex } from '../../codex.mjs'
 import { verify } from '../../accuracy.mjs'
-import { conversation, start } from '../../conversation.mjs'
+import { conversation, read as opened } from '../../conversation.mjs'
 import { checkPage } from '../../page-check.mjs'
 import { folder } from './compare.mjs'
 
@@ -19,7 +19,7 @@ for (const [provider,read,root] of [['Claude Code',readClaude,folder(process.env
     }
     entries.forEach((entry,index) => {
       const turns = results.find(r => r.provider===provider && r.id===entry.id).turns.filter(x => x.entryIndex===index).map(x => x.log)
-      const page = checkPage(conversation(entry,{ ...start(entry), all:true }),turns)
+      const page = checkPage(conversation(entry,opened('',entry)),turns,entry)
       wrong.push(...page.wrong.map(i => 'page '+i.field))
       stages.page = (stages.page ?? 0)+page.compared
     })

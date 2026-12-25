@@ -117,7 +117,7 @@ ${level('#757575','AI call '+C,`${num(cost)} tokens · ${share(cost,f.total)} of
 ${sum(PARTS.map(([i,name,color]) => term(name,call.usage[i],'','background:'+color)),'#757575','AI call '+C,cost,'The four parts are from the trace and do not overlap. The total is worked out.')}
 ${sum(turn.calls.map((c,i) => term('AI call '+(i+1),total(c.usage),'call')),'#4d4d4d','Conversation turn '+T,turn.total,'Worked out from the AI calls.')}
 <div class="terms all">${f.turns.map((t,i) => term('Turn '+(i+1),t.total,i===TURN ? 'sel' : '')).join(plus)}</div><div class="op down_eq">=</div>
-<div class="total"><span>Total conversation cost</span><b>${num(f.total)} tokens</b></div><p class="from">Worked out from the turns. It covers the calls that answered your prompts. Claude Code also makes background calls without leaving token counts: <a href="/#evidence/claude">see what is missing</a>.</p></div></div></div>`
+<div class="total"><span>Total conversation cost</span><b>${num(f.total)} tokens</b></div><p class="from">Worked out from the turns. It covers the calls that answered your prompts. Claude Code also makes background calls without leaving token counts: <a href="/app#evidence/claude">see what is missing</a>.</p></div></div></div>`
 }
 
 const stack = (usage,scale) => `<div class="stk">${PARTS.map(([i,,,color]) => `<i style="width:${(100*usage[i]/scale).toFixed(3)}%;background:${color}"></i>`).join('')}</div>`
@@ -172,7 +172,7 @@ export async function howItWorksClaude() {
   const f = facts()
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · how it works · Claude Code</title>
 <style>${await styles('how-it-works')}${BAR_STYLE}${NARROW}</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/how-wedges.mjs"></script><script type="module" src="/estimate.mjs"></script></head><body>
-${bar('How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude Code</span><a href="/#evidence/claude">How do you know?</a></nav>
+${bar('How it works')}<nav id="tabs"><span><a href="/how-it-works">Codex</a></span><span class="on" aria-current="page">Claude Code</span><a href="/app#evidence/claude">How do you know?</a></nav>
 <h1>Where the tokens of a Claude Code conversation go</h1><main>${answerFirst(`<div class="head"><h2>1. The real conversation data file, called “trace”</h2><p class="intro">Claude Code log, ${example.lines} lines, grouped into three chunks. Underlined: the main fields the app reads. Long records are shortened.</p></div>
 ${SOURCE}${ASIDE}${BRACE}<div class="head"><h2>2. Conversation anatomy</h2></div>${anatomy(f)}${BRACE}
 <div class="head"><h2>3. Growth trends of cost</h2><p class="lead">Every AI call reads its context again: instructions and the conversation so far. By the end, <b>${num(f.all[2])} of ${num(f.total)} tokens (${share(f.all[2],f.total)})</b> are cached context.</p>
