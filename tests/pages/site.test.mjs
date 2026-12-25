@@ -7,13 +7,13 @@ const root = new URL('../../',import.meta.url), text = file => readFileSync(new 
 const html = text('site/index.html'), shell = text('site/run.sh'), power = text('site/run.ps1').replaceAll('\r','')
 
 test('the website loads only its own files, and each of them is built', () => {
-  const loaded = [...html.matchAll(/(?:src="|<link rel="(?:icon|stylesheet)" href=")([^"]+)"/g)].map(m => m[1])
+  const loaded = [...html.matchAll(/(?:src="|srcset="|<link rel="(?:icon|stylesheet)" href=")([^"]+)"/g)].map(m => m[1])
   assert.ok(loaded.length>7)
   for (const path of [...loaded,'/run.sh','/run.ps1']) assert.ok(PAGE[path.slice(1)],path)
   for (const file of [...Object.values(PAGE),...FILES]) assert.ok(existsSync(new URL(file,root)),file)
   assert.doesNotMatch(text('site/site.css')+text('site/site.js'),/https?:/)
   // The space of a picture is kept free with its real shape.
-  for (const [,file,w,h] of html.matchAll(/<img src="\/(\w+\.png)" width="(\d+)" height="(\d+)"/g)) {
+  for (const [,file,w,h] of html.matchAll(/(?:src|srcset)="\/([\w-]+\.png)" width="(\d+)" height="(\d+)"/g)) {
     const png = readFileSync(new URL('site/'+file,root))
     assert.equal(png.readUInt32BE(16)/png.readUInt32BE(20),w/h,file)
   }

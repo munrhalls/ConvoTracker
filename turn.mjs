@@ -63,11 +63,12 @@ async function show() {
   const main = document.querySelector('main')
   await sound(main,location.pathname.replace(/\/turns\/\d+$/,''),({ entry, check, logged }) => {
     if (!entry.turns[place()]) throw new Error('This turn is not in your logs any more. Claude Code deletes old logs.')
+    let seen
     const draw = () => {
       const index = place(), all = new URLSearchParams(location.search).has('all'), render = page => turnPage(entry,index,check,{ all, page })
       document.title = `TokenCostLens · turn ${index+1}`
       main.innerHTML = render()
-      if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,checkPage(main.innerHTML,logged,entry,{ turn:index, all:all || entry.turns[index].calls.length<=ROWS }))
+      if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,seen = checkPage(main.innerHTML,logged,entry,{ turn:index, all:all || entry.turns[index].calls.length<=ROWS }))
       // Long text is cut, with a way to read the rest.
       for (const text of main.querySelectorAll('.fold')) if (text.scrollHeight>text.clientHeight+1) text.insertAdjacentHTML('afterend','<button type="button" class="all" data-ctl="details" aria-expanded="false">Show all</button>')
       const back = document.querySelector('a.back')
@@ -76,7 +77,7 @@ async function show() {
     draw()
     main.addEventListener('click',event => {
       const button = event.target.closest('button[data-ctl]')
-      if (button?.dataset.ctl==='check') return openProof(proof(entry,check,{ only:place() }))
+      if (button?.dataset.ctl==='check') return openProof(proof(entry,check,{ only:place(), page:seen }))
       if (button?.dataset.ctl==='details') { const open = button.previousElementSibling.classList.toggle('open'); button.textContent = open ? 'Show less' : 'Show all'; button.setAttribute('aria-expanded',open); return }
       const a = event.target.closest('a[data-ctl=prevturn],a[data-ctl=nextturn],a[data-ctl=turnbox],a[data-ctl=more]')
       if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return

@@ -14,7 +14,7 @@ export const FILES = [...readdirSync(root).filter(f => f.endsWith('.mjs') && f!=
   'costs.css','topbar.css','claude-example.json','codex-example.json','research.json','package.json','LICENSE',
   ...styles('how-it-works'),...styles('conversation-detail'),'design/evidence/01-evidence.html','design/about/about-local.svg',
   ...['icon.svg','logo.svg','jost.woff2','OFL.txt'].map(f => 'design/topbar/'+f)].sort()
-export const PAGE = { 'index.html':'site/index.html', 'site.css':'site/site.css', 'site.js':'site/site.js', 'run.sh':'site/run.sh', 'run.ps1':'site/run.ps1', 'costs.png':'site/costs.png', 'conversation.png':'site/conversation.png', 'turn.png':'site/turn.png', 'preview.png':'site/preview.png',
+export const PAGE = { 'index.html':'site/index.html', 'site.css':'site/site.css', 'site.js':'site/site.js', 'run.sh':'site/run.sh', 'run.ps1':'site/run.ps1', 'costs.png':'site/costs.png', 'conversation.png':'site/conversation.png', 'turn.png':'site/turn.png', 'preview.png':'site/preview.png', 'costs-phone.png':'site/costs-phone.png', 'conversation-phone.png':'site/conversation-phone.png', 'turn-phone.png':'site/turn-phone.png',
   'llms.txt':'llms.txt', 'topbar.css':'topbar.css', 'logo.svg':'design/topbar/logo.svg', 'icon.svg':'design/topbar/icon.svg', 'jost.woff2':'design/topbar/jost.woff2', 'OFL.txt':'design/topbar/OFL.txt' }
 
 // A plain tar file (ustar), made here because the tar programs of the systems differ.

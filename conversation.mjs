@@ -258,18 +258,19 @@ async function show() {
   const [{ wedges },{ openProof, proof }] = await Promise.all([import('/how-wedges.mjs'),import('/proof.mjs')]), main = document.querySelector('main')
   await sound(main,location.pathname,({ entry, check, logged }) => {
     document.title = 'TokenCostLens · '+name(entry)
+    let seen
     const draw = () => {
       const open = [...main.querySelectorAll('#check details[open]')].map(fold => fold.className)
       main.innerHTML = conversation(entry,read(location.search,entry),check)
       // Read the page back after each drawing, and compare it with the log.
-      if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,checkPage(main.innerHTML,logged,entry))
+      if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,seen = checkPage(main.innerHTML,logged,entry))
       for (const fold of main.querySelectorAll('#check details')) fold.open = open.includes(fold.className)
       wedges()
     }
     draw()
     if (['#background','#check'].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView()
     main.addEventListener('click',event => {
-      if (event.target.closest('[data-ctl=check]')) return openProof(proof(entry,check,{ open:read(location.search,entry).turn }))
+      if (event.target.closest('[data-ctl=check]')) return openProof(proof(entry,check,{ open:read(location.search,entry).turn, page:seen }))
       const a = event.target.closest('a[href^="?"]')
       if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return
       event.preventDefault()

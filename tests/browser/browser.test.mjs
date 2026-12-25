@@ -163,6 +163,8 @@ for (const name of engines) test(name,async t => {
     await page.keyboard.press('Enter')
     await page.waitForSelector('dialog[open]')
     assert.match(await page.textContent('dialog'),/The same call in the log, unchanged/)
+    const [below,box] = await page.evaluate(() => ['#check','dialog'].map(where => document.querySelector(where).textContent.match(/[\d,]+ numbers? compared/)?.[0]))
+    assert.ok(below && below===box,`${box}, but the page says ${below}`)
     await page.keyboard.press('Escape')
     assert.deepEqual(await page.evaluate(() => [!!document.querySelector('dialog[open]'),document.activeElement.dataset.ctl]),[false,'check'])
   })

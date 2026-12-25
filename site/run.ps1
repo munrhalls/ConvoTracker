@@ -37,9 +37,9 @@
     if ("$version" -notmatch '^(\d+)\.(\d+)\.') { return $false }
     return ([int]$Matches[1] -gt 22) -or ([int]$Matches[1] -eq 22 -and [int]$Matches[2] -ge 23)
   }
-  function Expand-Files($file, $to) {
+  function Expand-Files($file, $to, $only) {
     New-Item -ItemType Directory -Force $to | Out-Null
-    & $tar -xf $file -C $to
+    if ($only) { & $tar -xf $file -C $to $only } else { & $tar -xf $file -C $to }
     if ($LASTEXITCODE -ne 0) { throw 'A download could not be unpacked. Run this command again.' }
   }
   # A virus scanner can hold new files for a moment.
@@ -83,8 +83,8 @@
     New-Item -ItemType Directory $work | Out-Null
 
     # Node
-    $found = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $node = if ($found) { $found.Path }
+    # Not Get-Command: without Node it searches every PowerShell module, which can take a minute.
+    $node = $env:PATH -split ';' | Where-Object { $_ } | ForEach-Object { try { [IO.Path]::Combine($_.Trim('"'), 'node.exe') } catch { } } | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
     if (-not ($node -and (Test-Node $node))) {
       $own = Join-Path $folder "node-$nodeVersion"
       $node = Join-Path $own 'node.exe'
@@ -96,7 +96,7 @@
         Write-Host 'Downloading Node (about 35 MB, only once)...'
         try { Get-File "$nodeSite/$nodeVersion/$name.zip" $zip } catch { throw "Node could not be downloaded ($($_.Exception.Message)). Check the internet connection, then run this command again." }
         if ((Get-Sum $zip) -ne $nodeSums[$cpu]) { throw 'The downloaded Node is not the official file (its SHA-256 differs). Nothing was installed.' }
-        Expand-Files $zip (Join-Path $work 'node')
+        Expand-Files $zip (Join-Path $work 'node') "$name/node.exe"
         Move-Folder (Join-Path $work "node\$name") $own
         if (-not (Test-Node $node)) { throw 'The official Node does not run on this system. Install Node 22.23 or later, then run this command again.' }
       }
