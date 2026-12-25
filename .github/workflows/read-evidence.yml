@@ -21,7 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
-      - run: node --test --test-timeout=60000
+      - run: node --test --test-timeout=180000
+        env:
+          # Started by hand, the start command also downloads the official Node.
+          REAL_NODE: ${{ github.event_name != 'pull_request' && '1' || '' }}
       # Safari itself. In this job because Mac runners are scarce: one is enough.
       - if: runner.os == 'macOS'
         run: sudo safaridriver --enable && node --test --test-timeout=180000 tests/browser/webdriver.test.mjs

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts TokenCostLens on Linux: https://tokencostlens.com
+# Starts TokenCostLens on macOS and Linux: https://tokencostlens.com
 #   curl -fsSL https://tokencostlens.com/run.sh | sh
 # It writes only to ~/.tokencostlens and never asks for a password.
 # 1. Uses the Node on this computer if it is new enough, or downloads the official one.
@@ -10,17 +10,18 @@ set -eu
 
 SITE=${TOKENCOSTLENS_SITE:-https://tokencostlens.com}
 HOME_DIR=${TOKENCOSTLENS_HOME:-$HOME/.tokencostlens}
-SOURCE=https://github.com/munrhalls/TokenCostLens
 NODE_SITE=${TOKENCOSTLENS_NODE_SITE:-https://nodejs.org/dist}
 NODE_VERSION=v22.23.2
 # From https://nodejs.org/dist/v22.23.2/SHASUMS256.txt
-NODE_SUM_x64=b294a556e639d64338823920e5866c21c02741742d2e1529ee1a225c1ec9252a
-NODE_SUM_arm64=013b59cfd2819703a6f4a14ab891fc46fc2a4e3f5bcd92de3fb4929b43e35b30
+NODE_SUM_linux_x64=b294a556e639d64338823920e5866c21c02741742d2e1529ee1a225c1ec9252a
+NODE_SUM_linux_arm64=013b59cfd2819703a6f4a14ab891fc46fc2a4e3f5bcd92de3fb4929b43e35b30
+NODE_SUM_darwin_x64=58e99022c2ff89395576cc7fd4d98cea24bb68081475d5f88b801ee8729fb026
+NODE_SUM_darwin_arm64=61130f394c1630d211dd50aecc4353d379480f36d3ac913cd85dbba1aed585c6
 
 say() { printf '%s\n' "$*"; }
 stop() { printf '%s\n' "$*" >&2; exit 1; }
 get() { curl -fsSL --connect-timeout 10 --retry 2 -o "$2" "$1"; }
-sum() { sha256sum "$1" | cut -d ' ' -f 1; }
+sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
 new_enough() { "$1" -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||a===22&&b>=23?0:1)' >/dev/null 2>&1; }
 
 find_node() {
@@ -29,12 +30,18 @@ find_node() {
   NODE=$HOME_DIR/node-$NODE_VERSION/bin/node
   if [ -x "$NODE" ] && new_enough "$NODE"; then return; fi
   case $(uname -m) in
-    x86_64 | amd64) cpu=x64 want=$NODE_SUM_x64 ;;
-    aarch64 | arm64) cpu=arm64 want=$NODE_SUM_arm64 ;;
+    x86_64 | amd64) cpu=x64 ;;
+    aarch64 | arm64) cpu=arm64 ;;
     *) stop "There is no ready-made Node for this processor ($(uname -m)). Install Node 22.23 or later, then run this command again." ;;
   esac
-  name=node-$NODE_VERSION-linux-$cpu
-  say "Downloading Node (57 MB, only once)…"
+  case $os-$cpu in
+    linux-x64) want=$NODE_SUM_linux_x64 ;;
+    linux-arm64) want=$NODE_SUM_linux_arm64 ;;
+    darwin-x64) want=$NODE_SUM_darwin_x64 ;;
+    darwin-arm64) want=$NODE_SUM_darwin_arm64 ;;
+  esac
+  name=node-$NODE_VERSION-$os-$cpu
+  say "Downloading Node (about 50 MB, only once)…"
   get "$NODE_SITE/$NODE_VERSION/$name.tar.gz" "$WORK/node.tar.gz" || stop "Node could not be downloaded. Check the internet connection, then run this command again."
   [ "$(sum "$WORK/node.tar.gz")" = "$want" ] || stop "The downloaded Node is not the official file (its SHA-256 differs). Nothing was installed."
   tar -xzf "$WORK/node.tar.gz" -C "$WORK"
@@ -71,12 +78,17 @@ port_state() {
   if [ "$code" = 7 ]; then echo free; else echo taken; fi
 }
 open_browser() {
-  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then xdg-open "$1" >/dev/null 2>&1 || true; fi
+  if [ "$os" = darwin ]; then open "$1" >/dev/null 2>&1 || true
+  elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then xdg-open "$1" >/dev/null 2>&1 || true; fi
 }
 
 main() {
-  [ "$(uname -s)" = Linux ] || stop "This command works on Linux for now. On macOS and Windows, run it from the source: $SOURCE#run-locally"
-  for tool in curl tar gzip sha256sum; do command -v "$tool" >/dev/null || stop "This needs the program $tool. Install it, then run this command again."; done
+  case $(uname -s) in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    *) stop "This command is for macOS and Linux. For Windows, see $SITE" ;;
+  esac
+  for tool in curl tar gzip; do command -v "$tool" >/dev/null || stop "This needs the program $tool. Install it, then run this command again."; done
   port=${TOKENCOSTLENS_PORT:-4317} last=$((${TOKENCOSTLENS_PORT:-4317} + 9))
   while :; do
     case $(port_state "$port") in
