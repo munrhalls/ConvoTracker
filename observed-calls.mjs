@@ -1,7 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseJson, replaceFile } from './local-files.mjs'
 
-const directory = new URL('./data/', import.meta.url)
+// The start script keeps this folder outside the app, so an update never deletes it.
+const directory = process.env.TOKENCOSTLENS_DATA ? pathToFileURL(resolve(process.env.TOKENCOSTLENS_DATA)+'/') : new URL('./data/', import.meta.url)
 
 // Match the readers' identity scopes. Claude forks can move an accepted
 // message to another transcript. Codex response IDs are local to a trace.
