@@ -1,6 +1,6 @@
 // Dollars at list price: tokens × published price, for each AI call. Everything above a call is a sum of
 // calls. This is not a bill and says nothing about a limit: see “How it works”, part 3, and Research.
-export const READ = '23 December 2026'
+export const READ = '25 December 2026'
 export const SOURCE = {
   'Claude Code':['https://platform.claude.com/docs/en/about-claude/pricing','Anthropic’s price list','dollars'],
   Codex:['https://help.openai.com/en/articles/20001106-codex-rate-card','OpenAI’s Codex rate card','credits']

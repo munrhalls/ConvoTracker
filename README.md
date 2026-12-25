@@ -60,6 +60,10 @@ Run `node --test` for all checks. The logs are the source of truth: [the tests](
 
 CI can run every test on all three systems: it starts the real app from a folder with spaces and accents and reads logs that are still being written. Every change is tested on Linux. The Windows and macOS runs are started by hand.
 
+## The website and the start command
+
+`site/` holds the page for tokencostlens.com, which is not online yet, and `site/run.sh`, which starts the app on Linux without Node or Git. `node site/build.mjs <new folder>` builds the website: the page, the script and the app archive with its SHA-256. With the script, the app's own data is in `~/.tokencostlens/data`.
+
 ## Browsers
 
 Use the browser you already have. TokenCostLens needs no extension and no particular browser.

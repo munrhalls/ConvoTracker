@@ -135,7 +135,7 @@ ${box('G','What can the tests not tell you?','<p>Tests make mistakes unlikely. T
   ['Tomorrow’s log format',`${p.name} can change how it writes logs. The app points out token kinds it does not know, but I would have to update it.`]]),'last')}
 
 <section class="own run"><h2>Run the tests yourself</h2>
-<p>Open a terminal in the app’s folder and type this. It also does step A on all your own logs, so it can take a minute or two. Nothing leaves your computer.</p>
+<p>Get <a data-ctl="external" href="https://github.com/munrhalls/TokenCostLens" target="_blank" rel="noreferrer">the source code</a>, open a terminal in its folder and type this. It also does step A on all your own logs, so it can take a minute or two. Nothing leaves your computer.</p>
 <pre>node --test</pre><p class="limit">At the end, look for “fail 0”.</p></section></details>`
 }
 

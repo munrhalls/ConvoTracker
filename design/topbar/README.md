@@ -11,7 +11,7 @@ The bar is `topbar.mjs`. The shared look is `topbar.css` in the project root. Ev
 ## Rules
 
 1. **Black, white and greys.** The one color is red, and it marks a failed check or a coverage warning.
-2. **Data uses the greys of the ring in the logo**, the same on every page: cached context `#d0d0d0`, new input `#8c8c8c`, cache write `#4d4d4d`, output `#000`. Claude Code is `#000` and Codex `#8c8c8c`, always with the name beside it.
+2. **Data uses the greys of the ring in the logo**, the same on every page: cache read `#d0d0d0`, new input `#8c8c8c`, cache write `#4d4d4d`, output `#000`. Claude Code is `#000` and Codex `#8c8c8c`, always with the name beside it.
 3. **One font, Jost.** Titles and large numbers are Light (300), text is 400, emphasis is 500. Log text and commands stay monospace.
 4. **Lines are 1px.** The chosen box has 2px.
 5. **Buttons, menus and tabs are pills**, like the menu in the bar. The chosen one is filled black.
