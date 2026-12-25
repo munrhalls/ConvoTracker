@@ -1,4 +1,4 @@
-import { dayName, KIND_KEYS, LEVELS, money, moneyParts, ORDERS, period, PERIODS, share, step, view } from './costs.mjs'
+import { breakdown, BREAKDOWNS, dayName, GROUPS, KIND_KEYS, LEVELS, money, moneyParts, ORDERS, period, PERIODS, SEVERAL, share, step, view } from './costs.mjs'
 
 // The Costs screen. Its whole state is in the address, and every control is a link to another
 // state. So Back, reload, a new tab and the keyboard need no code of their own.
@@ -18,19 +18,31 @@ const LEVEL_NAMES = { conversations:'Conversations', turns:'Turns', calls:'AI ca
 const TOOLS = { claude:'Claude Code', codex:'Codex' }
 export const LABEL = 'Estimated cost at list price. Not your bill, not your limit.'
 const ROWS = 5, MORE = 20
+const BY = { tool:'By tool', model:'By model', project:'By project', effort:'By effort', typed:'Typed or scripted', agent:'Main or subagent' }
+const NOTES = { tool:'Dollars are for the whole AI call that used the tool. The log has no price for a tool alone.', several:'AI calls that used more than one tool, by combination.', effort:'The effort level in the log.',
+  typed:'Scripted: started with claude -p, the Agent SDK or codex exec.', agent:'Subagent: a helper that the AI started, with a log of its own. Codex files its automatic reviews here too.' }
+// How a group is named on screen. The log's own word, except where the log says nothing.
+const groupName = (by,key) => ({ tool:{ '':'No tool', [SEVERAL]:'Several tools' }, model:{ '':'Model not logged' }, project:{ '':'No project' }, typed:{ typed:'Typed', scripted:'Scripted' }, agent:{ main:'Main', subagent:'Subagent' } })[by]?.[key]
+  ?? (by==='effort' ? `${key.split('/')[1] || 'not logged'} · ${key.split('/')[0]}` : key)
 
 // Address: #costliest/turns/7-days?tool=codex&kind=output
+// A breakdown is open with by=tool, and one of its groups with group=Bash. The rest of the address then
+// still says where the reader came from, so leaving the group leads back there.
 export function read(hash,now) {
   const [path,query = ''] = hash.replace(/^#/,'').split('?'), [order,level,name] = path.split('/'), q = new URLSearchParams(query)
+  const by = BREAKDOWNS.includes(q.get('by')) || q.get('by')==='several' ? q.get('by') : undefined, inside = by && q.has('group') ? q.get('group') : undefined
   return { order:ORDERS.includes(order) ? order : 'costliest', level:LEVELS.includes(level) ? level : 'conversations', period:period(name,now) ? name : '7-days',
-    tool:TOOLS[q.get('tool')] && q.get('tool'), kind:level==='kinds' && KIND_KEYS.includes(q.get('kind')) ? q.get('kind') : undefined,
-    scripted:level==='conversations' && q.has('scripted') ? q.get('scripted') : undefined, zero:q.has('zero'), runs:q.has('runs'), rows:Math.max(ROWS,Number(q.get('rows')) || ROWS) }
+    tool:TOOLS[q.get('tool')] && q.get('tool'), kind:(level==='kinds' || inside!==undefined) && KIND_KEYS.includes(q.get('kind')) ? q.get('kind') : undefined,
+    scripted:level==='conversations' && q.has('scripted') ? q.get('scripted') : undefined, zero:q.has('zero'), runs:q.has('runs'), by, group:inside, groups:Math.max(ROWS,Number(q.get('groups')) || ROWS), rows:Math.max(ROWS,Number(q.get('rows')) || ROWS) }
 }
 export function write(s) {
   const q = new URLSearchParams()
   if (s.tool) q.set('tool',s.tool)
   if (s.kind) q.set('kind',s.kind)
   if (s.scripted!==undefined) q.set('scripted',s.scripted)
+  if (s.by) q.set('by',s.by)
+  if (s.by && s.group!==undefined) q.set('group',s.group)
+  if (s.by && s.groups>ROWS) q.set('groups',s.groups)
   for (const key of ['zero','runs']) if (s[key]) q.set(key,'1')
   if (s.rows>ROWS) q.set('rows',s.rows)
   return `#${s.order}/${s.level}/${s.period}${q.size ? '?'+q : ''}`
@@ -62,7 +74,7 @@ const bar = (parts,cost,most) => `<span class="amount" aria-hidden="true">${cost
 
 // The ring, the total in its middle, and what it is made of. Each part opens its kind of token.
 function ring(total,s) {
-  const parts = moneyParts(total.parts,total.cost ?? 0), to = key => write({ ...s, ...FRESH, level:'kinds', kind:key, scripted:undefined })
+  const parts = moneyParts(total.parts,total.cost ?? 0), to = key => write({ ...s, ...FRESH, kind:key, ...s.group===undefined && { level:'kinds', scripted:undefined } })
   let at = 0
   const slices = total.cost ? KIND_KEYS.map((key,i) => {
     const part = 100*total.parts[i]/total.cost, from = at
@@ -85,7 +97,9 @@ function row(i,n,s,most,all) {
   const facts = {
     conversation:() => [address(i),title(i.e),`${html(i.e.project ?? '')}${i.e.project ? ' · ' : ''}${when(i.time)} · ${TOOL(i.e)} · ${i.turns<i.e.turns.length ? `${i.turns} of ${count(i.e.turns.length,'turn')} in this period` : count(i.turns,'turn')}${marks(i.e)}`],
     turn:() => [`${address(i)}?turn=${i.index+1}${s.kind ? '&kind='+s.kind : ''}`,prompt(i.turn),`${when(i.time)} · ${count(i.turn.calls.length,'AI call')} · turn ${i.index+1} of ${title(i.e)}${marks(i.e)}`],
-    call:() => [`${address(i)}?turn=${i.index+1}&call=${i.n+1}`,i.call.tools.length ? html(i.call.tools.join(', ')) : 'Answer, no tool',`${when(i.time)} · AI call ${i.n+1} of turn ${i.index+1}: ${prompt(i.turn)}${marks(i.e)}`],
+    call:() => { const tools = i.call.tools.length ? html(i.call.tools.join(', ')) : 'Answer, no tool', where = `AI call ${i.n+1} of turn ${i.index+1}`
+      // In the list of one tool, its name says nothing new. The prompt does.
+      return [`${address(i)}?turn=${i.index+1}&call=${i.n+1}`,...['tool','several'].includes(s.by) && s.group!==undefined ? [prompt(i.turn),`${tools} · ${when(i.time)} · ${where}${marks(i.e)}`] : [tools,`${when(i.time)} · ${where}: ${prompt(i.turn)}${marks(i.e)}`]] },
     scripted:() => [write({ ...s, ...FRESH, scripted:i.project }),`${count(i.count,'scripted run')}`,`${html(i.project || 'No project')} · started by a script, not typed · newest ${when(i.time)}`],
     kind:() => [write({ ...s, ...FRESH, kind:i.key }),NAMES[i.key],ABOUT[i.key]]
   }[i.type]
@@ -97,6 +111,27 @@ function row(i,n,s,most,all) {
 }
 
 const FOLDS = { zero:f => count(f.count,'item')+' at $0', scripted:(f,s) => `${num(f.count)} scripted ${s.level==='calls' ? 'AI call' : 'turn'}${f.count===1 ? '' : 's'} · ${money(f.cost)}` }
+
+// One line for each breakdown, with its biggest group. One is open at a time.
+function breakdowns(mine,s,p) {
+  // Only what the logs can tell apart: with one group there is nothing to compare.
+  const apart = by => { const found = new Set(); return mine.some(e => e.turns.some(turn => turn.calls.some(call => found.add(GROUPS[by]({ e, turn, call })).size>1))) }
+  const lines = BREAKDOWNS.filter(apart).map(by => {
+    const top = breakdown(mine,by,p)[0], open = s.by===by || by==='tool' && s.by==='several'
+    // An open line closes. Closing keeps the group that is on the list, if there is one.
+    return `<li${open ? ' class="on"' : ''}><a data-ctl="breakdown" href="${html(write({ ...s, by:open ? undefined : by, group:undefined, groups:ROWS, ...s.group!==undefined && { ...FRESH, kind:s.level==='kinds' ? s.kind : undefined } }))}" aria-expanded="${open}"><i aria-hidden="true">${open ? '▾' : '▸'}</i><b>${BY[by]}</b>${top && !open ? `<span>${html(groupName(by,top.key))}</span><strong data-n="top:${by}">${money(top.cost)}</strong>` : ''}</a>${open ? groupList(mine,s,p) : ''}</li>`
+  })
+  return lines.length ? `<ul class="by" aria-label="Breakdowns">${lines.join('')}</ul>` : ''
+}
+function groupList(mine,s,p) {
+  const all = breakdown(mine,s.by,{ ...p, order:s.order }), rows = all.slice(0,s.groups), most = Math.max(0,...rows.map(g => g.cost ?? 0)), left = all.length-rows.length
+  const up = s.by==='several' ? link('chip',write({ ...s, by:'tool', group:undefined, groups:ROWS }),'Several tools <i>×</i>',{ cls:'chip' }) : ''
+  return `<div class="groups"><p class="label">${NOTES[s.by] ?? ''}${up}</p><ol class="rows">${rows.map((g,n) => {
+    // “Several tools” opens to its combinations, every other group to its AI calls.
+    const inside = s.by==='tool' && g.key===SEVERAL, to = write({ ...s, ...FRESH, ...inside ? { by:'several', group:undefined, groups:ROWS } : { group:g.key } }), cost = money(g.cost)
+    return `<li><a data-ctl="group" href="${html(to)}"${g.key===s.group ? ' class="on" aria-current="true"' : ''}><span class="n">${s.order==='chronological' ? '' : n+1}</span><span class="what"><b>${html(groupName(s.by,g.key))}</b><small>${count(g.count,'AI call')} · newest ${when(g.time)}</small></span>${bar(g.parts,g.cost,most)}<strong${cost.length>8 ? ' class="long"' : ''} data-n="group:${html(s.by+'/'+g.key)}">${html(cost)}</strong></a></li>`
+  }).join('') || '<li class="label">No AI calls in this period.</li>'}</ol>${left ? link('more',write({ ...s, groups:s.groups+MORE }),left<=MORE ? `Show all ${num(all.length)}` : `Show ${MORE} more <small>of ${num(left)}</small>`,{ cls:'more' }) : ''}</div>`
+}
 
 export function page(data,hash,now = Date.now()) {
   const { entries } = data, s = read(hash,now)
@@ -114,23 +149,29 @@ export function page(data,hash,now = Date.now()) {
   }
   const p = period(s.period,now), v = view(entries,{ ...s, provider:TOOLS[s.tool], from:p.from, to:p.to })
   const rows = v.items.slice(0,s.rows), most = Math.max(0,...rows.map(i => i.cost ?? 0)), left = v.items.length-rows.length
+  const grouped = s.group!==undefined, away = { by:undefined, group:undefined }
   const to = change => write({ ...s, ...FRESH, ...change })
-  const head = s.scripted!==undefined ? 'scripted runs' : s.kind ? 'turns by '+NAMES[s.kind].toLowerCase() : s.level==='calls' ? 'AI calls' : LEVEL_NAMES[s.level].toLowerCase()
-  const chip = s.scripted!==undefined ? link('chip',to({ scripted:undefined }),html(s.scripted || 'No project')+' <i>×</i>',{ cls:'chip' }) : s.kind ? link('chip',to({ kind:undefined }),NAMES[s.kind]+' <i>×</i>',{ cls:'chip' }) : ''
+  // Leaving a group: a kind of token chosen inside it goes too, unless the list was about that kind before.
+  const out = { group:undefined, kind:s.level==='kinds' ? s.kind : undefined }
+  const head = grouped ? 'AI calls' : s.scripted!==undefined ? 'scripted runs' : s.kind ? 'turns by '+NAMES[s.kind].toLowerCase() : s.level==='calls' ? 'AI calls' : LEVEL_NAMES[s.level].toLowerCase()
+  const chip = [grouped && link('chip',to(out),html(groupName(s.by,s.group))+' <i>×</i>',{ cls:'chip' }), s.kind && link('chip',to({ kind:undefined }),NAMES[s.kind]+' <i>×</i>',{ cls:'chip' }),
+    !grouped && s.scripted!==undefined && link('chip',to({ scripted:undefined }),html(s.scripted || 'No project')+' <i>×</i>',{ cls:'chip' })].filter(Boolean).join('')
   const folds = v.folded.map(f => link(f.name==='zero' ? 'zero' : 'showscripted',write({ ...s, [f.name==='zero' ? 'zero' : 'runs']:!f.open }),`${f.open ? 'Hide' : 'Show'} ${FOLDS[f.name](f,s)}`,{ cls:'fold' })).join('')
   const body = v.items.length || v.folded.length ? `${folds}<ol class="rows">${rows.map((i,n) => row(i,n+1,s,most,v.total)).join('')}</ol>${left ? link('more',write({ ...s, rows:s.rows+MORE }),left<=MORE ? `Show all ${num(v.items.length)}` : `Show ${MORE} more <small>of ${num(left)}</small>`,{ cls:'more' }) : ''}`
-    : `<p class="empty">No conversations${s.tool ? ' with '+TOOLS[s.tool] : ''} in this period.</p>${link('period',to({ period:dayName(newest), scripted:undefined }),'Go to the newest day with conversations: '+date(newest,{ weekday:'short' }),{ cls:'more' })}`
-  return `<div class="controls"><nav class="seg order" aria-label="Order">${ORDERS.map(o => link('order',to({ order:o, scripted:s.scripted, kind:s.kind }),ORDER_NAMES[o],{ on:o===s.order })).join('')}</nav>
-    ${both ? `<nav class="seg" aria-label="AI tool">${[[undefined,'Both'],...Object.entries(TOOLS)].map(([key,name]) => link('tool',to({ tool:key }),name,{ on:key===s.tool })).join('')}</nav>` : ''}${periodControl(s,now,first)}</div>
-  <nav class="levels" aria-label="What to rank">${LEVELS.map(l => link('level',to({ level:l, kind:undefined, scripted:undefined }),LEVEL_NAMES[l],{ on:l===s.level })).join('<i aria-hidden="true">→</i>')}</nav>
+    : grouped ? `<p class="empty">No AI calls of this group${s.tool ? ' with '+TOOLS[s.tool] : ''} in this period.</p>` : `<p class="empty">No conversations${s.tool ? ' with '+TOOLS[s.tool] : ''} in this period.</p>${link('period',to({ period:dayName(newest), scripted:undefined }),'Go to the newest day with conversations: '+date(newest,{ weekday:'short' }),{ cls:'more' })}`
+  return `<div class="controls"><nav class="choice order" aria-label="Order">${ORDERS.map(o => link('order',to({ order:o }),ORDER_NAMES[o],{ on:o===s.order })).join('')}</nav>
+    ${both ? `<nav class="choice" aria-label="AI tool">${[[undefined,'Both'],...Object.entries(TOOLS)].map(([key,name]) => link('tool',to({ tool:key }),name,{ on:key===s.tool })).join('')}</nav>` : ''}${periodControl(s,now,first)}</div>
+  <nav class="levels" aria-label="What to rank">${LEVELS.map(l => link('level',to({ level:l, kind:undefined, scripted:undefined, ...grouped && away }),LEVEL_NAMES[l],{ on:l===(grouped ? 'calls' : s.level) })).join('<i aria-hidden="true">→</i>')}</nav>
   ${note}${data.skipped ? '<p class="note">Some logs could not be opened, so totals may be too low.</p>' : ''}
-  <div class="two">${ring(v.total,s)}<section class="list"><h1>${s.level==='kinds' && !s.kind ? 'What the tokens cost' : s.order==='chronological' ? `${head[0].toUpperCase()+head.slice(1)}, newest first` : `${ORDER_NAMES[s.order]} ${head}`}${chip}</h1>${body}</section></div>`
+  <div class="two">${ring(v.total,s)}<section class="list"><h1>${s.level==='kinds' && !s.kind && !grouped ? 'What the tokens cost' : s.order==='chronological' ? `${head[0].toUpperCase()+head.slice(1)}, newest first` : `${ORDER_NAMES[s.order]} ${head}`}${chip}</h1>${body}</section></div>${breakdowns(mine,s,p)}`
 }
 
 // Old addresses of the screens this one replaced, and of those that moved.
 export function moved(hash,now) {
   const [screen,...rest] = hash.replace(/^#/,'').split('?')[0].split('/')
-  if (['turn','about','evidence'].includes(screen)) return '/app'+hash
+  if (screen==='turn') return /^\d+$/.test(rest[1]) ? `/conversations/${rest[0]}/${rest[1]}/turns/${Number(rest[2]) || 1}` : '/'
+  if (screen==='about') return '/about'
+  if (screen==='evidence') return rest[0]==='claude' ? '/evidence/claude' : '/evidence'
   if (screen==='day') return '/'+write({ ...read('',now), period:period(rest[0],now) ? rest[0] : 'today' })
   if (screen==='summaries') return '/'
 }
@@ -162,7 +203,8 @@ async function show() {
   main.addEventListener('click',event => {
     const a = event.target.closest('a[data-ctl]')
     keep()
-    clicked = a && { ctl:a.dataset.ctl, text:a.textContent, rows:main.querySelectorAll('.rows>li').length, y:scrollY }
+    clicked = a && { ctl:a.dataset.ctl, text:a.textContent, list:a.closest('.groups') ? '.groups' : '.list', y:scrollY }
+    if (a) Object.assign(clicked,{ rows:main.querySelectorAll(clicked.list+' .rows>li').length, n:[...main.querySelectorAll(`[data-ctl="${a.dataset.ctl}"]`)].indexOf(a) })
   })
   addEventListener('pagehide',keep)
   addEventListener('hashchange',() => {
@@ -170,11 +212,11 @@ async function show() {
     clicked = undefined
     draw()
     // Rows that appear in place keep the reader's place. Back returns to where the reader was.
-    const stay = ['more','zero','showscripted','order','tool','level','step'].includes(from?.ctl)
+    const stay = ['breakdown','more','zero','showscripted','order','tool','level','step'].includes(from?.ctl)
     scrollTo(0,from ? stay ? from.y : 0 : history.state?.y ?? 0)
     if (!from) return
     const same = [...main.querySelectorAll(`[data-ctl="${from.ctl}"]`)]
-    const next = from.ctl==='more' ? main.querySelectorAll('.rows>li')[from.rows]?.querySelector('a') : same.find(a => a.textContent===from.text) ?? (from.ctl==='period' ? main.querySelector('summary') : same[0])
+    const next = from.ctl==='more' ? main.querySelectorAll(from.list+' .rows>li')[from.rows]?.querySelector('a') : from.ctl==='breakdown' ? same[from.n] : same.find(a => a.textContent===from.text) ?? (from.ctl==='period' ? main.querySelector('summary') : same[0])
     next?.focus({ preventScroll:true })
   })
   main.addEventListener('submit',event => {

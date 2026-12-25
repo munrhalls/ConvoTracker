@@ -14,159 +14,69 @@ html body { padding-top:88px;font-synthesis:none;font-variant-numeric:tabular-nu
 .appbar nav :is([aria-current],.on) { background:#fff;color:#000 }
 .appbar a.back { margin-left:auto;padding:5px 12px;border:1px solid #333;border-radius:99px;color:#fff;font-weight:300;text-decoration:none;white-space:nowrap }
 .appbar a.back + nav { margin-left:0 }
+@media (max-width:1040px) { .appbar a.back + nav a { padding:5px 10px } }
 .appbar :is(a,button):focus-visible { outline:3px solid #8c8c8c;outline-offset:1px;border-radius:99px }
 
 /* Type: large text is light, like the name in the bar. Small capitals are spaced. */
-:is(h1,h2,.q),:is(.about-page,#inspection) :is(h2,h2.part),.rk-h h2,.ch,.top .date,.pager .t,.ev :is(h1,h2,.big),#background h2,.tl h4 { font-weight:300;letter-spacing:.02em }
+:is(h1,h2,.q),.ev :is(h1,h2,.big),#background h2,.tl h4 { font-weight:300;letter-spacing:.02em }
 :is(.chunk,.calc,aside) h3,:is(.trans,.land,.three) h4,.sh h5,.lvl .name,.res,.sec>.side,.src { font-weight:400;letter-spacing:.02em }
-:is(.nums,.st) b,:is(.nums,.main .side .nums) div b,.about-page .big b,.big,.three strong,:is(.res,.total) b,.pl.main b,.cum .big,#background .bgn>b:first-child { font-weight:300 }
-.main .side .nums div b,.st b { font-size:21px }
-.ch,.rk-h h2,.about-page h2.part { font-size:23px }
-.about-page h2,#inspection h2 { font-size:19px }
-.top .date,.pager .t { font-size:21px }
-:is(.pan,.about-page) h3,.card .sec,.tr.th,.tag,.sm-rng label { font-weight:400;letter-spacing:.1em }
+.big,.three strong,:is(.res,.total) b,.pl.main b,.cum .big,#background .bgn>b:first-child { font-weight:300 }
 :is(h1,h2,h3,h4) { text-wrap:balance }
 
 /* Lines are thin. */
-:is(.chunk,.trans,.land,aside,.sec>.side,.tl,.turn>.tr,.cum,.weigh,.later),.three>div,#background,.bgs>div,.key,.ev :is(.box,.map li),.about-page .privacy { border-width:1px }
+:is(.chunk,.trans,.land,aside,.sec>.side,.tl,.turn>.tr,.cum,.weigh),.three>div,#background,.bgs>div,.key,.ev :is(.box,.map li) { border-width:1px }
 :is(.chunk,.trans,.land,aside,.sec>.side,.tl,.turn>.tr,.cum,.weigh),.three>div,#background,.ev .box { border-radius:12px }
 :is(.pk>div,.it code,.term,.seg,.src),.ev .bar i { border-width:1px }
 .seg { margin-left:-1px }
 :is(.chunk,.trans,.col)::before { border-width:1px!important;border-radius:99px!important;font-weight:400!important;font-size:13px!important;letter-spacing:.1em!important }
 :is(.seg.sel,.seg.pick) { border-width:2px }
-.rule { height:1px }
 .ev .big { border-top-width:1px }
 .brace path { stroke-width:3 }
-.equation { border-left-width:1px }
-.card,.pan,.about-page .ac { border-radius:12px }
-.card { border-left:1px solid var(--line) }
-textarea[data-note] { line-height:20px }
-.card.bad { border:1px solid #c8564f }
-.card .meta>b:first-child::before { content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:7px }
-.setup { border:1px solid #000;border-radius:12px }
 
 /* Dotted, like the beam in the logo: what is guessed, missing, or only an outline. */
-.gap .ln { border-left-style:dotted }
-.pan .dn,.later,.ev :is(.slip,.bad,.map .on) { border-style:dotted }
-.pan .dn,.later,.ev :is(.slip,.bad) { border-color:#8c8c8c!important }
+.ev :is(.slip,.bad,.map .on) { border-style:dotted }
+.ev :is(.slip,.bad) { border-color:#8c8c8c!important }
 
 /* Pills, like the menu in the bar. */
-.cta,.cta-row :is(.go,.cta),.cta-row .cta[aria-expanded=true],button.back,.setup button,.warn button,.coverage-warning,.sm-page .sm-act button,.ev .own button { border-radius:99px }
+.cta { border-radius:99px }
 .lvl .name { border-radius:12px }
 @media (min-width:1240.02px) { .turns .tr { column-gap:12px } }
-.k.t { box-shadow:inset 0 0 0 1px #d0d0d0 }
-.cta-row .go { background:#000;font-size:14px;font-weight:400;padding:10px 18px }
-.cta-row .go:hover,.cta:hover { background:#333 }
-.cta-row .cta,.cta-row .cta[aria-expanded=true] { border:1px solid #000;font-weight:400;padding:9px 16px }
-.cta,.setup button,.sm-page .sm-act .sm-go,.ev .own button { font-weight:400 }
-.nav,button.nav,.cm button { border-radius:50% }
-.cg :is(button,.off) { border-radius:99px }
-.rk-seg { padding:3px;border-radius:99px }
-.rk-seg button { border-radius:99px }
+.cta:hover { background:#333 }
+.cta { font-weight:400 }
+.nav { border-radius:50% }
 #tabs { border:0;gap:6px;align-items:center }
 #tabs span,#tabs span.on { margin:0;padding:8px 24px;font-size:16px;font-weight:300;border:1px solid #d0d0d0;border-radius:99px;color:#000 }
 #tabs span.on { border-color:#000;color:#fff }
 #tabs span a::after { border-radius:99px }
-.proofs { display:flex;flex-wrap:wrap;gap:6px }
-.proofs button { font:inherit;font-size:16px;font-weight:300;padding:8px 24px;border:1px solid #d0d0d0;border-radius:99px;background:#fff;color:#000;cursor:pointer }
-.proofs button:hover { background:#f0f0f0 }
-.proofs button.on { border-color:#000;background:#000;color:#fff;cursor:default }
-:is(.tabs,.top,.sm-page,.about-page,.ev,#tabs) :is(a,button):focus-visible { outline-color:#000 }
+:is(.ev,#tabs) a:focus-visible { outline-color:#000 }
 
 /* Data is in the four greys of the ring in the logo, with a thin gap between parts. */
-.bar,.qb,.cs .bb { background:#f1f1f1 }
+.bar { background:#f1f1f1 }
 .ev .bar { background:none }
 .ev i.ok { background:#8c8c8c }
 .ev i.late { background:#000 }
-:is(.bar,.mb,.m,.rk-b)>i+i { box-shadow:-1px 0 #fff }
-:is(.chart,.ev) .bar>i+i { box-shadow:none }
 
-/* The one color in the app marks a failed check. */
-.grade { border-radius:99px;font-weight:400;padding:0 9px }
-.grade.Verified { background:#000;color:#fff }
-.grade.Partial { background:#e4e4e4 }
-
-/* From tokens to usage. */
-#estimate,.est-page { font-size:16px;line-height:1.5;color:#000 }
+/* Part 3 of How it works: why dollars stand in for usage. */
+.est-page { font-size:16px;line-height:1.5;color:#000 }
 .est-page { box-sizing:border-box;width:auto;max-width:1220px;margin:40px auto 80px;padding:0 30px }
-:is(#estimate,.est-page,#usage-proof,.about-usage) :is(h3,h4) { margin:22px 0 6px;font-size:18px;font-weight:400;letter-spacing:.02em;text-transform:none }
-:is(#estimate,.est-page,#usage-proof,.about-usage) p { margin:0 0 10px }
-:is(#estimate,.est-page,.weigh) a,.about-usage a { color:#000 }
+.est-page :is(h3,h4) { margin:22px 0 6px;font-size:18px;font-weight:400;letter-spacing:.02em;text-transform:none }
+.est-page p { margin:0 0 10px }
+:is(.est-page,.weigh) a { color:#000 }
 .est-page>h2 { font-size:36px;text-align:center;margin:0 0 10px }
-#usage>p.lead,#estimate>p.lead { max-width:860px;margin:0 auto 22px;font-size:18px;text-align:center }
 .est-small { font-size:15px;color:#5c5c5c }
-.est-top { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:0 0 18px;padding:0;list-style:none }
-.est-top>div { border:1px solid #000;border-radius:12px;padding:12px 18px;background:#fff }
-#estimate .est-top h3 { margin:0 0 4px;font-size:16px }
-.est-list { margin:0 0 18px;padding-left:22px }
-.est-n { font-size:30px;font-weight:300;line-height:1.2 }
-.est-two { display:grid;grid-template-columns:90px 1fr;gap:8px 14px;align-items:center;margin:14px 0 }
-.est-two small { display:block;font-size:14px;color:#5c5c5c }
-.est-bar { display:flex;height:26px;background:#f1f1f1 }
-.est-bar>i+i { box-shadow:-1px 0 #fff }
 table.est { width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:16px }
 table.est :is(th,td) { padding:7px 10px;border-top:1px solid #d0d0d0;text-align:right;vertical-align:top;font-weight:400 }
 table.est tr:first-child :is(th,td) { border-top:0;color:#5c5c5c }
-table.est :is(th,td):first-child,table.know :is(th,td) { text-align:left }
+table.est :is(th,td):first-child { text-align:left }
 table.est td i { display:inline-block;width:12px;height:12px;margin-right:8px }
-table.est .est-sum td { border-top:1px solid #000 }
 @media (max-width:700px) { table.est { display:block;overflow-x:auto } }
 
-/* Part 3 of How it works: sums in boxes like part 1, cards like part 2. */
-#usage h3.est-q { margin:52px 0 18px;font-size:30px;font-weight:300;text-align:center }
-#usage .est-mid { max-width:860px;margin:10px auto 26px;text-align:center }
-.est-eq { display:flex;align-items:stretch;gap:12px;margin:0 0 4px }
-.est-eq>div { flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 10px;border:1px solid #000;border-radius:12px;background:#fff;text-align:center }
-.est-eq>div.sum { flex-grow:1.35;background:#000;color:#fff }
-.est-eq>b { align-self:center;font-size:30px;font-weight:300 }
-.est-eq strong { display:block;font-size:34px;font-weight:300;line-height:1.3 }
-.est-eq small { font-size:14px }
-.est-eq>.carried { background:#d0d0d0;border-color:#d0d0d0 }
-.est-eq>.fresh { background:#8c8c8c;border-color:#8c8c8c }
-.est-eq>.write { background:#4d4d4d;border-color:#4d4d4d;color:#fff }
-.est-eq>.output { background:#000;color:#fff }
 .est-box { border:1px solid #000;border-radius:12px;background:#fff;padding:18px 24px }
-#usage .est-box>:last-child { margin-bottom:0 }
-.est-box .est-bar { height:44px }
-.est-mix { display:flex;flex-wrap:wrap;gap:14px;margin:22px 0 0;padding:0;list-style:none;text-align:center }
-.est-mix li { flex:1 1 180px }
-.est-mix li>* { display:block }
-.est-mix i,.est-mix small { font-style:normal }
-.est-mix i { display:inline-block;width:12px;height:12px;margin-right:8px }
-.est-mix strong { font-size:52px;font-weight:300;line-height:1.2 }
-.est-three { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 14px;text-align:center }
-.est-three>div { border:1px solid #000;border-radius:12px;background:#fff;padding:18px 24px }
-#usage .est-three h4 { margin:0;font-size:20px }
-.est-three strong { display:block;white-space:nowrap;font-size:clamp(38px,4.6vw,64px);font-weight:300;line-height:1.3 }
-table.est .est-m { display:flex;align-items:center;justify-content:flex-end;gap:10px }
-.est-m>span { flex:1;min-width:60px }
-table.est .est-m i { display:block;height:12px;margin:0;background:#8c8c8c }
-table.est :is(th,td):last-child .est-m i { background:#000 }
-.est-not { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none }
-.est-not li { border:1px dotted #8c8c8c;border-radius:12px;padding:14px 18px }
-@media (max-width:700px) { .est-eq { flex-direction:column;gap:6px } .est-eq>div { flex:none } .est-three,.est-not { grid-template-columns:minmax(0,1fr) } .est-box { padding:14px } table.est .est-m>span { display:none } }
-@media (forced-colors:active) { .est-mix i,table.est .est-m i { forced-color-adjust:none } }
-/* Step 6 of the evidence pages: the same windows, in tokens and in tokens x price. */
-.fits { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 40px }
-.fit { display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 14px;align-items:center }
-#usage-proof .fit h3,.fit p { grid-column:1/-1;margin:0 }
-.fit h3 small { font-size:14px;color:#5c5c5c }
-.fit i { display:block;height:26px }
-.fit p { font-size:18px }
-.own-fit { margin-top:18px }
-.own-fit summary { cursor:pointer;text-decoration:underline;text-underline-offset:3px }
-#usage-proof .two h3 { margin-top:0 }
-#usage-proof .own-fit p { margin-top:10px }
-@media (max-width:700px) { .fits { grid-template-columns:minmax(0,1fr) } }
-@media (forced-colors:active) { .fit i { forced-color-adjust:none } }
+@media (max-width:700px) { .est-box { padding:14px } }
 
 /* Steps on the evidence pages: a thin number instead of a filled block. */
 .ev .no,.ev .adv .no { background:none;color:#000;border:1px solid #000;border-radius:12px;font-weight:300;font-size:52px }
 .ev .last .no,.ev .adv.last .no { background:none;border-style:dotted }
 .ev .so { font-weight:400 }
 
-.about-page .privacy { max-width:820px;background:#000;border:0;color:#fff }
-.about-page .privacy h2 { color:#fff;font-size:26px }
-.about-page .privacy svg { background:#000 }
-
-@media (forced-colors:active) { :is(.est-bar,table.est) i { forced-color-adjust:none } .appbar nav :is([aria-current],.on),.proofs button.on { forced-color-adjust:none;background:Highlight;color:HighlightText } }
+@media (forced-colors:active) { table.est i { forced-color-adjust:none } .appbar nav :is([aria-current],.on) { forced-color-adjust:none;background:Highlight;color:HighlightText } }

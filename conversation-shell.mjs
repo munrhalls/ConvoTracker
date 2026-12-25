@@ -19,13 +19,30 @@ const PAGE = `#conversation{box-sizing:border-box;width:auto;max-width:1240px;ma
 #conversation .leg{display:flex;justify-content:center;gap:26px;margin:0 0 12px;font-size:16px}#conversation .leg i{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-1px}
 #checked{margin-top:40px}@media (forced-colors:active){.sums i,.every rect,.seg.kind,.order a.on{forced-color-adjust:none}}`
 
+const TURN = `
+.pager{display:flex;align-items:center;justify-content:center;gap:18px}#conversation .pager h1{margin:0}.pager{margin-bottom:8px}.pager .nav{text-decoration:none;color:#000}
+#conversation .of{quotes:none;color:#000}#conversation .kinds{display:flex;width:100%;max-width:900px;margin:26px auto 0;height:96px!important}#conversation .kinds small{color:inherit}
+#conversation .part{margin:34px 0 0}#conversation .part h2{margin:0 0 10px;text-align:left;font-size:26px}
+.said{display:block;margin:0;text-align:left;box-sizing:border-box;padding:16px 20px;border:1px solid #d0d0d0;border-radius:12px;background:#fff;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere;quotes:none}
+.said.fold{max-height:170px;overflow:hidden}.said.fold.open{max-height:none}.said + .all{margin:8px 0 0 20px;padding:4px 0;font-weight:400;font-size:15px}
+.part .rows{border:1px solid #d0d0d0;border-radius:12px;background:#fff;padding:6px 12px}.part .rows a{color:#000;text-decoration:none}
+.did{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:17px}.what .did b{display:inline;font-size:17px;font-weight:500}.did q{quotes:none;color:#5c5c5c}.did i{font-style:normal}
+.part>.more{box-sizing:border-box;display:block;height:auto;margin:10px 0 0;padding:10px;border:1px solid #d0d0d0;border-radius:99px;font-weight:400;text-align:center;color:#000;text-decoration:none;background:#fff;width:auto;font-size:16px}`
+const PROOF = `
+.cta{padding:9px 20px;border:0;border-radius:99px;background:#000;color:#fff;font:inherit;font-size:16px;cursor:pointer}.cta:hover{background:#333}
+#proof{box-sizing:border-box;width:min(1040px,calc(100vw - 60px));max-height:calc(100vh - 60px);padding:0 26px 26px;border:1px solid #000;border-radius:12px;background:#fafafa;color:#000;font-size:16px;line-height:1.5}#proof::backdrop{background:rgba(0,0,0,.55)}
+#proof header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;margin:0 -26px;padding:16px 26px;background:#fafafa;border-bottom:1px solid #d0d0d0}#proof h2{margin:0;font-size:28px;text-align:left}#proof header button{padding:8px 20px;border:0;border-radius:99px;background:#000;color:#fff;font:inherit;cursor:pointer}
+#proof h3{margin:16px 0 6px;font-size:16px;font-weight:500}#proof .checked{margin:18px 0 6px;font-size:16px}#proof summary{cursor:pointer;padding:9px 0;font-size:17px}#proof .of-turn,#proof .record{border-top:1px solid #d0d0d0}#proof .record .record,#proof .of-turn .record{margin-left:22px}
+#proof pre{margin:0 0 14px;padding:12px 16px;border:1px solid #d0d0d0;border-radius:12px;background:#fff;font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}#proof code{overflow-wrap:anywhere}#proof .adds{margin:4px 0 12px}#proof .adds code{font-size:13px;color:#5c5c5c}
+#proof :focus-visible{outline:3px solid #000;outline-offset:2px}#proof table:not(.sums){border-collapse:collapse;width:100%}#proof table:not(.sums) :is(td,th){padding:6px 10px 6px 0;border-top:1px solid #d0d0d0;text-align:left;vertical-align:top}#proof .checked small{display:block;color:#5c5c5c}`
+
 // A separate document with the design's own styles, one block per window width.
-// conversation.mjs fills it from /entries.
-export async function conversationShell() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · conversation</title>
-<style>${await styles('conversation-detail')}${BAR_STYLE}
+// conversation.mjs fills it, or turn.mjs for the page of one turn.
+export async function conversationShell(turn) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenCostLens · ${turn ? 'turn' : 'conversation'}</title>
+${turn ? '<link rel="stylesheet" href="/costs.css">' : ''}<style>${await styles('conversation-detail')}${BAR_STYLE}
 body{width:auto}h1,.meta{overflow-wrap:anywhere}
-${PAGE}
+${PAGE}${PROOF}${turn ? TURN : ''}
 a.seg{box-sizing:border-box;font-family:inherit;color:#000;cursor:pointer}a.seg.grp{color:#5c5c5c}
 a.seg:hover{background:#f0f0f0}a.seg.call:hover{background:#f0f0f0}a.seg.grp:hover{background:#dedede}
 a.seg.sel:hover{background:#ececec}a.seg.pick:hover{background:#e0e0e0}
@@ -46,6 +63,6 @@ a.seg:focus-visible{outline:3px solid #000;outline-offset:-6px}
 #background table{border-collapse:collapse;margin:16px 0;width:min(680px,100%);font-variant-numeric:tabular-nums}#background td{padding:6px 10px;border-top:1px solid #d0d0d0}#background td+td{text-align:right}
 #background .key{border:0;background:none;margin:0;padding:0}#background .key td{font-weight:700;border-top:2px solid #000}#background .in{padding-left:34px;color:#5c5c5c}#background .bgf{margin:0;font-size:15px;color:#5c5c5c}#background a{color:#000}
 @media (min-width:1280px) and (max-width:1399.98px){.intro.wide{font-size:18px}}
-</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/conversation.mjs"></script></head><body>
-${bar('Costs','<a class="back" data-ctl="nav" href="/">‹ Costs</a>')}<main id="conversation"><p class="lead" role="status">Reading your logs…</p><noscript>This page needs JavaScript. Turn it on and reload.</noscript></main></body></html>`
+</style><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/topbar.css"><script type="module" src="/${turn ? 'turn' : 'conversation'}.mjs"></script></head><body>
+${bar('Costs',`<a class="back" data-ctl="nav" href="/">‹ ${turn ? 'Conversation' : 'Costs'}</a>`)}<main id="conversation">${turn ? '<div id="turn" hidden></div>' : ''}<p class="lead" role="status">Reading your logs…</p><noscript>This page needs JavaScript. Turn it on and reload.</noscript></main><dialog id="proof" aria-labelledby="proof-title"></dialog></body></html>`
 }

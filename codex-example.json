@@ -1,0 +1,437 @@
+{
+ "model": "gpt-6.3-astra",
+ "turns": [
+  [
+   {
+    "usage": [
+     3708,
+     0,
+     9472,
+     90
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     633,
+     0,
+     13177,
+     127
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1716,
+     0,
+     13807,
+     75
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     127,
+     0,
+     15520,
+     68
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1041,
+     0,
+     15644,
+     60
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     579,
+     0,
+     16682,
+     56
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     128,
+     0,
+     17258,
+     60
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     107,
+     0,
+     17383,
+     381
+    ],
+    "thinking": 0,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     538,
+     0,
+     17487,
+     65
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     137,
+     0,
+     18022,
+     65
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     225,
+     0,
+     18156,
+     31
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1150,
+     0,
+     18378,
+     68
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     2040,
+     0,
+     19525,
+     732
+    ],
+    "thinking": 7,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     757,
+     0,
+     21562,
+     510
+    ],
+    "thinking": 81,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     538,
+     0,
+     22316,
+     109
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1256,
+     0,
+     22851,
+     100
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     804,
+     0,
+     24104,
+     203
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     367,
+     0,
+     24905,
+     172
+    ],
+    "thinking": 15,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     771,
+     0,
+     25269,
+     38
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     262,
+     0,
+     26021,
+     123
+    ],
+    "thinking": 17,
+    "tools": [
+     "ask the user"
+    ]
+   },
+   {
+    "usage": [
+     157,
+     0,
+     26267,
+     173
+    ],
+    "thinking": 48,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     388,
+     0,
+     26421,
+     32
+    ],
+    "thinking": 11,
+    "tools": [
+     "sleep"
+    ]
+   },
+   {
+    "usage": [
+     58,
+     0,
+     26806,
+     28
+    ],
+    "thinking": 7,
+    "tools": [
+     "sleep"
+    ]
+   },
+   {
+    "usage": [
+     173,
+     0,
+     26861,
+     49
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     3752,
+     0,
+     27031,
+     43
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     7590,
+     0,
+     30780,
+     1013
+    ],
+    "thinking": 42,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     1035,
+     0,
+     38367,
+     160
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1089,
+     0,
+     39399,
+     167
+    ],
+    "thinking": 20,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1473,
+     0,
+     40485,
+     122
+    ],
+    "thinking": 14,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1528,
+     0,
+     41955,
+     184
+    ],
+    "thinking": 40,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     662,
+     0,
+     43480,
+     85
+    ],
+    "thinking": 18,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     643,
+     0,
+     44139,
+     175
+    ],
+    "thinking": 16,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     323,
+     0,
+     44779,
+     131
+    ],
+    "thinking": 0,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     538,
+     0,
+     45099,
+     135
+    ],
+    "thinking": 9,
+    "tools": []
+   }
+  ],
+  [
+   {
+    "usage": [
+     209,
+     0,
+     45634,
+     515
+    ],
+    "thinking": 100,
+    "tools": [
+     "exec"
+    ]
+   },
+   {
+    "usage": [
+     1660,
+     0,
+     45840,
+     272
+    ],
+    "thinking": 0,
+    "tools": []
+   }
+  ]
+ ]
+}

@@ -1,14 +1,14 @@
 import { checkPage } from './page-check.mjs'
 import { dollars, KIND_KEYS, money, moneyParts, ORDERS, price, priceRows, share } from './costs.mjs'
-import { dayText, issueValues, reason } from './summary.mjs'
+import { issueValues, reason } from './checks.mjs'
 import { COLORS, LABEL, NAMES } from './costs-page.mjs'
 import { READ, SOURCE } from './estimate.mjs'
 
 // The page of one conversation: what it cost, and what made it cost that. It opens on the turn,
 // AI call or kind of token that was clicked. What is open is in the address.
-const html = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const num = n => n.toLocaleString('en-US')
-const count = (n,name) => num(n) + ' ' + name + (n===1 ? '' : 's')
+export const html = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+export const num = n => n.toLocaleString('en-US')
+export const count = (n,name) => num(n) + ' ' + name + (n===1 ? '' : 's')
 // Never round a real amount to nothing, or a part to the whole.
 export function percent(part,whole) {
   const value = whole ? 100*part/whole : 0
@@ -26,6 +26,11 @@ export function costed(entry) {
   return { turns, ...price(turns.flatMap(t => t.calls)) }
 }
 // Without any known price the page can only compare tokens, and says so.
+// Every item of a conversation with its cost, and how to size and print one.
+export function allCosts(entry) {
+  const all = costed(entry), u = unit(all)
+  return { ...all, priced:Boolean(all.cost), of:u.of, show:i => u.show(all.cost ? i.cost ?? 0 : i.tokens) }
+}
 const unit = all => all.cost ? { of:i => i.cost ?? 0, show:n => money(n) } : { of:i => i.tokens, show:n => num(n)+' tokens' }
 export const biggest = (items,of) => items.reduce((best,item,i) => of(item)>of(items[best]) ? i : best,0)
 const SORTS = { costliest:(a,b) => b-a, cheapest:(a,b) => a-b }
@@ -46,7 +51,7 @@ export function boxes(values,picked,[from,to] = [0,values.length-1],show = money
       } else list.push({ from:i, to:i, total:values[i] })
     }
     // Room for the whole number on one line. The open box has a thicker border.
-    for (const box of list) box.min = Math.max(box.from===box.to ? 71 : 95,9*show(box.total).length+9)+(box.from===picked && box.to===picked ? 7 : 0)
+    for (const box of list) box.min = Math.max(box.from===box.to ? 71 : Math.max(95,78+6*`${box.from+1}${box.to+1}`.length),9*show(box.total).length+9)+(box.from===picked && box.to===picked ? 7 : 0)
     return list
   }
   const own = new Set([picked])
@@ -79,7 +84,7 @@ const write = s => {
   return '?'+q
 }
 const link = (ctl,s,label,attrs = '') => `<a data-ctl="${ctl}" href="${html(write(s))}"${attrs}>${label}</a>`
-const n = (key,text) => `<span data-n="${key}">${html(text)}</span>`
+export const n = (key,text) => `<span data-n="${key}">${html(text)}</span>`
 
 function bar(items,s,name,total,u) {
   const turns = name==='Turn', order = arrange(items,s.order,u.of), values = order.map(i => u.of(items[i])), picked = order.indexOf(turns ? s.turn : s.call), range = turns ? s.turns : s.calls
@@ -96,7 +101,7 @@ const level = (color,name,detail,content) => `<div class="lvl"><div class="name"
 const wedge = (from,fill,line) => `<svg class="wedge" data-from="${from}" data-fill="${fill}" data-line="${line}"></svg>`
 
 // The reader knows a turn by what they typed, not by its number.
-const asked = turn => turn.prompt ? '“'+html(turn.prompt)+'”' : 'No typed prompt in the log'
+export const asked = turn => turn.prompt ? '“'+html(turn.prompt)+'”' : 'No typed prompt in the log'
 const ORDER_NAMES = { costliest:'Costliest', cheapest:'Cheapest', chronological:'Chronological' }
 
 function anatomy(entry,s) {
@@ -104,7 +109,7 @@ function anatomy(entry,s) {
   const parts = call && (all.cost ? moneyParts(call.parts,call.cost ?? 0) : KIND_KEYS.map(key => num(call.call.usage[key]))), sizes = call && (all.cost ? call.parts : KIND_KEYS.map(key => call.call.usage[key])), whole = call && u.of(call)
   const third = !call ? '' : wedge('.pick','#e0e0e0','#757575')+level('#757575',`AI call ${s.call+1}`,n(`cost@${s.turn}@${s.call}`,u.show(whole)),
     KIND_KEYS.map((key,i) => sizes[i] ? `<div class="seg kind${s.kind===key ? ' lit' : ''}" style="flex:${sizes[i]/whole*1000} 1 0;min-width:92px!important;background:${COLORS[key]};color:${key==='write' || key==='output' ? '#fff' : '#000'}"><b>${NAMES[key]}</b>${n(`${all.cost ? 'cost' : 'tok'}@${s.turn}@${s.call}@${key}`,parts[i])}</div>` : '').join('') || '<div class="seg" style="flex:1">No tokens</div>')
-  return `<nav class="order" aria-label="Order of turns and AI calls">${ORDERS.map(o => link('order',{ ...s, order:o, turns:undefined, calls:undefined },ORDER_NAMES[o],o===s.order ? ' class="on" aria-current="true"' : '')).join('')}</nav><p class="ask"><b>Turn ${s.turn+1}</b><q title="${html(turn.turn.prompt)}">${asked(turn.turn)}</q><a data-ctl="openturn" href="/app#turn/${encodeURIComponent(entry.id)}/${entry.start}/${s.turn+1}">Open this turn →</a></p>`+
+  return `<nav class="order" aria-label="Order of turns and AI calls">${ORDERS.map(o => link('order',{ ...s, order:o, turns:undefined, calls:undefined },ORDER_NAMES[o],o===s.order ? ' class="on" aria-current="true"' : '')).join('')}</nav><p class="ask"><b>Turn ${s.turn+1}</b><q title="${html(turn.turn.prompt)}">${asked(turn.turn)}</q><a data-ctl="openturn" href="/conversations/${encodeURIComponent(entry.id)}/${entry.start}/turns/${s.turn+1}">Open this turn →</a></p>`+
     level('#000','Conversation',n('cost@*',u.show(u.of(all))),bar(all.turns,s,'Turn',u.of(all),u))+
     wedge('.sel','#ececec','#4d4d4d')+
     level('#4d4d4d',`Turn ${s.turn+1}`,n(`cost@${s.turn}`,u.show(u.of(turn))),call ? bar(turn.calls,s,'Call',u.of(turn),u) : '<div class="seg" style="flex:1">The log has no AI calls for this turn.</div>')+third
@@ -116,14 +121,17 @@ const perMillion = p => '$'+p.toLocaleString('en-US',{ minimumFractionDigits:2, 
 function sums(entry,s) {
   const { all } = s, turn = all.turns[s.turn], call = turn.calls[s.call], scope = s.scope==='call' && !call ? 'turn' : s.scope
   const own = scope==='conversation' ? all.turns.flatMap(t => t.calls) : scope==='turn' ? turn.calls : [call], key = scope==='conversation' ? '*@*' : scope==='turn' ? s.turn+'@*' : s.turn+'@'+s.call
-  const names = { conversation:'Conversation', turn:'Turn '+(s.turn+1), call:'AI call '+(s.call+1) }, total = price(own)
-  const { rows, unpriced } = priceRows(own,entry.provider), shown = moneyParts(rows.map(r => r.dollars)), low = Math.min(...rows.map(r => r.price)), models = new Set(rows.map(r => r.model)).size
-  const [url,source] = SOURCE[entry.provider]
+  const names = { conversation:'Conversation', turn:'Turn '+(s.turn+1), call:'AI call '+(s.call+1) }, [url,source] = SOURCE[entry.provider]
   return `<nav class="order" aria-label="What the sum is for">${Object.entries(names).filter(([k]) => k!=='call' || call).map(([k,label]) => link('scope',{ ...s, scope:k },label,k===scope ? ' class="on" aria-current="true"' : '')).join('')}</nav>
-<table class="sums"><thead><tr><th>Kind of token</th><th>Tokens</th><th>× price per million</th><th>= dollars</th><th>One token costs</th></tr></thead><tbody>${rows.map((r,i) => `<tr${s.kind===r.kind ? ' class="lit"' : ''}><td><i style="background:${COLORS[r.kind]}"></i>${NAMES[r.kind]}${models>1 || r.note ? `<small>${[models>1 && r.model,r.note].filter(Boolean).join(', ')}</small>` : ''}</td><td>${n(`row@${key}@${i}@tokens`,num(r.tokens))}</td><td>${n(`row@${key}@${i}@price`,perMillion(r.price))}</td><td><b>${n(`row@${key}@${i}@dollars`,shown[i])}</b></td><td>${times(r.price/low)}</td></tr>`).join('')}
-${unpriced.map(([model,tokens]) => `<tr><td>${html(model)}<small>no known price</small></td><td>${num(tokens)}</td><td>–</td><td>–</td><td>–</td></tr>`).join('')}</tbody>
-<tfoot><tr><td>${names[scope]}</td><td>${n('tok@'+key,num(total.tokens))}</td><td></td><td><b>${n('sum@'+key,money(total.cost))}</b></td><td></td></tr></tfoot></table>
+${priceTable(entry,own,key,names[scope],s.kind)}
 <p class="label">Prices from <a data-ctl="external" href="${url}" target="_blank" rel="noreferrer">${source}</a>, read ${READ}.${entry.provider==='Codex' ? ' 25 credits are 1 dollar.' : ''}</p>`
+}
+// `key` says in data-n which calls these are. `lit` marks one kind of token.
+export function priceTable(entry,own,key,name,lit) {
+  const total = price(own), { rows, unpriced } = priceRows(own,entry.provider), shown = moneyParts(rows.map(r => r.dollars)), low = Math.min(...rows.map(r => r.price)), models = new Set(rows.map(r => r.model)).size
+  return `<table class="sums"><thead><tr><th>Kind of token</th><th>Tokens</th><th>× price per million</th><th>= dollars</th><th>One token costs</th></tr></thead><tbody>${rows.map((r,i) => `<tr${lit===r.kind ? ' class="lit"' : ''}><td><i style="background:${COLORS[r.kind]}"></i>${NAMES[r.kind]}${models>1 || r.note ? `<small>${[models>1 && r.model,r.note].filter(Boolean).join(', ')}</small>` : ''}</td><td>${n(`row@${key}@${i}@tokens`,num(r.tokens))}</td><td>${n(`row@${key}@${i}@price`,perMillion(r.price))}</td><td><b>${n(`row@${key}@${i}@dollars`,shown[i])}</b></td><td>${times(r.price/low)}</td></tr>`).join('')}
+${unpriced.map(([model,tokens]) => `<tr><td>${html(model)}<small>no known price</small></td><td>${num(tokens)}</td><td>–</td><td>–</td><td>–</td></tr>`).join('')}</tbody>
+<tfoot><tr><td>${name}</td><td>${n('tok@'+key,num(total.tokens))}</td><td></td><td><b>${n('sum@'+key,money(total.cost))}</b></td><td></td></tr></tfoot></table>`
 }
 
 // Every AI call as one bar, in the order they ran. The open turn is dark, the others are faded.
@@ -140,7 +148,7 @@ function growth(s) {
   }).join('')}<path d="M0 180.5H1000" stroke="#000"/></svg>`
 }
 
-const clock = time => new Date(time).toTimeString().slice(0,5)
+export const clock = time => new Date(time).toTimeString().slice(0,5)
 function span({start,end}) {
   const day = time => new Date(time).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}).replace(',','')+' '
   return day(start)===day(end) ? day(start)+clock(start)+' – '+clock(end) : day(start)+clock(start)+' – '+day(end)+clock(end)
@@ -150,8 +158,7 @@ export const name = entry => [entry.project,entry.title].filter(Boolean).join(' 
 const STAGES = [['call','Log line → AI call','Each call is counted once. Its token types, thinking, total and tool calls.'],
   ['turn','AI call → turn','Each call is in the right turn. The turn’s sums, start and end.'],
   ['conversation','Turn → conversation','Each turn is in the right conversation. Its sums, start and end.'],
-  ['day','Conversation → day','The tokens of each day it ran on.'],
-  ['summary','Day → period','The tokens of each period it falls in.'],
+  ['period','Conversation → period','The tokens it has in the list of each day and each period it falls in.'],
   ['page','Numbers on this page','Every dollar and token number you see here. Dollars are calculated again from the tokens in the log.']]
 const FIELDS = { total:'total', carried:'cache read', write:'cache write', fresh:'new input', output:'output', reasoning:'thinking', thinking:'thinking' }
 const WRONG = 12
@@ -162,7 +169,7 @@ export function checkPanel(entry,check,page) {
   const wrong = [...check.wrong,...(page?.wrong ?? [])], stages = { ...check.stages, ...(page && { page:page.compared }) }
   const compared = check.compared+(page?.compared ?? 0)
   const numbers = wrong.filter(i => i.actual !== undefined), other = [...new Set(wrong.filter(i => i.actual === undefined).map(i => reason(i.rule)+(i.line ? ' Log line '+num(i.line)+'.' : '')))]
-  const where = i => [i.turn && 'Turn '+i.turn,i.call && 'AI call '+i.call,i.stage==='day' && 'Day '+dayText(i.time),i.stage==='summary' && 'Period',FIELDS[i.field] ?? i.field].filter(Boolean).join(' · ')
+  const where = i => [i.turn && 'Turn '+i.turn,i.call && 'AI call '+i.call,i.stage==='period' && 'Period '+i.period,FIELDS[i.field] ?? i.field].filter(Boolean).join(' · ')
   const table = list => `<table class="wrong"><tr><th>Wrong number</th><th>This app</th><th>The log</th><th>Log line</th></tr>${list.map(i => {
     const [app,log] = issueValues(i)
     return `<tr><td>${html(where(i))}<small>${reason(i.rule)}</small></td><td>${html(app)}</td><td>${html(log)}</td><td>${i.line ? num(i.line) : '–'}</td></tr>`
@@ -176,7 +183,7 @@ export function checkPanel(entry,check,page) {
     : !check.source ? ['part','These numbers could not be checked.'] : ['ok','✓ No wrong number found.']
   const text = !check.source && !wrong.length ? 'This log is in an old format with no record for each AI call, so there is nothing to compare with.'
     : `${count(compared,'number')} compared with the log${check.missing ? `, and ${count(check.missing,'number')} that the log does not give` : ''}.`
-  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${other.map(t => `<p>${t}</p>`).join('')}${tables}
+  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${page===null ? '' : '<p><button type="button" class="cta" data-ctl="check">Check these numbers</button></p>'}${other.map(t => `<p>${t}</p>`).join('')}${tables}
 <details class="what"><summary data-ctl="details">What was checked, and what cannot be</summary>
 <p>The app tries to prove its own numbers wrong. A second reader, with its own code, reads the same log and follows each AI call up to this page. Any difference is shown here.</p>
 <table>${STAGES.map(([key,name,what]) => {
@@ -184,7 +191,7 @@ export function checkPanel(entry,check,page) {
     return `<tr><td><b>${name}</b><small>${what}</small></td><td>${stages[key] ? num(stages[key])+' compared' : 'nothing to compare'}</td><td>${bad ? '<b>'+num(bad)+' wrong</b>' : stages[key] ? '0 wrong' : ''}</td></tr>`
   }).join('')}</table>
 <p><b>What this cannot prove.</b> An AI call that was never logged leaves no trace. If both readers misunderstand the log in the same way, neither notices.${
-    entry.provider==='Codex' ? ' Codex’s own running total is compared too, so a call missing between two others would show.' : ' Background use has only one record, a sum per session, so there is nothing to compare it with.'} How output splits into work and answer, shown on other pages, is an estimate.</p></details></section>`
+    entry.provider==='Codex' ? ' Codex’s own running total is compared too, so a call missing between two others would show.' : ' Background use has only one record, a sum per session, so there is nothing to compare it with.'}</p></details></section>`
 }
 
 export function conversation(entry,s,check,page) {
@@ -227,20 +234,33 @@ export function find(entries,path) {
   return entries.find(e=>encodeURIComponent(e.id)===id && String(e.start)===time)
 }
 
-const opened = search => read(search,shown.entry)
-let shown
-async function show() {
-  const { wedges } = await import('/how-wedges.mjs'), main = document.querySelector('main'), back = document.querySelector('a.back')
+// Loads a conversation for its page or for the page of one of its turns, and says it when that fails.
+export async function sound(main,path,ready) {
   try {
-    const reloaded = performance.getEntriesByType('navigation')[0]?.type==='reload', response = await fetch(location.pathname+'.json'+(reloaded ? '?fresh' : ''))
+    const reloaded = performance.getEntriesByType('navigation')[0]?.type==='reload', response = await fetch(path+'.json'+(reloaded ? '?fresh' : ''))
     if (response.status===404) throw new Error('This conversation is not in your logs any more. Claude Code deletes old logs.')
     if (!response.ok) throw new Error('The logs could not be read. Start TokenCostLens again in the terminal, then reload this page.')
-    shown = await response.json()
-    const { entry, check, logged } = shown
+    ready(await response.json())
+  } catch (error) {
+    main.innerHTML = `<p class="lead" role="alert">${html(error.message)}</p>`
+  }
+}
+// The “‹” link returns to the page before as it was left, whatever was opened here. `from` knows that page.
+export function backTo(from) {
+  document.querySelector('a.back')?.addEventListener('click',event => {
+    if (!document.referrer.startsWith(location.origin+'/') || !from(new URL(document.referrer).pathname)) return
+    event.preventDefault()
+    history.go(-1-(history.state?.inside ?? 0))
+  })
+}
+
+async function show() {
+  const [{ wedges },{ openProof, proof }] = await Promise.all([import('/how-wedges.mjs'),import('/proof.mjs')]), main = document.querySelector('main')
+  await sound(main,location.pathname,({ entry, check, logged }) => {
     document.title = 'TokenCostLens · '+name(entry)
     const draw = () => {
-      const open = [...main.querySelectorAll('#check details[open]')].map(fold => fold.className), s = opened(location.search)
-      main.innerHTML = conversation(entry,s,check)
+      const open = [...main.querySelectorAll('#check details[open]')].map(fold => fold.className)
+      main.innerHTML = conversation(entry,read(location.search,entry),check)
       // Read the page back after each drawing, and compare it with the log.
       if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,checkPage(main.innerHTML,logged,entry))
       for (const fold of main.querySelectorAll('#check details')) fold.open = open.includes(fold.className)
@@ -249,6 +269,7 @@ async function show() {
     draw()
     if (['#background','#check'].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView()
     main.addEventListener('click',event => {
+      if (event.target.closest('[data-ctl=check]')) return openProof(proof(entry,check,{ open:read(location.search,entry).turn }))
       const a = event.target.closest('a[href^="?"]')
       if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return
       event.preventDefault()
@@ -260,14 +281,7 @@ async function show() {
       ;(same.find(x => x.getAttribute('aria-current') && (ctl.endsWith('box') || x.textContent===text)) ?? same[0])?.focus({ preventScroll:true })
     })
     addEventListener('popstate',() => { const y = scrollY; draw(); scrollTo(0,y) })
-  } catch (error) {
-    main.innerHTML = `<p class="lead" role="alert">${html(error.message)}</p>`
-  }
-  // Back to the list as it was left, whatever was opened here.
-  back?.addEventListener('click',event => {
-    if (!document.referrer.startsWith(location.origin+'/') || new URL(document.referrer).pathname!=='/' ) return
-    event.preventDefault()
-    history.go(-1-(history.state?.inside ?? 0))
   })
+  backTo(path => path==='/')
 }
-if (globalThis.document?.getElementById('conversation')) show()
+if (globalThis.document?.getElementById('conversation') && !document.getElementById('turn')) show()

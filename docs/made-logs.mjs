@@ -3,7 +3,7 @@
 // Usage: node docs/made-logs.mjs <new folder>
 // Open them in a second copy of the app. The app remembers every call it has seen, so your
 // own copy would later report these calls as missing.
-// The screenshot is turn 3 of "Add a wish list to the book page", 22 December, 1280 x 760.
+// The screenshot is the Costs screen on 25 December, 1280 px wide.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -44,10 +44,12 @@ const conversations = [
   ['claude',23,11,'recipe-site',[14,6],['Let readers rate a recipe','Show the average with one decimal'],{ model:'claude-sonnet-5-6' }],
   ['codex',23,16,'weather-app',[5],['Review the last commit'],{ model:'codex-review-preview' }],
   ...[8,9,10,11,12,13].map(hour => ['claude',24,hour,'bookshop',[2],['Sum up the open issues in one line'],{ model:'claude-haiku-5-5', scripted:true }]),
-  ...[8,20].map(hour => ['codex',23,hour,'weather-app',[3],['Check the forecast service and report errors'],{ model:'gpt-6-luna', scripted:true }])
+  ...[8,20].map(hour => ['codex',23,hour,'weather-app',[3],['Check the forecast service and report errors'],{ model:'gpt-6-luna', scripted:true }]),
+  // A helper started from the first conversation of the 24th.
+  ['claude',24,10,'weather-app',[4],['Find every place that loads a map tile'],{ model:'claude-haiku-5-5', subagentOf:10 }]
 ]
 
-conversations.forEach(([tool,day,hour,project,turns,prompts,{ model = tool==='codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6', scripted } = {}],n) => {
+conversations.forEach(([tool,day,hour,project,turns,prompts,{ model = tool==='codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6', scripted, subagentOf } = {}],n) => {
   let time = +new Date(2026,11,day,hour,between(2,25))
   const stamp = () => new Date(time).toISOString()
   const cwd = '/projects/' + project, trace = id(n+1), rows = []
@@ -78,8 +80,8 @@ conversations.forEach(([tool,day,hour,project,turns,prompts,{ model = tool==='co
         const fresh = between(2,9), write = added-fresh
         const u = { input_tokens:fresh, cache_creation_input_tokens:write, cache_read_input_tokens:context, output_tokens:output,
           output_tokens_details:{ thinking_tokens:thinking }, cache_creation:{ ephemeral_1h_input_tokens:write, ephemeral_5m_input_tokens:0 } }
-        rows.push({ type:'assistant', timestamp:stamp(), cwd, uuid:turn+'-'+i, message:{ id:'msg-'+turn+'-'+i, role:'assistant', model, usage:u,
-          content:[{ type:'thinking', thinking:'' }, last ? { type:'text', text:answer } : { type:'tool_use', name, input:{ command:argument } }] } })
+        rows.push({ type:'assistant', timestamp:stamp(), cwd, uuid:turn+'-'+i, effort:model.includes('haiku') ? 'low' : 'high', message:{ id:'msg-'+turn+'-'+i, role:'assistant', model, usage:u,
+          content:[{ type:'thinking', thinking:'' }, ...last ? [{ type:'text', text:answer }] : [{ type:'tool_use', name, input:{ command:argument } }, ...call%7===3 ? [{ type:'tool_use', name:'Glob', input:{ pattern:'src/**' } }] : []]] } })
       }
       context += added+output
       call++
@@ -88,7 +90,7 @@ conversations.forEach(([tool,day,hour,project,turns,prompts,{ model = tool==='co
     time += between(60,420)*1000
   })
   if (tool === 'codex') save(['codex','sessions','2026','12',String(day),`rollout-${trace}.jsonl`],rows)
-  else save(['claude','projects','-projects-'+project,trace+'.jsonl'],rows)
+  else save(['claude','projects','-projects-'+project,...subagentOf ? [id(subagentOf),'subagents','agent-'+trace+'.jsonl'] : [trace+'.jsonl']],rows)
 })
 const set = process.platform === 'win32' ? (name,value) => `$env:${name}='${value}'` : (name,value) => `export ${name}='${value}'`
 console.log(`Made-up logs are in ${root}

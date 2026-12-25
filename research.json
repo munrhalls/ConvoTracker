@@ -1,0 +1,141 @@
+{
+ "measured": {
+  "date": "24 December 2026",
+  "from": "17:41",
+  "to": "19:23",
+  "plan": "Claude Pro",
+  "model": "Sonnet 5.6",
+  "use": "interactive",
+  "accounts": 1,
+  "rateUntil": "3 January 2027",
+  "tooLow": 5
+ },
+ "percentPerSample": 2,
+ "rows": [
+  {
+   "key": "text-low",
+   "name": "Text, low effort",
+   "mostly": "mostly output",
+   "samples": [
+    0.368419,
+    0.367604,
+    0.376082
+   ],
+   "parts": {
+    "carried": 0.013074,
+    "write": 0.01796,
+    "fresh": 0.000233,
+    "output": 0.339434
+   }
+  },
+  {
+   "key": "text-high",
+   "name": "Text, high effort",
+   "mostly": "mostly output",
+   "samples": [
+    0.369373,
+    0.379195,
+    0.376119
+   ],
+   "parts": {
+    "carried": 0.005593,
+    "write": 0.042634,
+    "fresh": 9.4e-05,
+    "output": 0.326574
+   }
+  },
+  {
+   "key": "code-low",
+   "name": "Code, low effort",
+   "mostly": "mostly output",
+   "samples": [
+    0.388301,
+    0.372377,
+    0.378412
+   ],
+   "parts": {
+    "carried": 0.006226,
+    "write": 0.044445,
+    "fresh": 0.000102,
+    "output": 0.328924
+   }
+  },
+  {
+   "key": "cache-read",
+   "name": "Cache read",
+   "mostly": "almost all cache read",
+   "samples": [
+    0.727612,
+    0.737479,
+    0.737126
+   ],
+   "parts": {
+    "carried": 0.726235,
+    "write": 0.004505,
+    "fresh": 0.000555,
+    "output": 0.002777
+   }
+  },
+  {
+   "key": "cache-write",
+   "name": "Cache write",
+   "mostly": "almost all cache write",
+   "samples": [
+    0.533145,
+    0.545498,
+    0.558282
+   ],
+   "parts": {
+    "carried": 0.007077,
+    "write": 0.536236,
+    "fresh": 0.000115,
+    "output": 0.002214
+   }
+  },
+  {
+   "key": "mixed",
+   "name": "Mixed",
+   "mostly": "output and cache write",
+   "samples": [
+    0.410998,
+    0.397526,
+    0.404529
+   ],
+   "parts": {
+    "carried": 0.009161,
+    "write": 0.092992,
+    "fresh": 0.000155,
+    "output": 0.302043
+   }
+  }
+ ],
+ "solvedFrom": [
+  "text-low",
+  "cache-write",
+  "cache-read"
+ ],
+ "pilot": {
+  "measured": 0.391,
+  "parts": {
+   "carried": 0.0269,
+   "write": 0.1049,
+   "fresh": 0.0001,
+   "output": 0.2715
+  }
+ },
+ "pastLogs": {
+  "stretches": 23,
+  "list": 22,
+  "weights": 22,
+  "listDouble": 7,
+  "weightsDouble": 8
+ },
+ "meter": {
+  "rises": 274,
+  "sure": 7
+ },
+ "lowestSeen": 0.33,
+ "logs": {
+  "models": 10
+ }
+}

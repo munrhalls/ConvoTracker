@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCodex } from '../../codex.mjs'
-import { dayStats, rankConversations, summarize } from '../../summary.mjs'
+import { compact, dayName, period, view } from '../../costs.mjs'
 import { claudeCalls, claudeFixtures, codexCalls, fixture } from '../helpers.mjs'
 
 // What the app shows must be what the log lines say, at every level.
@@ -15,7 +15,7 @@ const logs = {
   'Claude Code, stream and fork': [claudeCalls(fixture('claude/stream')+fixture('claude/fork')),claudeFixtures]
 }
 for (const [name,[raw,read]] of Object.entries(logs)) {
-  test(name+': every call, turn, conversation, day and summary equals the log lines',async () => {
+  test(name+': every call, turn, conversation and period equals the log lines',async () => {
     const entries = await read(), found = new Map()
     for (const entry of entries) {
       const lines = entry.turns.map(turn => turn.calls.map(call => {
@@ -27,14 +27,16 @@ for (const [name,[raw,read]] of Object.entries(logs)) {
       }))
       entry.turns.forEach((turn,i) => assert.deepEqual(split(turn.usage),add(lines[i])))
       assert.deepEqual(split(entry.usage),add(lines.flat()))
-      const from = new Date(entry.start).setHours(0,0,0,0)
-      assert.deepEqual(split(dayStats([entry],from).usage),add(lines.flat()))
+      // The day of the conversation, as Costs lists it.
+      const { from, to } = period(dayName(entry.start)), [row,...more] = view(compact([entry]),{ from, to }).items
+      assert.deepEqual([row.tokens,more],[total(lines.flat(2)),[]])
     }
     assert.deepEqual(found,raw)
     const all = add([...raw.values()])
-    const ever = { from:0, to:Date.now() }
-    assert.deepEqual(split(summarize(entries,ever).usage),all)
-    assert.deepEqual(add(rankConversations(entries,ever).map(r => split(r.usage))),all)
+    for (const level of ['conversations','turns','calls']) {
+      const shown = view(compact(entries),{ level, zero:true, runs:true })
+      assert.deepEqual([shown.total.tokens,total(shown.items.map(i => i.tokens))],[total(all),total(all)])
+    }
   })
 }
 

@@ -11,7 +11,7 @@ import { conversation, read } from '../../conversation.mjs'
 import { claudeLog } from '../../log-claude.mjs'
 import { codexLog } from '../../log-codex.mjs'
 import { checkPage } from '../../page-check.mjs'
-import { checkResult } from '../../summary.mjs'
+import { checkResult } from '../../checks.mjs'
 import { entriesFor, sum } from '../../usage.mjs'
 import { encode } from '../helpers.mjs'
 
@@ -84,11 +84,11 @@ const MISTAKES = [
 ]
 const wrong = result => result.issues.filter(i => i.grade==='Disqualified')
 // Why each check is needed: a mistake that no other check sees. A wrong total and a wrong part
-// come from one check. The output split is an estimate with a guard of its own, so it is left out.
+// come from one check. Periods have mistakes of their own, below.
 const ALONE = [
   ['source',e => { const u = e[0].turns[0].calls[0].usage; u.carried++; u.fresh-- }],
   ['tool-count',e => { e[0].turns[0].calls[0].tools = [] }],
-  ['call-count',e => { e[0].turns[0].calls.pop() }],
+  ['call-count',e => { const c = e[0].turns[0].calls[0]; c.id = c.evidence.responseId = 'other' }],
   ['wrong-turn',e => { const [a,b] = e[0].turns; b.calls.push(a.calls.pop()) }],
   ['turn',e => { const [a,b] = e[0].turns; a.usage.carried++; a.usage.total++; b.usage.carried--; b.usage.total-- }],
   ['turn-time',e => { e[0].turns[1].start += 1000 }],
@@ -109,7 +109,7 @@ for (const [provider,tool] of Object.entries(TOOLS)) {
     const made = setup(), [result,...rest] = run(made)
     assert.deepEqual([rest.length,result.issues,made.findings],[0,[],[]])
     assert.deepEqual(made.entries.map(e => e.turns.map(t => t.calls.length)),[[2,1],[2]])
-    for (const index of [0,1]) assert.deepEqual(Object.keys(result.compared[index]).sort(),['call','conversation','day','summary','turn'])
+    for (const index of [0,1]) assert.deepEqual(Object.keys(result.compared[index]).sort(),['call','conversation','period','turn'])
     // By hand: each call has 8 numbers and its place in a turn, each turn 7. The conversation has 7, and one check between its two turns.
     assert.deepEqual([result.compared[0].call,result.compared[0].turn,result.compared[0].conversation],[24,17,8])
   })
@@ -126,7 +126,7 @@ for (const [provider,tool] of Object.entries(TOOLS)) {
     for (const [only,plant] of ALONE) {
       const made = setup()
       plant(made.entries)
-      assert.deepEqual([...new Set(wrong(run(made)[0]).map(i => family(i.rule)))].filter(rule => rule!=='invalid-output-allocation'),[only])
+      assert.deepEqual([...new Set(wrong(run(made)[0]).map(i => family(i.rule)))],[only])
     }
   })
   test(provider+' funnel notices: a turn without AI calls that shows tokens',() => {
@@ -188,36 +188,33 @@ for (const [provider,tool] of Object.entries(TOOLS)) {
   }
 }
 
-// Day and Summaries compute their sums themselves, so here the mistake is in their code.
+// Costs picks and adds up the turns of a period itself, so here the mistake is in its code.
 for (const [name,rule,from,to] of [
-  ['Day leaves out a turn','day-total','turns, provider:entry.provider, usage:sum(turns)','turns, provider:entry.provider, usage:sum(turns.slice(1))'],
-  ['Day swaps two token types','day-component','turns, provider:entry.provider, usage:sum(turns)','turns, provider:entry.provider, usage:(u => ({ ...u, write:u.fresh, fresh:u.write }))(sum(turns))'],
-  ['Day ends at 23:00','day-total','setHours(24,0,0,0)\n  const inside','setHours(9,20,0,0)\n  const inside'],
-  ['Day adds up its conversations wrong','day-sum','count, active, usage:sum(cards)','count, active, usage:sum(cards.slice(1))'],
-  ['the ranking leaves out a turn','summary-total','return { entry, turns, usage:sum(turns) }','return { entry, turns, usage:sum(turns.slice(1)) }'],
-  ['the ranking swaps two token types','summary-component','return { entry, turns, usage:sum(turns) }','return { entry, turns, usage:(u => ({ ...u, write:u.fresh, fresh:u.write }))(sum(turns)) }'],
-  ['Summaries add up a period wrong','summary-sum','const usage = sum(turns)\n','const usage = sum(turns.slice(1))\n']
+  ['a period leaves out a turn','period-total','for (const t of own) turns.push','for (const t of own.slice(1)) turns.push'],
+  ['a period also shows turns of other days','period-total','filter(({ turn }) => inside(turn.start))','filter(() => true)'],
+  ['a turn leaves out a call','period-total','tokens:add(calls.map(c => c.tokens))','tokens:add(calls.slice(1).map(c => c.tokens))'],
+  ['a period adds up its conversations wrong','period-sum','turns.flatMap(t => t.turn.calls)), k =','turns.slice(1).flatMap(t => t.turn.calls)), k =']
 ]) for (const [provider,tool] of Object.entries(TOOLS)) test(`${provider} funnel notices: ${name}`,async t => {
   const dir = mkdtempSync(join(tmpdir(),'disqualify-')), root = fileURLToPath(new URL('../../',import.meta.url))
   t.after(() => rmSync(dir,{ recursive:true, force:true }))
-  for (const file of ['accuracy.mjs','usage.mjs','read-evidence.mjs']) cpSync(join(root,file),join(dir,file))
-  const source = readFileSync(join(root,'summary.mjs'),'utf8').replaceAll('\r\n','\n')
+  for (const file of ['accuracy.mjs','usage.mjs','estimate.mjs']) cpSync(join(root,file),join(dir,file))
+  const source = readFileSync(join(root,'costs.mjs'),'utf8').replaceAll('\r\n','\n')
   assert.equal(source.split(from).length,2,'This place moved, correct the test')
-  writeFileSync(join(dir,'summary.mjs'),source.replace(from,() => to))
+  writeFileSync(join(dir,'costs.mjs'),source.replace(from,() => to))
   const { verify } = await import(pathToFileURL(join(dir,'accuracy.mjs')))
-  const rows = tool.rows(), found = verify(tool.read(rows,[]),[],[tool.log(rows)],now).flatMap(wrong)
+  const rows = tool.rows(), found = verify(tool.read(rows,[]),[],[tool.log(rows)],now+day).flatMap(wrong)
   assert.ok(found.some(i => i.rule===rule),JSON.stringify(found.map(i => i.rule)))
 })
 
-test('Day and Summaries are checked with the real functions, across midnight',() => {
+test('periods are checked with the real function, across midnight',() => {
   // The last turn starts after midnight: it belongs to the next day, the conversation to both.
   const rows = claudeRows().slice(0,8), shift = +new Date(2026,11,1,23,57)-Date.parse(at(0))
   for (const r of rows) r.timestamp = new Date(Date.parse(r.timestamp)+shift).toISOString()
   const tool = TOOLS['Claude Code'], entries = tool.read(rows,[]), [result] = verify(entries,[],[tool.log(rows)],+new Date(2026,11,2,12))
   assert.deepEqual(result.issues,[])
   assert.equal(entries.length,1)
-  // Two days with six numbers each. The periods that hold the turns: 7, not last month.
-  assert.deepEqual([result.compared[0].day,result.compared[0].summary],[12,36])
+  // Its tokens and the total of all, for two days and for the six periods that hold the turns: not last month.
+  assert.deepEqual([result.compared[0].period],[16])
 })
 
 test('a copied answer counts in the session that asked for it, and once',() => {

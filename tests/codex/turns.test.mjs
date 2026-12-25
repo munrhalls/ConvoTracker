@@ -80,14 +80,6 @@ test('the log of a subagent keeps its own ID, not that of its parent',() => {
   assert.deepEqual([entry.id,entry.project,entry.forkedFrom,codexLog(text).id],['s','shop','parent','s'])
 })
 
-test('limit readings keep Codex windows and leave other limits out',() => {
-  const limits = (s,limit_id,used_percent,window_minutes=300) => event(s,'token_count',{ info:null, rate_limits:{ limit_id, primary:{ used_percent, window_minutes, resets_at:2000 }, secondary:{ used_percent:7, window_minutes:10080, resets_at:3000 } } })
-  const [entry] = read(start(0,'a'),asks(1,'hi'),call(2,10,0,5,0),limits(3,'codex',12),limits(4,'other',90),limits(5,undefined,13,60))
-  assert.deepEqual(entry.turns[0].readings,[
-    { time:Date.parse(at(3)), primary:{ used:12, reset:2000000 }, secondary:{ used:7, reset:3000000 } },
-    { time:Date.parse(at(5)), secondary:{ used:7, reset:3000000 } }])
-})
-
 test('logs in dated folders are read, other files are not',async t => {
   const home = mkdtempSync(join(tmpdir(),'codex-')), day = join(home,'sessions/2026/01/01')
   t.after(() => { delete process.env.CODEX_HOME; rmSync(home,{ recursive:true }) })

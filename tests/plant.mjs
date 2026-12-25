@@ -1,7 +1,7 @@
 // Tests the tests: plants one mistake at a time in a throwaway copy and lists what no test noticed.
 //   node tests/plant.mjs                        the listed wrong numbers on the screens
 //   node tests/plant.mjs Costs                  only those with this in their name
-//   node tests/plant.mjs 99 40 app.mjs ...      40 random places in these files, picked by seed 99
+//   node tests/plant.mjs 99 40 costs.mjs ...    40 random places in these files, picked by seed 99
 // It runs all tests except local/, os/ and browser/, with an empty home folder.
 import { spawn } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,27 +12,8 @@ import { fileURLToPath } from 'node:url'
 const repo = fileURLToPath(new URL('..',import.meta.url)), [seed,count,...files] = process.argv.slice(2)
 const source = file => readFileSync(join(repo,file),'utf8')
 const listed = [
-  ['Turn list: output shown as the total','app.mjs','<span>${short(u.total)}</span></span><span class="dl">','<span>${short(u.output)}</span></span><span class="dl">'],
-  ['Turn: output of a call shown as its total','app.mjs','">${short(c.usage.total)}</div><div class="du">','">${short(c.usage.output)}</div><div class="du">'],
-  ['Turn: cached context and cache write swapped','app.mjs','[u.carried, u.write, u.fresh, u.output]','[u.write, u.carried, u.fresh, u.output]'],
-  ['Turn: wrong context carried in','app.mjs','usage.carried ?? 0)','usage.write ?? 0)'],
-  ['Turn chart: output shown as the total','app.mjs','<small>${short(t.usage.total)}</small>','<small>${short(t.usage.output)}</small>'],
-  ['Day: cached context shown as new input','app.mjs',"[['in','New input',u.fresh]]","[['in','New input',u.carried]]"],
-  ['Day: provider shows no tokens','app.mjs',"'Codex'} ${short(p.tokens)}","'Codex'} ${short(0)}"],
-  ['Day and Summaries: output shown as the total','app.mjs','">${short(v.usage.total)}</span><span class="cv-c">','">${short(v.usage.output)}</span><span class="cv-c">'],
-  ['Summaries: long calls counted with all their tokens','app.mjs','usageOf(long,provider).parts[0]','usedBy([withUsage({ entry:{ provider }, turns:long })])'],
-  ['Summaries: the weekly window starts a day late','app.mjs','from:v.reset-WEEK','from:v.reset-WEEK+86400000'],
-  ['Day and Summaries: sorted by tokens','app.mjs','=> b.used-a.used || b.usage.total','=> b.usage.total-a.usage.total || b.usage.total'],
-  ['Day and Summaries: usage doubled in one row','app.mjs','${usedShare(priced([v]),used)}','${usedShare(2*priced([v]),used)}'],
-  ['Day and Summaries: a missing price shown as 0','app.mjs','usedBy(list) || (list.some(v => v.unpriced) ? undefined : 0)','usedBy(list)'],
-  ['Day and Summaries: both tools although one is chosen','app.mjs','!tool || providerColor(e) === tool','true'],
-  ['Summaries: numbers of both tools beside the list of one','app.mjs','summarize(own,range)','summarize(entries,range)'],
-  ['Summaries: a period also takes the turn at its end','summary.mjs','time >= from && time < to','time >= from && time <= to'],
-  ['Summaries: This week starts on Sunday','summary.mjs','(d.getDay()+6)%7','d.getDay()'],
-  ['Summaries: projects left out of the rest','app.mjs','rest.flatMap(g => g.items)','rest.slice(1).flatMap(g => g.items)'],
-  ['Summaries: AI tool calls doubled','app.mjs','num(turns.flatMap(tools).length)','num(2*turns.flatMap(tools).length)'],
-  ['Usage: Codex credits taken for dollars','estimate.mjs','CREDITS_PER_DOLLAR = 25','CREDITS_PER_DOLLAR = 1'],
-  ['Usage: one price wrong','estimate.mjs',"['Opus 5.6',/^claude-opus-5-6/,4,20,0.2]","['Opus 5.6',/^claude-opus-5-6/,4,25,0.2]"],
+  ['Price: Codex credits taken for dollars','estimate.mjs','CREDITS_PER_DOLLAR = 25','CREDITS_PER_DOLLAR = 1'],
+  ['Price: one price wrong','estimate.mjs',"['Opus 5.6',/^claude-opus-5-6/,4,20,0.2]","['Opus 5.6',/^claude-opus-5-6/,4,25,0.2]"],
   ['Costs: costliest sorted by tokens','costs.mjs','costliest:(a,b) => b.cost-a.cost','costliest:(a,b) => b.tokens-a.tokens'],
   ['Costs: cheapest turned around','costs.mjs','cheapest:(a,b) => a.cost-b.cost','cheapest:(a,b) => b.cost-a.cost'],
   ['Costs: a period also takes the turn at its end','costs.mjs','time>=from && time<to','time>=from && time<=to'],
@@ -51,7 +32,26 @@ const listed = [
   ['Conversation: the sum shows tokens of the wrong row','conversation.mjs','num(r.tokens))','num(rows[0].tokens))'],
   ['Conversation: “one token costs” against the dearest','conversation.mjs','low = Math.min(','low = Math.max('],
   ['Conversation: the page check always agrees','page-check.mjs','if (shown!==expected)','if (false)'],
-  ['Conversation: an amount without a source passes','page-check.mjs',"if (stray!=='$0' || turns.flat().length)",'if (false)']
+  ['Conversation: an amount without a source passes','page-check.mjs',"if (stray!=='$0' || turns.flat().length)",'if (false)'],
+  ['Breakdown: a group ranked by AI calls','costs.mjs','count:calls.length, ...price(calls) })),order)','count:calls.length, ...price(calls) })).toSorted((a,b) => b.count-a.count),undefined)'],
+  ['Breakdown: a call with two tools counted under the first','costs.mjs','call.tools.length>1 ? SEVERAL : call.tools[0]','call.tools[0]'],
+  ['Breakdown: the last call of a turn is in no group','costs.mjs','turn.start<to) for (const call of turn.calls) {','turn.start<to) for (const call of turn.calls.slice(0,-1)) {'],
+  ['Breakdown: a helper shown as main','costs.mjs',"e.subagent ? 'subagent' : 'main'","'main'"],
+  ['Breakdown: effort of a call ignored','costs.mjs',"(call.effort ?? turn.effort ?? '')","(turn.effort ?? '')"],
+  ['Breakdown: offered with one group only','costs-page.mjs','.size>1))','.size>0))'],
+  ['Turn: kinds swapped','turn.mjs','@*@${key}`,parts[i])}','@*@${key}`,parts[3-i])}'],
+  ['Turn: tokens of a call are its output','turn.mjs','num(c.tokens))} tokens','num(c.call.usage.output))} tokens'],
+  ['Turn: Next leads to the same turn','turn.mjs','arrow(entry,index+1,','arrow(entry,index,'],
+  ['Turn: a step opens the call after it','turn.mjs','conversationOf(entry,t.index,c.n)','conversationOf(entry,t.index,c.n+1)'],
+  ['Dialog: the record of another call','proof.mjs','c.call.evidence?.usage,null,2','t.calls[0].call.evidence?.usage,null,2'],
+  ['Dialog: output and new input swapped','proof.mjs','${num(usage[key])} <code>${FIELD[entry.provider][i]}','${num(usage[KIND_KEYS[(i+1)%4]])} <code>${FIELD[entry.provider][i]}'],
+  ['How it works: cache write at the price of new input','how-parts.mjs',': 2*fresh)/unit',': fresh)/unit'],
+  ['How it works: the tokens of a turn shown for the conversation','how-parts.mjs','add(items.map(x => x.parts[i])))','add(items.slice(1).map(x => x.parts[i])))'],
+  ['Research: a weight of the wrong kind','research.mjs','[r.parts.output+r.parts.fresh,r.parts.write,r.parts.carried]','[r.parts.output,r.parts.write,r.parts.carried+r.parts.fresh]'],
+  ['Research: the smallest amount shown as the largest','research.mjs','high:Math.max(','high:Math.min('],
+  ['About: failed logs counted as good','about.mjs',"!failed(r) && r.arithmetic==='Verified'","r.arithmetic==='Verified'"],
+  ['About: a deleted log shown as a mistake','about.mjs',"kept = lost.filter(f => here.has(f.provider+'/'+f.trace))",'kept = lost'],
+  ['Check: a wrong period passes','accuracy.mjs',"'period','period-total','total',tokens,","'period','period-total','total',add(turns.flatMap(t => t.calls)).total,"]
 ]
 const swaps = [[/ === /g,' !== '],[/ !== /g,' === '],[/ \+ /g,' - '],[/ - /g,' + '],[/ > /g,' >= '],[/ >= /g,' > '],[/ < /g,' <= '],[/ <= /g,' < '],[/ && /g,' || '],[/ \|\| /g,' && '],
   [/\?\? 0/g,'?? 1'],[/ \+= /g,' = '],[/\bcontinue\b/g,';'],[/\btrue\b/g,'false'],[/\bfalse\b/g,'true'],[/if \(!/g,'if ('],

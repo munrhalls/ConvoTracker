@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compact, dollars, LEVELS, money, moneyParts, period, price, share, step, view } from '../../costs.mjs'
+import { spawnSync } from 'node:child_process'
+import { breakdown, BREAKDOWNS, compact, dollars, LEVELS, money, moneyParts, period, price, SEVERAL, share, step, view } from '../../costs.mjs'
 import { page } from '../../costs-page.mjs'
 import { terms, weigh } from '../../estimate.mjs'
 import { entriesFor } from '../../usage.mjs'
@@ -148,4 +149,57 @@ test('the screen says what the view says, under the right name, and each row lea
 test('a period takes the turn at its start and not the one at its end',() => {
   const midnight = compact(talk('late',[turn(at(5,0),[call(at(5,0),{ output:1000 })])])), count = name => { const { from, to } = period(name,at(6,12)); return view(midnight,{ level:'turns', from, to }).items.length }
   assert.deepEqual(['2026-12-04','2026-12-05','2026-12-06'].map(count),[0,1,0])
+})
+
+// Clocks change twice a year: a day then has 23 or 25 hours. CI sets no time zone, so this one is asked for by name.
+test('days keep their own turns when the clock changes, and work past midnight is split between two days',() => {
+  const script = `import { compact, period, step, view } from ${JSON.stringify(new URL('../../costs.mjs',import.meta.url).href)}
+    const found = []
+    for (const [month,date] of [[0,2],[2,29],[9,25]]) {
+      const from = +new Date(2026,month,date), to = +new Date(2026,month,date+1), name = '2026-'+String(month+1).padStart(2,'0')+'-'+String(date).padStart(2,'0')
+      const turns = [from-1,from,to-1,to].map((start,i) => ({ start, end:start+7200000, prompt:'p', model:'gpt-6.3-astra', calls:[{ time:start, tools:[], usage:{ carried:0, write:0, fresh:0, output:[7,11,13,17][i], reasoning:0, total:[7,11,13,17][i] } }] }))
+      const p = period(name,to+9e9), { total, items } = view(compact([{ provider:'Codex', id:'night', title:'t', start:from-1, end:to, turns }]),{ from:p.from, to:p.to })
+      found.push([(p.to-p.from)/3600000,total.tokens,items[0].turns])
+    }
+    console.log(JSON.stringify(found))`
+  const run = spawnSync(process.execPath,['--input-type=module','-e',script],{ env:{ ...process.env, TZ:'Europe/Warsaw' }, encoding:'utf8' })
+  assert.equal(run.stderr,'')
+  assert.deepEqual(JSON.parse(run.stdout),[[24,24,2],[23,24,2],[25,24,2]])
+})
+
+// Every AI call belongs to exactly one group of each breakdown.
+const did = (time,output,more) => call(time,{ output,...more?.usage },{ tools:(more?.tools ?? []).map(name => ({ name })), ...more?.effort && { effort:more.effort }, ...more?.model && { model:more.model } })
+const mixed = compact([
+  ...talk('a',[turn(at(1),[did(at(1),50000,{ tools:['Read'] }),did(at(1)+1,1000,{ tools:['Grep','Read'] }),did(at(1)+2,2000,{ tools:['Read','Grep','Read'] }),did(at(1)+3,3000)])]),
+  ...talk('b',[turn(at(2),[did(at(2),700,{ tools:['Bash'], model:'claude-haiku-5-5' }),did(at(2)+1,800,{ tools:['Bash'], model:'no-such-model' })])],{ scripted:true, project:'site' }),
+  ...talk('c',[turn(at(3),[did(at(3),900,{ effort:'high' })])],{ subagent:true })
+])
+
+test('groups of every breakdown add up to the total, in dollars and in AI calls',() => {
+  const all = view(mixed,{ zero:true, runs:true }).total
+  for (const by of BREAKDOWNS) for (const order of ['costliest','cheapest','chronological']) {
+    const groups = breakdown(mixed,by,{ order })
+    near(groups.reduce((n,g) => n+(g.cost ?? 0),0),all.cost)
+    assert.equal(groups.reduce((n,g) => n+g.count,0),7,by)
+    assert.equal(new Set(groups.map(g => g.key)).size,groups.length)
+    // The rows of a group are its own calls, and together they cost what the group says.
+    for (const g of groups) {
+      const inside = view(mixed,{ level:'calls', by, group:g.key, zero:true, runs:true })
+      assert.equal(inside.items.length,g.count,by+' '+g.key)
+      near(inside.total.cost ?? 0,g.cost ?? 0)
+    }
+    const costs = groups.map(g => g.cost).filter(n => n!==undefined)
+    if (order!=='chronological') assert.deepEqual(costs,costs.toSorted((a,b) => order==='costliest' ? b-a : a-b))
+    else assert.deepEqual(groups.map(g => g.time),groups.map(g => g.time).toSorted((a,b) => b-a))
+  }
+})
+
+test('groups by hand: what each call did, was made by, and belongs to',() => {
+  const of = by => Object.fromEntries(breakdown(mixed,by).map(g => [g.key,g.count]))
+  assert.deepEqual(of('tool'),{ Read:1, [SEVERAL]:2, '':2, Bash:2 })
+  // The same two tools in another order, or one of them twice, are one group.
+  assert.deepEqual(Object.values(of('several')),[2])
+  assert.deepEqual(of('model'),{ 'claude-opus-5-6':5, 'claude-haiku-5-5':1, 'no-such-model':1 })
+  assert.deepEqual(Object.values(of('project')).toSorted(),[2,5])
+  assert.deepEqual([of('typed'),of('agent'),of('effort')],[{ typed:5, scripted:2 },{ main:6, subagent:1 },{ 'Claude Code/':6, 'Claude Code/high':1 }])
 })

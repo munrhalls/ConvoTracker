@@ -3,41 +3,32 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { readCodex } from './codex.mjs'
 import { readClaude } from './claude.mjs'
-import { claudeSetup, readClaudeQuota } from './claude-quota.mjs'
 import { checkObservedCalls } from './observed-calls.mjs'
-import { readNotes, saveNote } from './notes.mjs'
 import { howItWorks } from './how-it-works.mjs'
 import { evidenceCodex } from './evidence-tests.mjs'
 import { evidenceClaude, howItWorksClaude } from './claude-pages.mjs'
+import { research } from './research.mjs'
+import { about, aboutData } from './about.mjs'
 import { conversationShell } from './conversation-shell.mjs'
 import { costsShell } from './costs-shell.mjs'
 import { compact } from './costs.mjs'
-import { checkResult, failedChecks } from './summary.mjs'
+import { checkResult, failedChecks } from './checks.mjs'
 import { claudeHome, codexHome, progress, shown } from './local-files.mjs'
 import { join } from 'node:path'
 
 // Read the UI on request so a refresh picks up local edits. Only these files
 // are public, never the transcripts or the app's data directory.
-const routes = new Map([['/app', ['text/html','index.html']], ['/costs.css', ['text/css','costs.css']]])
-for (const name of ['01-day', '02-turn']) {
-  routes.set('/' + name + '.css', ['text/css', 'design/desktop/' + name + '.html'])
-}
+const routes = new Map([['/costs.css', ['text/css','costs.css']]])
 // Both evidence pages use the first style block of the Codex design file.
 routes.set('/evidence.css', ['text/css','design/evidence/01-evidence.html'])
 routes.set('/topbar.css', ['text/css', 'topbar.css'])
 routes.set('/icon.svg', ['image/svg+xml', 'design/topbar/icon.svg'])
 routes.set('/logo.svg', ['image/svg+xml', 'design/topbar/logo.svg'])
 routes.set('/jost.woff2', ['font/woff2', 'design/topbar/jost.woff2'])
-for (const path of ['topbar.mjs', 'app.mjs', 'usage.mjs', 'summary.mjs', 'how-wedges.mjs', 'conversation.mjs', 'page-check.mjs', 'estimate.mjs', 'costs.mjs', 'costs-page.mjs']) routes.set('/' + path, ['text/javascript', path])
+for (const path of ['checks.mjs', 'about-page.mjs', 'how-wedges.mjs', 'conversation.mjs', 'page-check.mjs', 'estimate.mjs', 'costs.mjs', 'costs-page.mjs', 'turn.mjs', 'proof.mjs']) routes.set('/' + path, ['text/javascript', path])
 
 // Concurrent reloads must compare the same scan, never a stale result.
 let pendingScan
-// The app's own files add to the logs. One that cannot be read never hides them.
-function unavailable(findings, rule, file, error, empty) {
-  console.error('Could not read ' + file, error.code ?? error.name)
-  findings.push({ rule })
-  return empty
-}
 let last
 const currentScan = () => pendingScan ??= scan().then(result => { last = { time:Date.now(), result }; return result }).finally(() => { pendingScan = undefined })
 // Going from a list to a conversation and back shows the same reading of the logs. A reload reads them again.
@@ -47,8 +38,7 @@ const places = () => ({ claude:shown(join(claudeHome(),'projects')), codex:shown
 async function scan() {
   Object.assign(progress,{ done:0, total:0 })
   const readFindings = [], logs = []
-  const [codex, claude, claudeReadings] = await Promise.all([readCodex(readFindings, logs), readClaude(readFindings, undefined, logs),
-    readClaudeQuota().catch(error => unavailable(readFindings, 'limits-unavailable', 'data/claude-quota.jsonl', error, []))])
+  const [codex, claude] = await Promise.all([readCodex(readFindings, logs), readClaude(readFindings, undefined, logs)])
   const entries = [...codex, ...claude].sort((a,b) => b.start - a.start)
   let coverage
   try {
@@ -58,7 +48,7 @@ async function scan() {
     coverage = { unavailable: true }
     readFindings.push({ rule: 'call-history-unavailable' })
   }
-  return { entries, readFindings, coverage, claudeReadings, limitHits:logs.flatMap(l => l.hits ?? []), accuracy:verify(entries,readFindings,logs) }
+  return { entries, readFindings, coverage, accuracy:verify(entries,readFindings,logs) }
 }
 
 const host = '127.0.0.1'
@@ -70,24 +60,11 @@ export const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
   res.setHeader('X-Content-Type-Options', 'nosniff')
-  const saving = req.method === 'POST' && req.url === '/notes'
-  if ((!saving && req.method !== 'GET') || !local ||
+  if (req.method !== 'GET' || !local ||
       (req.headers.origin && req.headers.origin !== 'http://' + local)) {
     return res.writeHead(403).end()
   }
   try {
-    if (saving) {
-      if (req.headers.origin !== 'http://' + local ||
-          req.headers['content-type']?.split(';')[0] !== 'application/json') {
-        return res.writeHead(403).end()
-      }
-      let body = ''
-      req.setEncoding('utf8')
-      for await (const chunk of req) body += chunk
-      let note
-      try { note = JSON.parse(body) } catch { return res.writeHead(400).end() }
-      return res.writeHead(saveNote(note?.key, note?.text) ? 204 : 400).end()
-    }
     const url = new URL(req.url,'http://'+local), json = value => res.writeHead(200, { 'Content-Type':'application/json' }).end(JSON.stringify(value))
     if (url.pathname === '/progress') return json(progress)
     if (url.pathname === '/costs.json') {
@@ -101,19 +78,15 @@ export const server = createServer(async (req, res) => {
       const result = resultOf(scanned)(entry)
       return json({ entry, check:checkResult(result,index), logged:result?.turns.filter(t => t.entryIndex === index).map(t => t.log) })
     }
+    if (url.pathname === '/about.json') return json(aboutData(await recentScan(url),places()))
+    // The app before Costs. The browser keeps what follows “#”, and Costs knows those addresses.
+    if (url.pathname === '/app') return res.writeHead(302, { Location:'/' }).end()
     if (url.pathname === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(costsShell())
-    if (req.url === '/entries') {
-      const scanned = await currentScan(), readFindings = [...scanned.readFindings]
-      let notes
-      try { notes = readNotes() } catch (error) { notes = unavailable(readFindings, 'notes-unavailable', 'data/notes.json', error, {}) }
-      const snapshot = { ...scanned, readFindings, notes, claudeSetup: await claudeSetup(),
-        folders: { settings:shown(join(claudeHome(),'settings.json')), claude:shown(join(claudeHome(),'projects')), codex:shown(join(codexHome(),'sessions')) } }
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot))
-    }
-    const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence':evidenceCodex, '/evidence/claude':evidenceClaude }[req.url]
-    if (page) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await page())
-    if (/^\/conversations\/[^/]+\/\d+$/.test(url.pathname)) {
-      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await conversationShell())
+    const page = { '/how-it-works':howItWorks, '/how-it-works/claude':howItWorksClaude, '/evidence':evidenceCodex, '/evidence/claude':evidenceClaude, '/research':() => research(), '/about':about }[url.pathname]
+    if (page) { const body = await page(); return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(body) }
+    const place = url.pathname.match(/^\/conversations\/[^/]+\/\d+(\/turns\/[1-9]\d*)?$/)
+    if (place) {
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await conversationShell(Boolean(place[1])))
     }
     const route = routes.get(req.url)
     if (!route) return res.writeHead(404).end()
