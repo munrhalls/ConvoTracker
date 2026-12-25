@@ -164,7 +164,8 @@ const FIELDS = { total:'total', carried:'cache read', write:'cache write', fresh
 const WRONG = 12
 
 // What the check found for this conversation. `page` is what checkPage() read back.
-export function checkPanel(entry,check,page) {
+// `inside` is the same text in the box that the button opens, so without the button.
+export function checkPanel(entry,check,page,inside) {
   if (!check) return ''
   const wrong = [...check.wrong,...(page?.wrong ?? [])], stages = { ...check.stages, ...(page && { page:page.compared }) }
   const compared = check.compared+(page?.compared ?? 0)
@@ -183,7 +184,7 @@ export function checkPanel(entry,check,page) {
     : !check.source ? ['part','These numbers could not be checked.'] : ['ok','✓ No wrong number found.']
   const text = !check.source && !wrong.length ? 'This log is in an old format with no record for each AI call, so there is nothing to compare with.'
     : `${count(compared,'number')} compared with the log${check.missing ? `, and ${count(check.missing,'number')} that the log does not give` : ''}.`
-  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${page===null ? '' : '<p><button type="button" class="cta" data-ctl="check">Check these numbers</button></p>'}${other.map(t => `<p>${t}</p>`).join('')}${tables}
+  return `<section id="check" class="${state}"><p><b>${head}</b> ${text}</p>${inside ? '' : '<p><button type="button" class="cta" data-ctl="check">Check these numbers</button></p>'}${other.map(t => `<p>${t}</p>`).join('')}${tables}
 <details class="what"><summary data-ctl="details">What was checked, and what cannot be</summary>
 <p>The app tries to prove its own numbers wrong. A second reader, with its own code, reads the same log and follows each AI call up to this page. Any difference is shown here.</p>
 <table>${STAGES.map(([key,name,what]) => {
@@ -258,18 +259,19 @@ async function show() {
   const [{ wedges },{ openProof, proof }] = await Promise.all([import('/how-wedges.mjs'),import('/proof.mjs')]), main = document.querySelector('main')
   await sound(main,location.pathname,({ entry, check, logged }) => {
     document.title = 'TokenCostLens · '+name(entry)
+    let seen
     const draw = () => {
       const open = [...main.querySelectorAll('#check details[open]')].map(fold => fold.className)
       main.innerHTML = conversation(entry,read(location.search,entry),check)
       // Read the page back after each drawing, and compare it with the log.
-      if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,checkPage(main.innerHTML,logged,entry))
+      if (check?.source) main.querySelector('#checked').innerHTML = checkPanel(entry,check,seen = checkPage(main.innerHTML,logged,entry))
       for (const fold of main.querySelectorAll('#check details')) fold.open = open.includes(fold.className)
       wedges()
     }
     draw()
     if (['#background','#check'].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView()
     main.addEventListener('click',event => {
-      if (event.target.closest('[data-ctl=check]')) return openProof(proof(entry,check,{ open:read(location.search,entry).turn }))
+      if (event.target.closest('[data-ctl=check]')) return openProof(proof(entry,check,{ open:read(location.search,entry).turn, page:seen }))
       const a = event.target.closest('a[href^="?"]')
       if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return
       event.preventDefault()

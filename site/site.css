@@ -5,16 +5,18 @@ h2 { margin:0;font-size:32px;font-weight:300;line-height:1.25 }
 a { color:#000;text-underline-offset:3px }
 :is(main) :is(a,button):focus-visible { outline:3px solid #000;outline-offset:3px }
 .lead { max-width:740px;margin:22px auto 34px;font-size:21px;text-align:center;text-wrap:balance }
-.command { display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:760px;box-sizing:border-box;margin:0 auto;padding:14px 14px 14px 26px;border-radius:14px;background:#000;color:#fff }
-.command code { font-size:20px;overflow-wrap:anywhere }
+.command { display:flex;align-items:center;gap:20px;max-width:880px;box-sizing:border-box;margin:0 auto 10px;padding:10px 12px 10px 24px;border-radius:14px;background:#000;color:#fff }
+.command span { flex:none;width:122px;white-space:nowrap;color:#b4b4b4 }
+.command code { flex:1;font-size:20px;overflow-wrap:anywhere }
 .command button { flex:none;min-width:104px;padding:10px 22px;border:0;border-radius:99px;background:#fff;color:#000;font:inherit;cursor:pointer }
 .command button:hover { background:#d0d0d0 }
 .command button:focus-visible { outline:3px solid #8c8c8c }
 .under { margin:16px 0 0;font-size:16px;text-align:center;color:#5c5c5c }
+.small { display:none }
 .under a { color:inherit }
 .step { margin:84px 0 0 }
 .step h2 { display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:22px }
-.step i { display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#000;color:#fff;font-size:24px;font-style:normal }
+.step i { flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#000;color:#fff;font-size:24px;font-style:normal }
 .step img { display:block;box-sizing:border-box;width:100%;height:auto;border:1px solid #000;border-radius:12px }
 .cards { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:84px 0 0 }
 .cards>div { padding:22px 26px;border:1px solid #000;border-radius:12px;background:#fff }
@@ -29,4 +31,21 @@ a { color:#000;text-underline-offset:3px }
 footer { margin:84px 0 0;font-size:16px;text-align:center;color:#5c5c5c }
 footer p { margin:4px 0 }
 footer a { color:inherit }
-@media (max-width:760px) { main { padding:36px 18px } h1 { font-size:38px } .cards { grid-template-columns:1fr } .command { flex-direction:column;align-items:stretch } .appbar .brand span { display:none } }
+@media (max-width:760px) {
+  main { padding:36px 18px }
+  h1 { font-size:38px }
+  h2,.step h2 { font-size:26px }
+  .step,.cards,.does,footer { margin-top:60px }
+  .step h2 { gap:12px }
+  .step i { width:36px;height:36px;font-size:20px }
+  .cards { grid-template-columns:1fr }
+  .command { flex-direction:column;align-items:stretch;gap:6px;padding:14px 16px }
+  .command code { flex:none;font-size:16px }
+  .command button { margin-top:6px }
+  .small { display:block;color:#000 }
+  .appbar { gap:10px;padding:0 14px }
+  .appbar img { width:60px;height:60px }
+  .appbar .brand b { font-size:21px }
+  .appbar .brand span { display:none }
+}
+@media (max-width:380px) { .appbar img { width:44px;height:44px } .appbar .brand b { font-size:18px } }

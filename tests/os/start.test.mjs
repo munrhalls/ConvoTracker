@@ -10,18 +10,18 @@ import { arch, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { archive } from '../../site/build.mjs'
+import { appFiles, archive, pack } from '../../site/build.mjs'
 
 // The start command as a person runs it: the script comes through a pipe into sh, from a website on this
 // computer. Node comes from a stand-in for nodejs.org, so no test here needs the internet.
-// REAL_NODE=1 also downloads the official Node, 57 MB, as someone without Node does.
-const linux = process.platform==='linux' && ['x64','arm64'].includes(arch()), skip = !linux && 'the start command is for Linux'
+// REAL_NODE=1 also downloads the official Node, about 50 MB, as someone without Node does.
+const works = ['linux','darwin'].includes(process.platform) && ['x64','arm64'].includes(arch()), skip = !works && 'this start command is for macOS and Linux'
 const script = readFileSync(new URL('../../site/run.sh',import.meta.url),'utf8'), sha = data => createHash('sha256').update(data).digest('hex')
-const version = script.match(/^NODE_VERSION=(.*)$/m)[1], sum = `NODE_SUM_${arch()}`
-const packed = linux && archive()
+const version = script.match(/^NODE_VERSION=(.*)$/m)[1], sum = `NODE_SUM_${process.platform}_${arch()}`
+const packed = works && archive()
 
 async function website(t,app = packed) {
-  const base = mkdtempSync(join(tmpdir(),'start-')), name = `node-${version}-linux-${arch()}`
+  const base = mkdtempSync(join(tmpdir(),'start-')), name = `node-${version}-${process.platform}-${arch()}`
   // A small “Node” that hands everything to the Node of this test.
   mkdirSync(join(base,name,'bin'),{ recursive:true })
   writeFileSync(join(base,name,'bin','node'),`#!/bin/sh\nexec '${process.execPath}' "$@"\n`,{ mode:0o755 })
@@ -41,8 +41,15 @@ async function website(t,app = packed) {
   site.bin = join(base,'bin')
   mkdirSync(site.home)
   mkdirSync(site.bin)
-  for (const tool of ['sh','curl','tar','gzip','sha256sum','cut','cat','uname','mktemp','mkdir','mv','rm','sleep']) symlinkSync(spawnSync('sh',['-c','command -v '+tool],{ encoding:'utf8' }).stdout.trim(),join(site.bin,tool))
   site.tool = (name,text) => writeFileSync(join(site.bin,name),'#!/bin/sh\n'+text+'\n',{ mode:0o755 })
+  for (const tool of ['sh','curl','tar','gzip','sha256sum','shasum','cut','cat','uname','mktemp','mkdir','mv','rm','sleep']) {
+    const path = spawnSync('/bin/sh',['-c','command -v '+tool],{ encoding:'utf8' }).stdout.trim()
+    // On a Mac, shasum is a script that needs its own place.
+    if (path && tool==='shasum') site.tool(tool,`exec '${path}' "$@"`)
+    else if (path) symlinkSync(path,join(site.bin,tool))
+  }
+  // A Mac opens pages with “open”. A test must not open a real one.
+  if (process.platform==='darwin') site.tool('open',':')
   site.files = join(site.home,'.tokencostlens')
   const running = []
   t.after(async () => {
@@ -53,7 +60,7 @@ async function website(t,app = packed) {
   })
   // Runs the command until the app answers, or until the script ends.
   site.start = async (port,{ text = site.script, env = {} } = {}) => {
-    const child = spawn('sh',{ cwd:site.home, detached:true, stdio:['pipe','pipe','pipe'], env:{ PATH:site.bin, HOME:site.home, TOKENCOSTLENS_SITE:site.url, TOKENCOSTLENS_NODE_SITE:site.url+'/dist', TOKENCOSTLENS_PORT:String(port), ...env } })
+    const child = spawn('/bin/sh',{ cwd:site.home, detached:true, stdio:['pipe','pipe','pipe'], env:{ PATH:site.bin, HOME:site.home, TOKENCOSTLENS_SITE:site.url, TOKENCOSTLENS_NODE_SITE:site.url+'/dist', TOKENCOSTLENS_PORT:String(port), ...env } })
     running.push(child)
     const result = { child, out:'', code:undefined }
     for (const stream of [child.stdout,child.stderr]) stream.setEncoding('utf8').on('data',data => { result.out += data })
@@ -79,7 +86,7 @@ test('without Node: it downloads Node and the app, starts, and writes only to it
   const site = await website(t), port = await freePort(), first = await site.start(port)
   assert.equal(first.url,'http://127.0.0.1:'+port,first.out)
   assert.match(await page(first.url),/<title>TokenCostLens<\/title>/)
-  assert.match(first.out,/Downloading Node \(57 MB, only once\)[\s\S]*Stop: {4}Ctrl\+C\n {2}Remove: {2}rm -rf .*\.tokencostlens/)
+  assert.match(first.out,/Downloading Node \(about 50 MB, only once\)[\s\S]*Stop: {4}Ctrl\+C\n {2}Remove: {2}rm -rf .*\.tokencostlens/)
   // Reading the logs writes the list of seen calls beside the app, never inside it.
   await fetch(first.url+'/costs.json')
   assert.deepEqual(readdirSync(site.home),['.tokencostlens'])
@@ -127,7 +134,7 @@ test('an old Node is left alone and the official one is used. A good Node is use
 
 test('started twice, it only opens the browser. A port of another program is left alone',{ skip },async t => {
   const site = await website(t), port = await freePort(), opened = join(site.home,'opened')
-  site.tool('xdg-open',`echo "$1" >> '${opened.replaceAll("'","'\\''")}'`)
+  site.tool(process.platform==='darwin' ? 'open' : 'xdg-open',`echo "$1" >> '${opened.replaceAll("'","'\\''")}'`)
   const env = { DISPLAY:':0' }, first = await site.start(port,{ env })
   const links = async n => { for (let i = 0; i<100; i++) { const list = existsSync(opened) ? readFileSync(opened,'utf8').trim().split('\n') : []; if (list.length>=n) return list; await wait(50) } assert.fail('the browser was not opened') }
   assert.deepEqual(await links(1),[first.url])
@@ -182,11 +189,7 @@ test('an update replaces the app and keeps its data',{ skip },async t => {
   const kept = join(site.files,'data','observed-calls.json'), old = '[{"provider":"Codex","trace":"t","id":"r"}]'
   writeFileSync(kept,old)
   // The same app with one more file.
-  const folder = join(site.home,'new')
-  mkdirSync(folder)
-  spawnSync('tar',['-xzf','-','-C',folder],{ input:packed })
-  writeFileSync(join(folder,'new-file'),'')
-  site.app = spawnSync('tar',['-czf','-','-C',folder,'.'],{ maxBuffer:1e8 }).stdout
+  site.app = pack([...appFiles(),['new-file',Buffer.alloc(0)]])
   const second = await site.start(port)
   assert.ok(second.url,second.out)
   assert.ok(existsSync(join(site.files,'app','new-file')))

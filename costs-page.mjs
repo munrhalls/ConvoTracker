@@ -45,7 +45,9 @@ export function write(s) {
   if (s.by && s.groups>ROWS) q.set('groups',s.groups)
   for (const key of ['zero','runs']) if (s[key]) q.set(key,'1')
   if (s.rows>ROWS) q.set('rows',s.rows)
-  return `#${s.order}/${s.level}/${s.period}${q.size ? '?'+q : ''}`
+  // Not q.size: browsers from before 2023 do not have it.
+  const query = String(q)
+  return `#${s.order}/${s.level}/${s.period}${query ? '?'+query : ''}`
 }
 // Another view starts with its first rows and with everything folded that it folds itself.
 const FRESH = { rows:ROWS, zero:false, runs:false }
