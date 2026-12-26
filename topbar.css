@@ -3,7 +3,7 @@
 @font-face { font-family:Jost;src:url(/jost.woff2) format('woff2');font-weight:300 500;font-display:swap;size-adjust:108% }
 html { scroll-padding-top:88px }
 html body { padding-top:88px;font-synthesis:none;font-variant-numeric:tabular-nums }
-.appbar { position:fixed;top:0;left:0;right:0;z-index:10;box-sizing:border-box;border:0;height:88px;display:flex;align-items:center;gap:14px;padding:0 24px;background:#000;color:#fff;font:300 13px/1.35 Jost,system-ui,sans-serif;text-align:left }
+.appbar { position:fixed;top:0;left:0;right:0;z-index:10;box-sizing:border-box;border:0;height:88px;display:flex;align-items:center;gap:14px;padding:0 max(24px,calc((100vw - 1240px) / 2 + 30px));background:#000;color:#fff;font:300 13px/1.35 Jost,system-ui,sans-serif;text-align:left }
 .appbar * { box-sizing:border-box;margin:0 }
 .appbar img { flex:none }
 .appbar .brand { min-width:0;white-space:nowrap }
